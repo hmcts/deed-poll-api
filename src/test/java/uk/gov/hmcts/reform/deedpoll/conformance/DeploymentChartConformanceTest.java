@@ -253,9 +253,10 @@ class DeploymentChartConformanceTest {
     }
 
     @Test
-    @DisplayName("case creation is enabled in every environment, including prod")
-    void everyEnvironmentCreatesCases() throws IOException {
-        assertThat(environment()).containsEntry("CASE_CREATION_ENABLED", "true");
+    @DisplayName("prod creates no cases until references have a range of their own; every other environment can")
+    void prodCreatesNoCases() throws IOException {
+        assertThat(environment()).containsEntry("CASE_CREATION_ENABLED",
+            "{{ if eq .Values.global.environment `prod` }}false{{ else }}true{{ end }}");
     }
 
     @Test

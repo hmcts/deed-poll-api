@@ -113,8 +113,11 @@ public class DeedPollService {
     private final boolean creationEnabled;
 
     /**
-     * {@code creationEnabled} is {@code deedpoll.cases.creation-enabled} ({@code CASE_CREATION_ENABLED}).
-     * Enabled in every environment; the switch remains available to refuse creation without allocating a reference.
+     * {@code creationEnabled} is {@code deedpoll.cases.creation-enabled} ({@code CASE_CREATION_ENABLED}): the chart
+     * turns it off in prod until this service's references have a range of their own (Steve, 2026-11-30). The Power
+     * App still allocates KBDP serials from 00001 each year, and this service's counter started there too, so a
+     * reference allocated in prod duplicates a Power App case not yet migrated. The unique index protects only
+     * against rows already in this database. Off refuses creation without allocating a reference.
      */
     @Autowired
     public DeedPollService(DeedPollRepository deedPolls, ReferenceNumberService referenceNumbers,
