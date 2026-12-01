@@ -82,7 +82,8 @@ class BankHolidaysTest {
             assertThat(holidays.list(CurrentUser.currentUser(List.of(role), "Staff", "s"))).isEqualTo(listed);
         }
         for (List<Role> roles : List.of(List.of(Role.JUDICIAL), List.<Role>of())) {
-            assertThatThrownBy(() -> holidays.list(CurrentUser.currentUser(roles, "Someone", "s")))
+            CurrentUser caller = CurrentUser.currentUser(roles, "Someone", "s");
+            assertThatThrownBy(() -> holidays.list(caller))
                 .isInstanceOf(ForbiddenError.class);
         }
     }
@@ -93,7 +94,8 @@ class BankHolidaysTest {
     void writesRefused(List<Role> roles) {
         CurrentUser caller = CurrentUser.currentUser(roles, "Staff", "subject");
 
-        assertThatThrownBy(() -> holidays.add(caller, Map.of("date", "2029-01-01", "name", "New Year's Day")))
+        Map<String, Object> input = Map.of("date", "2029-01-01", "name", "New Year's Day");
+        assertThatThrownBy(() -> holidays.add(caller, input))
             .isInstanceOf(ForbiddenError.class);
         assertThatThrownBy(() -> holidays.remove(caller, "2029-01-01")).isInstanceOf(ForbiddenError.class);
         verifyNoInteractions(repository, audit);
@@ -104,7 +106,8 @@ class BankHolidaysTest {
     void noSubject() {
         CurrentUser caller = CurrentUser.currentUser(List.of(Role.DELIVERY_MANAGER), "A Delivery Manager", null);
 
-        assertThatThrownBy(() -> holidays.add(caller, Map.of("date", "2029-01-01", "name", "New Year's Day")))
+        Map<String, Object> input = Map.of("date", "2029-01-01", "name", "New Year's Day");
+        assertThatThrownBy(() -> holidays.add(caller, input))
             .isInstanceOf(UnauthorizedError.class);
         assertThatThrownBy(() -> holidays.remove(caller, "2029-01-01")).isInstanceOf(UnauthorizedError.class);
         verifyNoInteractions(repository, audit);
@@ -129,7 +132,8 @@ class BankHolidaysTest {
     void duplicate() {
         given(repository.insert(any(), anyString(), any(), anyString(), anyString())).willReturn(false);
 
-        assertThatThrownBy(() -> holidays.add(DELIVERY_MANAGER, Map.of("date", "2029-01-01", "name", "Again")))
+        Map<String, Object> input = Map.of("date", "2029-01-01", "name", "Again");
+        assertThatThrownBy(() -> holidays.add(DELIVERY_MANAGER, input))
             .isInstanceOf(ConflictError.class)
             .satisfies(error -> assertThat(((ConflictError) error).errors())
                 .extracting(FieldError::field).containsExactly("date"));
