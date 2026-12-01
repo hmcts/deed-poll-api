@@ -58,6 +58,7 @@ class MasterServiceTest {
     private static final CurrentUser DELIVERY_MANAGER =
         CurrentUser.currentUser(List.of(Role.DELIVERY_MANAGER), "A Delivery Manager", "dm-subject");
     private static final UUID ID = UUID.fromString("00000000-0000-0000-0000-000000000042");
+    private static final String ID_TEXT = ID.toString();
     private static final String ADDRESS = "master.sullivan@judiciary.example";
     private static final Master SULLIVAN = new Master(ID.toString(), "Master Sullivan", ADDRESS, true, false, 3);
 
@@ -77,9 +78,11 @@ class MasterServiceTest {
     void writesRefused(List<Role> roles) {
         CurrentUser caller = CurrentUser.currentUser(roles, "Staff", "subject");
 
-        assertThatThrownBy(() -> service.create(caller, Map.of("name", "A", "email", ADDRESS)))
+        Map<String, Object> createInput = Map.of("name", "A", "email", ADDRESS);
+        assertThatThrownBy(() -> service.create(caller, createInput))
             .isInstanceOf(ForbiddenError.class);
-        assertThatThrownBy(() -> service.update(caller, ID.toString(), Map.of("name", "A", "revision", 0)))
+        Map<String, Object> updateInput = Map.of("name", "A", "revision", 0);
+        assertThatThrownBy(() -> service.update(caller, ID_TEXT, updateInput))
             .isInstanceOf(ForbiddenError.class);
         verifyNoInteractions(repository, audit);
     }
@@ -89,9 +92,11 @@ class MasterServiceTest {
     void noSubject() {
         CurrentUser caller = CurrentUser.currentUser(List.of(Role.DELIVERY_MANAGER), "A Delivery Manager", null);
 
-        assertThatThrownBy(() -> service.create(caller, Map.of("name", "A", "email", ADDRESS)))
+        Map<String, Object> createInput = Map.of("name", "A", "email", ADDRESS);
+        assertThatThrownBy(() -> service.create(caller, createInput))
             .isInstanceOf(UnauthorizedError.class);
-        assertThatThrownBy(() -> service.update(caller, ID.toString(), Map.of("name", "A", "revision", 3)))
+        Map<String, Object> updateInput = Map.of("name", "A", "revision", 3);
+        assertThatThrownBy(() -> service.update(caller, ID_TEXT, updateInput))
             .isInstanceOf(UnauthorizedError.class);
         verifyNoInteractions(repository, audit);
     }
@@ -105,8 +110,10 @@ class MasterServiceTest {
         }
         for (List<Role> roles : List.of(List.of(Role.JUDICIAL), List.<Role>of())) {
             MasterRepository untouched = mock(MasterRepository.class);
-            assertThatThrownBy(() -> new MasterService(untouched, referrals, audit)
-                .list(CurrentUser.currentUser(roles, "Not staff", "s"))).isInstanceOf(ForbiddenError.class);
+            MasterService restrictedService = new MasterService(untouched, referrals, audit);
+            CurrentUser caller = CurrentUser.currentUser(roles, "Not staff", "s");
+            assertThatThrownBy(() -> restrictedService.list(caller))
+                .isInstanceOf(ForbiddenError.class);
             verifyNoInteractions(untouched);
         }
     }
@@ -160,7 +167,8 @@ class MasterServiceTest {
             willThrow(new DuplicateKeyException("Key (lower(email))=(" + ADDRESS + ") already exists"))
                 .given(repository).insert(any(), any(), any(), anyBoolean(), any(), any(), any());
 
-            assertThatThrownBy(() -> service.create(DELIVERY_MANAGER, Map.of("name", "M", "email", ADDRESS)))
+            Map<String, Object> input = Map.of("name", "M", "email", ADDRESS);
+            assertThatThrownBy(() -> service.create(DELIVERY_MANAGER, input))
                 .isInstanceOf(ConflictError.class).hasMessageNotContaining(ADDRESS).hasNoCause();
             verifyNoInteractions(audit);
         }
@@ -182,7 +190,8 @@ class MasterServiceTest {
             String longest = "a".repeat(320 - domain.length()) + domain;
             assertThat(service.create(DELIVERY_MANAGER, Map.of("name", "M", "email", longest)).email())
                 .hasSize(320);
-            assertThatThrownBy(() -> service.create(DELIVERY_MANAGER, Map.of("name", "M", "email", "a" + longest)))
+            Map<String, Object> input = Map.of("name", "M", "email", "a" + longest);
+            assertThatThrownBy(() -> service.create(DELIVERY_MANAGER, input))
                 .isInstanceOf(InvalidInputError.class);
         }
 
@@ -203,15 +212,17 @@ class MasterServiceTest {
         @Test
         @DisplayName("a missing field, an unknown key and a non-boolean available are refused")
         void malformed() {
-            assertThatThrownBy(() -> service.create(DELIVERY_MANAGER, Map.of("email", ADDRESS)))
+            Map<String, Object> missingName = Map.of("email", ADDRESS);
+            assertThatThrownBy(() -> service.create(DELIVERY_MANAGER, missingName))
                 .isInstanceOf(InvalidInputError.class);
-            assertThatThrownBy(() -> service.create(DELIVERY_MANAGER, Map.of("name", "M")))
+            Map<String, Object> missingEmail = Map.of("name", "M");
+            assertThatThrownBy(() -> service.create(DELIVERY_MANAGER, missingEmail))
                 .isInstanceOf(InvalidInputError.class);
-            assertThatThrownBy(() -> service.create(DELIVERY_MANAGER,
-                Map.of("name", "M", "email", ADDRESS, "idamSubject", "someone")))
+            Map<String, Object> unknownField = Map.of("name", "M", "email", ADDRESS, "idamSubject", "someone");
+            assertThatThrownBy(() -> service.create(DELIVERY_MANAGER, unknownField))
                 .isInstanceOf(InvalidInputError.class);
-            assertThatThrownBy(() -> service.create(DELIVERY_MANAGER,
-                Map.of("name", "M", "email", ADDRESS, "available", "yes")))
+            Map<String, Object> invalidAvailability = Map.of("name", "M", "email", ADDRESS, "available", "yes");
+            assertThatThrownBy(() -> service.create(DELIVERY_MANAGER, invalidAvailability))
                 .isInstanceOf(InvalidInputError.class);
             verifyNoInteractions(repository, audit, referrals);
         }
@@ -228,8 +239,9 @@ class MasterServiceTest {
         @Test
         @DisplayName("a stale revision is 409, even when nothing would change")
         void stale() {
-            assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, ID.toString(),
-                Map.of("name", "Master Sullivan", "revision", 2))).isInstanceOf(ConflictError.class);
+            Map<String, Object> updateInput = Map.of("name", "Master Sullivan", "revision", 2);
+            assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, ID_TEXT, updateInput))
+                .isInstanceOf(ConflictError.class);
             verify(repository, never()).update(any(), any(), any(), anyBoolean(), anyBoolean(), anyInt(), any(),
                 any(), any());
             verifyNoInteractions(audit);
@@ -308,8 +320,8 @@ class MasterServiceTest {
         void duplicate() {
             given(repository.emailTaken("other@judiciary.example", ID)).willReturn(true);
 
-            assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, ID.toString(),
-                Map.of("email", "Other@judiciary.example", "revision", 3)))
+            Map<String, Object> updateInput = Map.of("email", "Other@judiciary.example", "revision", 3);
+            assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, ID_TEXT, updateInput))
                 .isInstanceOf(ConflictError.class).hasMessageNotContaining("other@");
             verifyNoInteractions(audit);
         }
@@ -334,18 +346,23 @@ class MasterServiceTest {
         @Test
         @DisplayName("no field, no revision or an unknown key is refused; an unknown or malformed id is 404")
         void malformed() {
-            assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, ID.toString(), Map.of("revision", 3)))
+            Map<String, Object> missingFields = Map.of("revision", 3);
+            assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, ID_TEXT, missingFields))
                 .isInstanceOf(InvalidInputError.class);
-            assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, ID.toString(), Map.of("name", "M")))
+            Map<String, Object> missingRevision = Map.of("name", "M");
+            assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, ID_TEXT, missingRevision))
                 .isInstanceOf(InvalidInputError.class);
-            assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, ID.toString(),
-                Map.of("name", "M", "revision", 3, "linked", false))).isInstanceOf(InvalidInputError.class);
-            assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, "not-a-uuid",
-                Map.of("name", "M", "revision", 3))).isInstanceOf(NotFoundError.class);
+            Map<String, Object> unknownField = Map.of("name", "M", "revision", 3, "linked", false);
+            assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, ID_TEXT, unknownField))
+                .isInstanceOf(InvalidInputError.class);
+            Map<String, Object> validUpdate = Map.of("name", "M", "revision", 3);
+            assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, "not-a-uuid", validUpdate))
+                .isInstanceOf(NotFoundError.class);
             UUID unknown = UUID.randomUUID();
             given(repository.findForUpdate(unknown)).willReturn(Optional.empty());
-            assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, unknown.toString(),
-                Map.of("name", "M", "revision", 3))).isInstanceOf(NotFoundError.class);
+            String unknownId = unknown.toString();
+            assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, unknownId, validUpdate))
+                .isInstanceOf(NotFoundError.class);
         }
     }
 
