@@ -52,22 +52,22 @@ class CaseSummaryResponseTest {
     @Test
     @DisplayName("the list factory answers the same row as the single one, so neither can map a field the other drops")
     void theListFactoryAnswersTheSameRow() {
-        DeedPoll record = referredCase();
+        DeedPoll caseRecord = referredCase();
 
         List<CaseSummaryResponse> rows =
-            CaseSummaryResponse.from(List.of(new DeedPollWithComputed(record, new ComputedFields(11, 22))));
+            CaseSummaryResponse.from(List.of(new DeedPollWithComputed(caseRecord, new ComputedFields(11, 22))));
 
-        assertThat(rows).containsExactly(CaseSummaryResponse.from(record));
+        assertThat(rows).containsExactly(CaseSummaryResponse.from(caseRecord));
     }
 
     @Test
     @DisplayName("a case that was never referred has a null current referral state, not a state standing in for one")
     void caseNeverReferredHasNoCurrentReferralState() {
-        DeedPoll record = new DeedPoll();
-        record.setId("case-2");
-        record.setState(DeedPollState.Received);
+        DeedPoll caseRecord = new DeedPoll();
+        caseRecord.setId("case-2");
+        caseRecord.setState(DeedPollState.Received);
 
-        assertThat(CaseSummaryResponse.from(record).currentReferralState())
+        assertThat(CaseSummaryResponse.from(caseRecord).currentReferralState())
             .as("null is the answer for the great majority of cases, and is distinct from any live state")
             .isNull();
     }
@@ -75,13 +75,13 @@ class CaseSummaryResponseTest {
     @Test
     @DisplayName("a waiting case says how many days, counted from the stamp rather than from the case's own dates")
     void waitingCaseSaysHowManyDays() {
-        DeedPoll record = referredCase();
-        record.setAwaitingConfirmationSince(LocalDateTime.now(ZoneOffset.UTC).minusDays(43));
+        DeedPoll caseRecord = referredCase();
+        caseRecord.setAwaitingConfirmationSince(LocalDateTime.now(ZoneOffset.UTC).minusDays(43));
 
         // The figure a caseworker reads off the row. Computed against the clock, so the assertion is relative to
         // it -- ConfirmationWaitTest pins the arithmetic itself against a fixed pair of instants, including that
         // the day of the ask reads as 0.
-        assertThat(CaseSummaryResponse.from(record).daysAwaitingConfirmation()).isEqualTo(43);
+        assertThat(CaseSummaryResponse.from(caseRecord).daysAwaitingConfirmation()).isEqualTo(43);
     }
 
     @Test
@@ -93,16 +93,16 @@ class CaseSummaryResponseTest {
     }
 
     private static DeedPoll referredCase() {
-        DeedPoll record = new DeedPoll();
-        record.setId("case-1");
-        record.setDisplayReference("KBDR2026-7");
-        record.setPrivacy(Privacy.Private);
-        record.setDateReceived(RECEIVED);
-        record.setType(DeedPollType.DeedOfRelinquishment);
-        record.setState(DeedPollState.ReferredToMaster);
-        record.setNewForename("Ada");
-        record.setNewSurname("Threepwood");
-        record.setCurrentReferralState(ReferralState.Decided);
-        return record;
+        DeedPoll caseRecord = new DeedPoll();
+        caseRecord.setId("case-1");
+        caseRecord.setDisplayReference("KBDR2026-7");
+        caseRecord.setPrivacy(Privacy.Private);
+        caseRecord.setDateReceived(RECEIVED);
+        caseRecord.setType(DeedPollType.DeedOfRelinquishment);
+        caseRecord.setState(DeedPollState.ReferredToMaster);
+        caseRecord.setNewForename("Ada");
+        caseRecord.setNewSurname("Threepwood");
+        caseRecord.setCurrentReferralState(ReferralState.Decided);
+        return caseRecord;
     }
 }
