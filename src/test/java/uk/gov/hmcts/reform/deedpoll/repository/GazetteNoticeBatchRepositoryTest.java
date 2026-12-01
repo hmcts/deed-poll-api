@@ -128,7 +128,8 @@ class GazetteNoticeBatchRepositoryTest extends AbstractPostgresContainerTest {
         DeedPoll deedPoll = persistedCase();
         cases.saveAndFlush(member(batch.getId(), deedPoll.getId()));
 
-        assertThatThrownBy(() -> service.removeDeedPoll(deedPoll.getId()))
+        String caseId = deedPoll.getId();
+        assertThatThrownBy(() -> service.removeDeedPoll(caseId))
             .isInstanceOf(ConflictError.class).hasMessageContaining("Gazette publication audit evidence");
         assertThat(entityManager.find(DeedPoll.class, deedPoll.getId())).isNotNull();
         assertThat(cases.findByIdBatchId(batch.getId())).hasSize(1);
