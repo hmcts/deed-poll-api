@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.extension.ResponseDefinitionTransformerV2;
 import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.http.Request;
@@ -66,6 +67,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -889,12 +891,17 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
         } finally {
             // Carried on in the background: wait for it whatever the assertions above said, so a failure here
             // cannot leave a link running into the next test's clean-up.
-            long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
-            while (caseId != null && status(caseId) != CcdCreationAttemptStatus.Linked
-                && System.nanoTime() < deadline) {
-                Thread.sleep(100);
+            try {
+                if (caseId != null) {
+                    String pendingCase = caseId;
+                    await("the background CCD link to finish")
+                        .pollInterval(Duration.ofMillis(100))
+                        .atMost(Duration.ofSeconds(20))
+                        .until(() -> status(pendingCase) == CcdCreationAttemptStatus.Linked);
+                }
+            } finally {
+                FAKE.startDelay = Duration.ZERO;
             }
-            FAKE.startDelay = Duration.ZERO;
         }
         // Linked once CCD answers, and once only.
         assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.Linked);
@@ -1110,18 +1117,18 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
             }
         }
 
-        private ResponseDefinition start(Request request) throws InterruptedException {
+        private ResponseDefinition start(Request request) {
             authorisation.set(request.getHeader("Authorization"));
             serviceAuthorisation.set(request.getHeader(ServiceAuthFilter.AUTHORISATION));
             final int n = starts.incrementAndGet();
-            Thread.sleep(startDelay.toMillis());
             duringStart.run();
-            if (startStatus != 0) {
-                return answer(startStatus, "{}");
-            }
-            return answer(200, """
+            int status = startStatus;
+            ResponseDefinition response = status != 0 ? answer(status, "{}") : answer(200, """
                 {"token": "token-%d", "event_id": "%s", "case_details": null}
                 """.formatted(n, DeedPollCaseType.LINK_DEED_POLL));
+            return ResponseDefinitionBuilder.like(response)
+                .withFixedDelay(Math.toIntExact(startDelay.toMillis()))
+                .build();
         }
 
         private ResponseDefinition submit(Request request) throws Exception {
