@@ -55,8 +55,8 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
-import static org.assertj.core.api.Assertions.fail;
 import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * The DOCX preview against a stub Docmosis Tornado: the request it sends, and every answer it must refuse.
@@ -529,13 +529,13 @@ class DocxRendererTest {
 
     private void assertFailure(PreviewRenderer renderer, TrackedSource source, PreviewBudget budget,
                                PreviewFailure expected) {
-        try (RenderedPreview unexpected = renderer.render(PreviewFormat.DOCX, source, budget)) {
-            fail("expected %s, got a preview of %s pages", expected, unexpected.pages());
-        } catch (PreviewError refused) {
-            assertThat(refused.failure()).isEqualTo(expected);
-            assertThat(refused.getMessage()).isEqualTo(expected.message());
-            assertThat(refused.getCause()).isNull();
-        }
+        PreviewError refused = assertThrows(PreviewError.class, () -> {
+            try (RenderedPreview ignored = renderer.render(PreviewFormat.DOCX, source, budget)) {
+                // Release the workspace if rendering succeeds unexpectedly.
+            }
+        }, expected::name);
+        assertThat(refused.failure()).isEqualTo(expected);
+        assertThat(refused).hasMessage(expected.message()).hasNoCause();
         if (source.opened) {
             assertThat(source.closed).isTrue();
         }

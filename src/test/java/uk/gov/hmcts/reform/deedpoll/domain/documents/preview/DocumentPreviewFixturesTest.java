@@ -126,8 +126,8 @@ class DocumentPreviewFixturesTest {
     void aliasedPayloads(@TempDir Path scratch) throws IOException {
         byte[] bytes = DocumentPreviewFixtures.read(DocumentPreviewFixtures.ALIASED_PAYLOADS);
         // Written field by field, with no ImageIO, so it is the same on every JDK.
-        assertThat(bytes).isEqualTo(DocumentPreviewFixtures.aliasedPayloads());
-        assertThat(bytes).hasSizeLessThan(DocumentPreviewFixtures.ALIASED_PAYLOAD_BYTES + 1024);
+        assertThat(bytes).isEqualTo(DocumentPreviewFixtures.aliasedPayloads())
+            .hasSizeLessThan(DocumentPreviewFixtures.ALIASED_PAYLOAD_BYTES + 1024);
         long[] read = {0};
         Path file = Files.write(scratch.resolve("aliased.tiff"), bytes);
         try (ImageInputStream input = new FileImageInputStream(file.toFile()) {
@@ -231,9 +231,11 @@ class DocumentPreviewFixturesTest {
                                              DocumentPreviewFixtures.TABLE_AND_IMAGE_DOCX)) {
             byte[] bytes = DocumentPreviewFixtures.read(name);
             assertThatCode(() -> UploadContentPolicy.verify(docxUpload(bytes))).as(name).doesNotThrowAnyException();
-            assertThatThrownBy(() -> UploadContentPolicy.verify(docxUpload(DocumentPreviewFixtures.withMacros(bytes))))
+            UploadedFile macroDocument = docxUpload(DocumentPreviewFixtures.withMacros(bytes));
+            assertThatThrownBy(() -> UploadContentPolicy.verify(macroDocument))
                 .as(name).isInstanceOf(InvalidInputError.class);
-            assertThatThrownBy(() -> UploadContentPolicy.verify(docxUpload(DocumentPreviewFixtures.encrypted(bytes))))
+            UploadedFile encryptedDocument = docxUpload(DocumentPreviewFixtures.encrypted(bytes));
+            assertThatThrownBy(() -> UploadContentPolicy.verify(encryptedDocument))
                 .as(name).isInstanceOf(InvalidInputError.class);
         }
     }
