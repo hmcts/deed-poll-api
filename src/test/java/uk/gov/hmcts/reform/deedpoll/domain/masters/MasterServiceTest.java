@@ -41,7 +41,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
-import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -242,8 +241,7 @@ class MasterServiceTest {
             Map<String, Object> updateInput = Map.of("name", "Master Sullivan", "revision", 2);
             assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, ID_TEXT, updateInput))
                 .isInstanceOf(ConflictError.class);
-            verify(repository, never()).update(any(), any(), any(), anyBoolean(), anyBoolean(), anyInt(), any(),
-                any(), any());
+            verify(repository, never()).update(any(), anyBoolean(), any(), any(), any());
             verifyNoInteractions(audit);
         }
 
@@ -253,8 +251,7 @@ class MasterServiceTest {
             assertThat(service.update(DELIVERY_MANAGER, ID.toString(),
                 Map.of("email", " MASTER.SULLIVAN@judiciary.example", "available", true, "revision", 3)))
                 .isEqualTo(SULLIVAN);
-            verify(repository, never()).update(any(), any(), any(), anyBoolean(), anyBoolean(), anyInt(), any(),
-                any(), any());
+            verify(repository, never()).update(any(), anyBoolean(), any(), any(), any());
             verifyNoInteractions(audit);
         }
 
@@ -265,8 +262,7 @@ class MasterServiceTest {
                 "revision", 3));
 
             assertThat(changed).isEqualTo(new Master(ID.toString(), "Master Sullivan", ADDRESS, false, false, 4));
-            verify(repository).update(eq(ID), eq("Master Sullivan"), eq(ADDRESS), eq(false), eq(false), eq(4), any(),
-                eq("dm-subject"), eq("A Delivery Manager"));
+            verify(repository).update(eq(changed), eq(false), any(), eq("dm-subject"), eq("A Delivery Manager"));
             verify(audit).record(AuditEntry.of(AuditAction.MASTER_CHANGED, AuditActor.of(DELIVERY_MANAGER),
                 AuditEntities.MASTER, ID.toString(), null).withFields(List.of("available")), List.of());
         }
@@ -282,8 +278,7 @@ class MasterServiceTest {
 
             assertThat(changed.email()).isEqualTo("new@judiciary.example");
             assertThat(changed.linked()).isFalse();
-            verify(repository).update(eq(ID), eq("Master Sullivan"), eq("new@judiciary.example"), eq(true),
-                eq(true), eq(4), any(), any(), any());
+            verify(repository).update(eq(changed), eq(true), any(), any(), any());
             verify(audit).record(AuditEntry.of(AuditAction.MASTER_CHANGED, AuditActor.of(DELIVERY_MANAGER),
                 AuditEntities.MASTER, ID.toString(), null).withFields(List.of("email", "linked")), List.of());
         }
@@ -308,10 +303,10 @@ class MasterServiceTest {
             given(repository.findForUpdate(ID)).willReturn(Optional.of(
                 new Master(ID.toString(), "Master Sullivan", ADDRESS, true, true, 3)));
 
-            assertThat(service.update(DELIVERY_MANAGER, ID.toString(), Map.of("name", "Master S", "revision", 3))
-                .linked()).isTrue();
-            verify(repository).update(eq(ID), eq("Master S"), eq(ADDRESS), eq(true), eq(false), eq(4), any(), any(),
-                any());
+            Master changed = service.update(DELIVERY_MANAGER, ID.toString(), Map.of("name", "Master S", "revision", 3));
+
+            assertThat(changed).isEqualTo(new Master(ID.toString(), "Master S", ADDRESS, true, true, 4));
+            verify(repository).update(eq(changed), eq(false), any(), any(), any());
             verifyNoInteractions(referrals);
         }
 
@@ -330,8 +325,7 @@ class MasterServiceTest {
         @DisplayName("a duplicate that races past the check is still 409, and records nothing")
         void racedDuplicate() {
             willThrow(new DuplicateKeyException("Key (lower(email))=(other@judiciary.example) already exists"))
-                .given(repository).update(any(), any(), any(), anyBoolean(), anyBoolean(), anyInt(), any(), any(),
-                    any());
+                .given(repository).update(any(), anyBoolean(), any(), any(), any());
 
             assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, ID.toString(),
                 Map.of("email", "other@judiciary.example", "revision", 3)))
@@ -501,11 +495,12 @@ class MasterServiceTest {
         fields.put("email", "new@judiciary.example");
         fields.put("revision", 3);
 
-        service.update(DELIVERY_MANAGER, ID.toString(), fields);
+        Master changed = service.update(DELIVERY_MANAGER, ID.toString(), fields);
 
-        verify(repository).update(eq(ID), any(), eq("new@judiciary.example"), anyBoolean(), eq(false), eq(4), any(),
-            any(), any());
-        verify(repository).emailTaken(eq("new@judiciary.example"), eq(ID));
+        assertThat(changed.email()).isEqualTo("new@judiciary.example");
+        assertThat(changed.revision()).isEqualTo(4);
+        verify(repository).update(eq(changed), eq(false), any(), any(), any());
+        verify(repository).emailTaken("new@judiciary.example", ID);
         verify(repository, never()).emailTaken(any(), isNull());
     }
 }

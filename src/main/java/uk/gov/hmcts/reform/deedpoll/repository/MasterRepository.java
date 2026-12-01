@@ -90,15 +90,15 @@ public class MasterRepository {
     /**
      * The whole editable row; {@code unlink} clears the account, as an email change must.
      */
-    public void update(UUID id, String name, String email, boolean available, boolean unlink, int revision,
-                       LocalDateTime at, String byId, String byName) {
+    public void update(Master edited, boolean unlink, LocalDateTime at, String byId, String byName) {
         jdbc.update("""
             UPDATE deedpoll_master SET name = ?, email = ?, available = ?,
                 idam_subject = CASE WHEN ? THEN NULL ELSE idam_subject END,
                 linked_at = CASE WHEN ? THEN NULL ELSE linked_at END,
                 revision = ?, updated_at = ?, updated_by_id = ?, updated_by_name = ?
             WHERE id = ?
-            """, name, email, available, unlink, unlink, revision, at, byId, byName, id);
+            """, edited.name(), edited.email(), edited.available(), unlink, unlink, edited.revision(),
+            at, byId, byName, UUID.fromString(edited.id()));
     }
 
     /** The entry holding this address, in any case, with whoever it is linked to. */
