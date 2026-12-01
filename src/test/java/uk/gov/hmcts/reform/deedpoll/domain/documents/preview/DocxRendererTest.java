@@ -407,7 +407,7 @@ class DocxRendererTest {
 
         @Test
         @DisplayName("a conversion holds its permit while the converter works, and gives it back once it stops")
-        void permitHeldWhileConverting() throws Exception {
+        void permitHeldWhileConverting() {
             converter.stubFor(post(urlPathEqualTo(CONVERT))
                 .willReturn(pdf(DocumentPreviewFixtures.pdf()).withFixedDelay(5_000)));
             PreviewRenderer renderer = renderer();
