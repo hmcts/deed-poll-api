@@ -68,8 +68,7 @@ public final class DeedPollFields {
      * refuse exactly the fields a caseworker reaches for first.
      *
      * <p>It is {@link #READERS} and not {@link FormFields#FIELD_BY_NAME} because the form has two fields
-     * that are not columns -- the computed day counts, which {@link #displayValues} adds on top of
-     * {@link #readAll}. A query names a column or it names nothing.
+     * that are not columns, the computed day counts. A query names a column or it names nothing.
      */
     public static Set<String> readableFields() {
         return READERS.keySet();
@@ -104,24 +103,6 @@ public final class DeedPollFields {
     public static Map<String, Object> readAll(DeedPoll deedPoll) {
         Map<String, Object> values = new LinkedHashMap<>();
         READERS.forEach((field, reader) -> values.put(field, reader.apply(deedPoll)));
-        return values;
-    }
-
-    /**
-     * Every field the detail and edit pages render: the stored ones, the derived day counts and the
-     * three child collections.
-     *
-     * <p>Reading the collections DOES trigger their fetch, which is what a page showing them wants and
-     * why this is separate from {@link #readAll}.
-     */
-    public static Map<String, Object> displayValues(DeedPollWithComputed withComputed) {
-        DeedPoll deedPoll = withComputed.deedPoll();
-        Map<String, Object> values = readAll(deedPoll);
-        values.put("daysReceivedToEnroled", withComputed.computed().daysReceivedToEnroled());
-        values.put("daysReceivedToReturned", withComputed.computed().daysReceivedToReturned());
-        values.put("notes", deedPoll.getNotes());
-        values.put("witnesses", deedPoll.getWitnesses());
-        values.put("documents", deedPoll.getDocuments());
         return values;
     }
 
