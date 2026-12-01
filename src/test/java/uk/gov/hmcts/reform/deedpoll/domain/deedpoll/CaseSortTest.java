@@ -155,7 +155,9 @@ class CaseSortTest {
         @ValueSource(strings = {"daysReceivedToEnroled", "daysReceivedToReturned"})
         @DisplayName("refuses a derived field, which has no column to order by")
         void refusesADerivedField(String field) {
-            assertThat(FormFields.FIELD_BY_NAME.keySet()).contains(field);
+            assertThat(FormFields.FIELD_BY_NAME)
+                .as("registered form fields available to the case sort parser")
+                .containsKey(field);
 
             assertThatThrownBy(() -> CaseSort.parse(field + ":asc"))
                 .isInstanceOf(InvalidInputError.class)
