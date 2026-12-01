@@ -595,8 +595,9 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
         assertThat(linking.link(record)).isEqualTo(Result.LINKED);
         assertThat(cases()).isOne();
         assertThat(boundReference(record)).isNotNull();
-        assertThat(FAKE.starts.get()).isEqualTo(4);
-        assertThat(FAKE.submits.get()).isEqualTo(4);
+        // Every refused try, then the one that linked.
+        assertThat(FAKE.starts.get()).isEqualTo(linkingProperties.maxAttempts() + 1);
+        assertThat(FAKE.submits.get()).isEqualTo(linkingProperties.maxAttempts() + 1);
     }
 
     @Test
@@ -633,7 +634,7 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
             .isInstanceOf(ConflictError.class)
             .hasMessage(CcdAttemptRepairs.MAY_HAVE_REACHED);
         assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.NeedsRepair);
-        assertThat(FAKE.starts.get()).isEqualTo(4);
+        assertThat(FAKE.starts.get()).isEqualTo(linkingProperties.maxAttempts() + 1);
         assertThat(cases()).isZero();
     }
 

@@ -287,7 +287,7 @@ public class CcdLinkingService {
                 : current(claimed.getDeedPollId());
         }
         return attempts.release(claimed.getId(), claimant, tries, detail,
-                CcdLinkingRule.nextDue(AuditClock.now(), linking.retryAfter(), tries))
+                CcdLinkingRule.nextDue(AuditClock.now(), linking.retryAfter(), linking.maxRetryAfter(), tries))
             ? Result.RETRY_LATER
             : current(claimed.getDeedPollId());
     }

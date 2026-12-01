@@ -179,26 +179,51 @@ class SystemUserTokensTest {
     @DisplayName("the linking properties refuse a blank worker, a non-positive or missing duration and no attempts")
     void linkingPropertiesRefuseUnsafeValues() {
         Duration minute = Duration.ofMinutes(1);
-        assertThatThrownBy(() -> new CcdLinkingProperties(" ", minute, minute, 1, minute))
+        Duration hour = Duration.ofHours(1);
+        assertThatThrownBy(() -> new CcdLinkingProperties(" ", minute, minute, 1, minute, hour))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new CcdLinkingProperties("w", Duration.ZERO, minute, 1, minute))
+        assertThatThrownBy(() -> new CcdLinkingProperties("w", Duration.ZERO, minute, 1, minute, hour))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new CcdLinkingProperties("w", minute, minute.negated(), 1, minute))
+        assertThatThrownBy(() -> new CcdLinkingProperties("w", minute, minute.negated(), 1, minute, hour))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new CcdLinkingProperties("w", minute, null, 1, minute))
+        assertThatThrownBy(() -> new CcdLinkingProperties("w", minute, null, 1, minute, hour))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new CcdLinkingProperties("w", minute, minute, 0, minute))
+        assertThatThrownBy(() -> new CcdLinkingProperties("w", minute, minute, 0, minute, hour))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new CcdLinkingProperties("w", minute, minute, 1, Duration.ZERO))
+        assertThatThrownBy(() -> new CcdLinkingProperties("w", minute, minute, 1, Duration.ZERO, hour))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new CcdLinkingProperties("w", minute, minute, 1, null))
+        assertThatThrownBy(() -> new CcdLinkingProperties("w", minute, minute, 1, null, hour))
             .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new CcdLinkingProperties("w", minute, minute, 1, minute, null))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new CcdLinkingProperties("w", minute, minute, 1, minute, Duration.ZERO))
+            .isInstanceOf(IllegalArgumentException.class);
+        // The cap may equal retry-after, never fall below it.
+        assertThatThrownBy(() -> new CcdLinkingProperties("w", minute, minute, 1, hour, minute))
+            .isInstanceOf(IllegalArgumentException.class)
+            .hasMessageContaining("max-retry-after");
+        assertThat(new CcdLinkingProperties("w", minute, minute, 1, minute, minute).maxRetryAfter()).isEqualTo(minute);
         // A claimant is the name, a separator and a UUID, and has to fit V22's 200-character "claimedBy".
-        assertThatThrownBy(() -> new CcdLinkingProperties("w".repeat(164), minute, minute, 1, minute))
+        assertThatThrownBy(() -> new CcdLinkingProperties("w".repeat(164), minute, minute, 1, minute, hour))
             .isInstanceOf(IllegalArgumentException.class);
         assertThat(CcdLinkingService.claimant(
-            new CcdLinkingProperties("w".repeat(163), minute, minute, 1, minute).worker())).hasSize(200);
-        assertThat(new CcdLinkingProperties(" pod-1 ", minute, minute, 1, minute).worker()).isEqualTo("pod-1");
+            new CcdLinkingProperties("w".repeat(163), minute, minute, 1, minute, hour).worker())).hasSize(200);
+        assertThat(new CcdLinkingProperties(" pod-1 ", minute, minute, 1, minute, hour).worker()).isEqualTo("pod-1");
+    }
+
+    @Test
+    @DisplayName("the timer properties refuse a missing or non-positive interval and a negative initial delay")
+    void timerPropertiesRefuseUnsafeValues() {
+        Duration minute = Duration.ofMinutes(1);
+        assertThatThrownBy(() -> new CcdLinkingTimerProperties(null, minute))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new CcdLinkingTimerProperties(Duration.ZERO, minute))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new CcdLinkingTimerProperties(minute, null))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new CcdLinkingTimerProperties(minute, minute.negated()))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThat(new CcdLinkingTimerProperties(minute, Duration.ZERO).initialDelay()).isZero();
     }
 
     private SystemUserTokens tokens(String username, String password, Duration maxAge) {

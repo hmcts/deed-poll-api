@@ -403,10 +403,18 @@ deedpoll:
       lease: ${CCD_LINKING_LEASE:PT5M}
       # How long an unknown outcome waits for its binding before it becomes NeedsRepair.
       settle-after: ${CCD_LINKING_SETTLE_AFTER:PT10M}
-      # Claims an attempt gets for refusals that created nothing.
-      max-attempts: ${CCD_LINKING_MAX_ATTEMPTS:3}
-      # How long a refused attempt waits before its next claim, multiplied by the claims it has had.
+      # Claims an attempt gets for refusals that created nothing. With the waits below, 15 tries span about 8.5 hours
+      # (5 + 10 + ... + 55 minutes, then three of the 60-minute cap), so a working day's CCD outage is not NeedsRepair.
+      max-attempts: ${CCD_LINKING_MAX_ATTEMPTS:15}
+      # How long a refused attempt waits before its next claim, multiplied by the claims it has had...
       retry-after: ${CCD_LINKING_RETRY_AFTER:PT5M}
+      # ...but never longer than this. At least retry-after, or start-up fails.
+      max-retry-after: ${CCD_LINKING_MAX_RETRY_AFTER:PT1H}
+      # The timer that runs the same sweep on every pod, whatever anybody requests. It has no switch of its own: it
+      # runs only when sweep.enabled is true. See CcdLinkingTimerProperties.
+      timer:
+        interval: ${CCD_LINKING_TIMER_INTERVAL:PT1M}
+        initial-delay: ${CCD_LINKING_TIMER_INITIAL_DELAY:PT1M}
       # The case list request links records as a side effect -- see CcdLinkingSweepProperties. Off until onboarding:
       # before it, every attempt fails before submission, and an enabled sweep turns every record NeedsRepair.
       sweep:

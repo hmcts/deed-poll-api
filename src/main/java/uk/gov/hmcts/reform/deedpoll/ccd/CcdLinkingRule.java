@@ -124,12 +124,17 @@ public final class CcdLinkingRule {
 
     /**
      * When an attempt released after a refusal is next due (plan 02b, decision 6): {@code retryAfter} for each claim
-     * it has had, so a CCD that keeps refusing is asked less and less often, and never twice in one sweep.
+     * it has had, so a CCD that keeps refusing is asked less and less often, and never twice in one sweep -- but never
+     * more than {@code maxRetryAfter} (plan 20261201), so that a long outage is still retried at a steady interval
+     * rather than ever more rarely.
      *
      * @param attempts how many claims the attempt has had, this one included
      */
-    public static LocalDateTime nextDue(LocalDateTime now, Duration retryAfter, int attempts) {
-        return now.plus(retryAfter.multipliedBy(Math.max(1, attempts)));
+    public static LocalDateTime nextDue(LocalDateTime now, Duration retryAfter, Duration maxRetryAfter, int attempts) {
+        long claims = Math.max(1, attempts);
+        // Compared by division, so that no count of claims can overflow the multiplication.
+        boolean capped = claims > maxRetryAfter.dividedBy(retryAfter);
+        return now.plus(capped ? maxRetryAfter : retryAfter.multipliedBy(claims));
     }
 
     /**

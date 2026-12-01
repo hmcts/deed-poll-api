@@ -2,7 +2,7 @@
 
 ## Overview
 
-Status: not started.
+Status: in progress (execution from `5489d1d`; Task 1 done).
 
 On 2026-11-30 a member of staff created a case in prod at 15:18:05Z and could not upload a document to it. The
 uploads at 15:18:29Z and 15:18:42Z were refused with 409: "This case is not ready for documents yet, because it has
@@ -140,9 +140,9 @@ Use WireMock for CCD, IDAM and S2S. There are no live calls. The final gate forc
 
 ### Task 1: Settings and back-off cap
 
-- [ ] Add `max-retry-after` (validated positive and ≥ `retry-after`) and the timer settings. Apply the cap in
+- [x] Add `max-retry-after` (validated positive and ≥ `retry-after`) and the timer settings. Apply the cap in
   `CcdLinkingRule`'s `notBefore` calculation. Raise the default `max-attempts` and document the arithmetic.
-- [ ] Unit-test the rule: the back-off grows, then holds at the cap. Add chart or README rows for new environment
+- [x] Unit-test the rule: the back-off grows, then holds at the cap. Add chart or README rows for new environment
   variables.
 
 ### Task 2: The timer
