@@ -48,6 +48,10 @@ import java.util.Optional;
  */
 public final class WitnessSchemas {
 
+    private static final String WITNESS_NAME = "witnessName";
+    private static final String WITNESS_ADDRESS = "witnessAddress";
+    private static final String WITNESS_OCCUPATION = "witnessOccupation";
+
     /**
      * {@code witnessName}'s cap, from the {@code NVarChar(100)} the reference schema declares.
      */
@@ -109,9 +113,9 @@ public final class WitnessSchemas {
             throw new InvalidInputError("Witness payload is not valid", errors);
         }
         return new CreateWitnessInput(
-            text.get("witnessName"),
-            text.get("witnessAddress"),
-            text.get("witnessOccupation"),
+            text.get(WITNESS_NAME),
+            text.get(WITNESS_ADDRESS),
+            text.get(WITNESS_OCCUPATION),
             (Boolean) declarant);
     }
 
@@ -163,9 +167,9 @@ public final class WitnessSchemas {
             throw new InvalidInputError("Witness payload is not valid", errors);
         }
         return new UpdateWitnessInput(
-            text.get("witnessName"),
-            text.get("witnessAddress"),
-            text.get("witnessOccupation"),
+            text.get(WITNESS_NAME),
+            text.get(WITNESS_ADDRESS),
+            text.get(WITNESS_OCCUPATION),
             declarant);
     }
 
@@ -227,9 +231,9 @@ public final class WitnessSchemas {
 
     private static Map<String, Integer> textFields() {
         Map<String, Integer> fields = new LinkedHashMap<>();
-        fields.put("witnessName", MAX_WITNESS_NAME_LENGTH);
-        fields.put("witnessAddress", MAX_WITNESS_ADDRESS_LENGTH);
-        fields.put("witnessOccupation", MAX_WITNESS_OCCUPATION_LENGTH);
+        fields.put(WITNESS_NAME, MAX_WITNESS_NAME_LENGTH);
+        fields.put(WITNESS_ADDRESS, MAX_WITNESS_ADDRESS_LENGTH);
+        fields.put(WITNESS_OCCUPATION, MAX_WITNESS_OCCUPATION_LENGTH);
         // Insertion order, not Map.copyOf: the errors are reported in the order the fields are visited,
         // and that order is the reference schema's so a form lists them the way it lays them out.
         return Collections.unmodifiableMap(fields);
