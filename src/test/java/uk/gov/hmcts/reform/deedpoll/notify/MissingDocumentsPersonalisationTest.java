@@ -31,9 +31,10 @@ import static org.assertj.core.api.Assertions.assertThat;
 class MissingDocumentsPersonalisationTest {
 
     /** What a caseworker types: applicant-facing prose, multi-line, not tidied by this service. */
-    private static final String REQUIRED = "We still need:\n"
-        + "* your birth certificate\n"
-        + "* proof of your current address.";
+    private static final String REQUIRED = """
+        We still need:
+        * your birth certificate
+        * proof of your current address.""";
 
     private static DeedPoll awaitingDocuments() {
         DeedPoll deedPoll = new DeedPoll();
