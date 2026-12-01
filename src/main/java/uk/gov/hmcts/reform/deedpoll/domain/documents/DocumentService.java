@@ -148,6 +148,10 @@ public class DocumentService {
      */
     @Transactional(readOnly = true)
     public List<DeedPollSupportingDocument> findDocuments(String deedPollId) {
+        return readCaseDocuments(deedPollId);
+    }
+
+    private List<DeedPollSupportingDocument> readCaseDocuments(String deedPollId) {
         requireCase(deedPollId);
         List<DeedPollSupportingDocument> found = documents.findByDeedPollIdOrderByCreatedOnAsc(deedPollId);
         found.forEach(DocumentService::initialiseType);
@@ -165,7 +169,7 @@ public class DocumentService {
      */
     @Transactional(readOnly = true)
     public List<DeedPollSupportingDocument> readableDocuments(String deedPollId) {
-        return findDocuments(deedPollId).stream().filter(this::servable).toList();
+        return readCaseDocuments(deedPollId).stream().filter(this::servable).toList();
     }
 
     /**
