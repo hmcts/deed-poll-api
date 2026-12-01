@@ -51,13 +51,15 @@ class AuditEntryDeletionDetailTest {
     @Test
     @DisplayName("the other keys are unchanged, and an unlisted key is still refused")
     void othersUnchanged() {
-        assertThat(entry().withDetail("outcome", "anything").detail()).containsEntry("outcome", "anything");
-        assertThatThrownBy(() -> entry().withDetail("deletionTarget", "case-2"))
+        AuditEntry auditEntry = entry();
+        assertThat(auditEntry.withDetail("outcome", "anything").detail()).containsEntry("outcome", "anything");
+        assertThatThrownBy(() -> auditEntry.withDetail("deletionTarget", "case-2"))
             .isInstanceOf(IllegalArgumentException.class);
     }
 
     private static void assertRefused(String key, String value) {
-        assertThatThrownBy(() -> entry().withDetail(key, value))
+        AuditEntry auditEntry = entry();
+        assertThatThrownBy(() -> auditEntry.withDetail(key, value))
             .isInstanceOf(IllegalArgumentException.class)
             .satisfies(error -> assertThat(error.getMessage()).doesNotContain(value));
     }
