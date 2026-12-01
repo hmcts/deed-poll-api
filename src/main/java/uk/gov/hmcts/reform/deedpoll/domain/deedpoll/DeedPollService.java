@@ -376,7 +376,7 @@ public class DeedPollService {
     @Transactional(readOnly = true)
     public DeedPollWithComputed findDeedPoll(String id) {
         DeedPoll record = deedPolls.findWithDocumentsById(id)
-            .orElseThrow(() -> caseNotFound(id));
+            .orElseThrow(() -> new NotFoundError("DeedPoll " + id + " not found"));
         Hibernate.initialize(record.getNotes());
         Hibernate.initialize(record.getWitnesses());
         return Computed.withComputed(record);
@@ -394,7 +394,7 @@ public class DeedPollService {
     @Transactional(readOnly = true)
     public CaseForReview findDeedPollForReview(String id) {
         LocalDateTime changed = lastChanged.of(id)
-            .orElseThrow(() -> caseNotFound(id));
+            .orElseThrow(() -> new NotFoundError("DeedPoll " + id + " not found"));
         return new CaseForReview(findDeedPoll(id), changed);
     }
 
@@ -655,7 +655,7 @@ public class DeedPollService {
     }
 
     private static NotFoundError caseNotFound(String id) {
-        return new NotFoundError("DeedPoll " + id + " not found");
+        return new NotFoundError("DeedPoll %s not found".formatted(id));
     }
 
     /**
