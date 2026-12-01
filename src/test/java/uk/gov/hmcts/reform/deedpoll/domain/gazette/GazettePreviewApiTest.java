@@ -362,8 +362,8 @@ class GazettePreviewApiTest extends AbstractPostgresContainerTest {
         // Minor applicant address is not among the supplied minor template's visible columns.
         jdbc.update("UPDATE deedpoll_deedpoll SET \"applicantAddress1\" = 'Not exported' WHERE id = ?", minor);
         var admitted = admit(DELIVERY_MANAGER, UUID.randomUUID(), preview, minor, adult);
-        assertThat(admitted.request().configuration().templateId().toString())
-            .isEqualTo("20000000-0000-0000-0000-000000000003");
+        assertThat(admitted.request().configuration().templateId())
+            .hasToString("20000000-0000-0000-0000-000000000003");
         assertThat(admitted.inputs()).hasSize(2);
         jdbc.update("UPDATE deedpoll_deedpoll SET \"displayReference\" = 'Changed later' WHERE id = ?", adult);
         authorised(get(ROOT + "/" + admitted.request().id() + "/cases"))
@@ -433,7 +433,8 @@ class GazettePreviewApiTest extends AbstractPostgresContainerTest {
         var admitted = admit(DELIVERY_MANAGER, key, preview, id);
         // Direct fixture SQL emulates a later change after the short lock; ordinary PATCH is already guarded.
         jdbc.update("UPDATE deedpoll_deedpoll SET \"newForename\" = 'Changed' WHERE id = ?", id);
-        assertThatThrownBy(() -> admitted.inputs().getFirst().values().set(4, "Mutated"))
+        List<Object> values = admitted.inputs().getFirst().values();
+        assertThatThrownBy(() -> values.set(4, "Mutated"))
             .isInstanceOf(UnsupportedOperationException.class);
         var generated = generator.generateInputs(admitted.inputs()).getFirst();
         try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(generated.content()))) {
