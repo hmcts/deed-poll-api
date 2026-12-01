@@ -28,6 +28,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.auth.Role;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.CaseState;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollPatch;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollService;
+import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.ReferenceNumberService;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.ReferenceNumbers;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.WriteContext;
 import uk.gov.hmcts.reform.deedpoll.entity.DeedPoll;
@@ -238,7 +239,8 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
             authorised(post("/caseworker/cases"), json(Map.of(
                 "dateReceived", quoted(RECEIVED),
                 "type", quoted("Adult"))))
-                .andExpect(status().isConflict());
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.error").value(ReferenceNumberService.SERIALS_EXHAUSTED));
 
             assertThat(deedPolls.count()).as("nothing written").isZero();
             assertThat(referenceCounters.findById(2026).orElseThrow().getLastSerial())

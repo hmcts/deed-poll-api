@@ -125,6 +125,20 @@ class ReferenceNumberServiceTest extends AbstractPostgresContainerTest {
     }
 
     @Test
+    @DisplayName("with the floor at its highest, 99999, a new year's first create gets 99999 and the next is refused")
+    void floorAtTheCeilingAllowsOneSerial() {
+        ReferenceNumberService highest =
+            new ReferenceNumberService(referenceCounters, new ReferenceSerialProperties(ReferenceNumbers.MAX_SERIAL));
+
+        assertThat(inTransaction(() -> highest.allocateSerial(YEAR))).isEqualTo(ReferenceNumbers.MAX_SERIAL);
+        assertThatThrownBy(() -> inTransaction(() -> highest.allocateSerial(YEAR)))
+            .isInstanceOf(ConflictError.class)
+            .hasMessage(ReferenceNumberService.SERIALS_EXHAUSTED);
+        assertThat(referenceCounters.findById(YEAR).orElseThrow().getLastSerial())
+            .isEqualTo(ReferenceNumbers.MAX_SERIAL);
+    }
+
+    @Test
     @DisplayName("seeds a new year at the floor, 1 in the test context")
     void seedsANewYearAtOne() {
         // The reference asserts the upsert's arguments (create lastSerial 1, else increment); here the

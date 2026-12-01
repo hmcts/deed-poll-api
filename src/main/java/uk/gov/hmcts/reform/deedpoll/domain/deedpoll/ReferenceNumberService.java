@@ -30,7 +30,7 @@ import java.time.LocalDateTime;
 public class ReferenceNumberService {
 
     /** The 409's message. It names no case: nothing about this create is wrong, the year's range is used up. */
-    static final String SERIALS_EXHAUSTED =
+    public static final String SERIALS_EXHAUSTED =
         "No reference number is left for this year. Contact the service team; nothing has been saved.";
 
     private static final Logger LOG = LoggerFactory.getLogger(ReferenceNumberService.class);

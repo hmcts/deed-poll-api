@@ -121,6 +121,16 @@ class ReferenceNumbersTest {
         }
 
         @Test
+        @DisplayName("reads back serial 99999, and not the six-digit serial after it")
+        void readsBackTheCeilingButNotBeyondIt() {
+            // MAX_SERIAL is the ceiling because parse cannot read a six-digit serial; the two must move together.
+            assertThat(ReferenceNumbers.parse(ReferenceNumbers.compose("KBDP", 2026, ReferenceNumbers.MAX_SERIAL)))
+                .contains(new ReferenceNumbers.Parts("KBDP", 2026, ReferenceNumbers.MAX_SERIAL));
+            assertThat(ReferenceNumbers.parse(ReferenceNumbers.compose("KBDP", 2026, ReferenceNumbers.MAX_SERIAL + 1)))
+                .isEmpty();
+        }
+
+        @Test
         @DisplayName("returns empty for a null reference")
         void returnsEmptyForNull() {
             assertThat(ReferenceNumbers.parse(null)).isEmpty();

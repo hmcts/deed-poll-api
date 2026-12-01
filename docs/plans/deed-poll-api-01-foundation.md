@@ -259,6 +259,8 @@ parent table only; children follow in task 4, so that neither task is too large 
 >   it additionally makes safe the one case a read-then-lock cannot: the **first** allocation of a
 >   year, where there is no row to lock yet and two concurrent callers would race to insert one.
 >   It is also exactly what the reference does, a Prisma `upsert` with an `increment`.
+>   (Superseded 2026-12-01 by plan 20261201-reference-serial-range: the seed and increment are now `:floor` and
+>   `GREATEST(… + 1, :floor)`; see CLAUDE.md.)
 > - **Both concurrency tests were mutation-checked.** Replacing the statement with the source flow's
 >   racy read-then-add-one fails `parallel allocations never return the same serial` *and* `a second
 >   allocation waits for the first transaction to commit`. The second test is the stronger one: it

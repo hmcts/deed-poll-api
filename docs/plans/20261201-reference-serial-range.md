@@ -2,7 +2,8 @@
 
 ## Overview
 
-Status: not started.
+Status: implemented on `plan/reference-serial-range`, 2026-12-01, from master at `3bebb42` (the execution SHA).
+Prod case creation is still off; awaiting review and merge.
 
 On 2026-11-30 prod issued `KBDP2026-00001` for a smoke-test application. The per-year counter
 (`deedpoll_referencecounter`) was never seeded after creation was re-enabled in prod (#174, 2026-11-18), so it
