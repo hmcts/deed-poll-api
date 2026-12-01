@@ -25,6 +25,7 @@ import java.util.stream.Collectors;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 /**
  * The deed generator, checked by reading its output rather than by trusting the code that wrote it.
@@ -627,4 +628,18 @@ class DeedGeneratorTest {
         deedPoll.setParents("Robert Smith and Ada Smith");
         return deedPoll;
     }
+
+    @Test
+    void generatedDeedsCompareTheirTemplateFormatAndBytes() {
+        var deed = new GeneratedDeed(DeedTemplate.ADULT, DeedOutputFormat.DOCX, new byte[]{1, 2});
+        var identical = new GeneratedDeed(DeedTemplate.ADULT, DeedOutputFormat.DOCX, new byte[]{1, 2});
+
+        assertThat(deed).isEqualTo(identical).hasSameHashCodeAs(identical)
+            .isNotEqualTo(new GeneratedDeed(DeedTemplate.MINOR, DeedOutputFormat.DOCX, new byte[]{1, 2}))
+            .isNotEqualTo(new GeneratedDeed(DeedTemplate.ADULT, null, new byte[]{1, 2}))
+            .isNotEqualTo(new GeneratedDeed(DeedTemplate.ADULT, DeedOutputFormat.DOCX, new byte[]{2, 1}));
+        assertNotEquals(deed, null);
+        assertNotEquals(deed, "a deed");
+    }
+
 }

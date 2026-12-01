@@ -3,6 +3,7 @@ package uk.gov.hmcts.reform.deedpoll.domain.gazette;
 import org.junit.jupiter.api.Test;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 class GeneratedGazetteSpreadsheetTest {
 
@@ -34,4 +35,13 @@ class GeneratedGazetteSpreadsheetTest {
 
         assertThat(sheet.content()).containsExactly(1, 2, 3);
     }
+
+    @Test
+    void onlyWorkbooksCanCompareEqual() {
+        var sheet = new GeneratedGazetteSpreadsheet("adult.xlsx", 1, new byte[]{1});
+
+        assertNotEquals(sheet, null);
+        assertNotEquals(sheet, "a workbook");
+    }
+
 }
