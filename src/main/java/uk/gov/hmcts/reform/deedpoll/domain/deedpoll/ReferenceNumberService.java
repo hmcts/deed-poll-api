@@ -1,9 +1,12 @@
 package uk.gov.hmcts.reform.deedpoll.domain.deedpoll;
 
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import uk.gov.hmcts.reform.deedpoll.domain.ConflictError;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType;
 import uk.gov.hmcts.reform.deedpoll.repository.ReferenceCounterRepository;
 
@@ -26,10 +29,18 @@ import java.time.LocalDateTime;
 @EnableConfigurationProperties(ReferenceSerialProperties.class)
 public class ReferenceNumberService {
 
-    private final ReferenceCounterRepository referenceCounters;
+    /** The 409's message. It names no case: nothing about this create is wrong, the year's range is used up. */
+    static final String SERIALS_EXHAUSTED =
+        "No reference number is left for this year. Contact the service team; nothing has been saved.";
 
-    public ReferenceNumberService(ReferenceCounterRepository referenceCounters) {
+    private static final Logger LOG = LoggerFactory.getLogger(ReferenceNumberService.class);
+
+    private final ReferenceCounterRepository referenceCounters;
+    private final int floor;
+
+    public ReferenceNumberService(ReferenceCounterRepository referenceCounters, ReferenceSerialProperties properties) {
         this.referenceCounters = referenceCounters;
+        this.floor = properties.referenceSerialFloor();
     }
 
     /** What a create needs: the serial to store and the composed reference to display. */
@@ -37,15 +48,26 @@ public class ReferenceNumberService {
     }
 
     /**
-     * Allocates the next serial for a year, atomically. The first record of a year gets 1.
+     * Allocates the next serial for a year, atomically. The first record of a year gets the floor
+     * ({@link ReferenceSerialProperties}), and no serial is ever below it.
      *
      * <p>The atomicity is the repository's -- see
-     * {@link ReferenceCounterRepository#allocateNextSerial(int)} for the lock and why it is one
+     * {@link ReferenceCounterRepository#allocateNextSerial(int, int)} for the lock and why it is one
      * statement -- and the transaction the lock is held for is the caller's.
+     *
+     * @throws ConflictError if the serial would pass {@value ReferenceNumbers#MAX_SERIAL}, which the five-digit
+     *     reference cannot carry and {@link ReferenceNumbers#parse} could not read back. Thrown before the case is
+     *     written, so the caller's transaction rolls the counter's increment back with it.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public int allocateSerial(int year) {
-        return referenceCounters.allocateNextSerial(year);
+        int serial = referenceCounters.allocateNextSerial(year, floor);
+        if (serial > ReferenceNumbers.MAX_SERIAL) {
+            // The year only: the log names no case and no applicant.
+            LOG.error("Reference serials for {} are exhausted; refusing the create", year);
+            throw new ConflictError(SERIALS_EXHAUSTED);
+        }
+        return serial;
     }
 
     /**

@@ -28,6 +28,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.auth.Role;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.CaseState;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollPatch;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollService;
+import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.ReferenceNumbers;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.WriteContext;
 import uk.gov.hmcts.reform.deedpoll.entity.DeedPoll;
 import uk.gov.hmcts.reform.deedpoll.entity.DeedPollNote;
@@ -222,6 +223,26 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
 
             assertThat(deedPolls.count()).as("nothing written").isZero();
             assertThat(referenceCounters.count()).as("no serial consumed").isZero();
+        }
+
+        @Test
+        @DisplayName("409s a create whose serial would pass 99999, writing no case and leaving the counter as it was")
+        void refusesACreateBeyondTheFiveDigitSerial() throws Exception {
+            ReferenceCounter full = new ReferenceCounter();
+            full.setYear(2026);
+            full.setLastSerial(ReferenceNumbers.MAX_SERIAL);
+            referenceCounters.saveAndFlush(full);
+
+            // A six-digit serial would compose a reference parse cannot read back, so the create is refused
+            // before the case is written, and its transaction takes the counter's increment with it.
+            authorised(post("/caseworker/cases"), json(Map.of(
+                "dateReceived", quoted(RECEIVED),
+                "type", quoted("Adult"))))
+                .andExpect(status().isConflict());
+
+            assertThat(deedPolls.count()).as("nothing written").isZero();
+            assertThat(referenceCounters.findById(2026).orElseThrow().getLastSerial())
+                .as("the counter did not move").isEqualTo(ReferenceNumbers.MAX_SERIAL);
         }
 
         @Test

@@ -101,18 +101,18 @@ The final gate forces the tests (`./gradlew test --rerun integration --rerun`) a
 
 ### Task 2: Allocate from the floor, atomically
 
-- [ ] Change `allocateNextSerial` to take the floor and use the `GREATEST` upsert. `ReferenceNumberService` passes
+- [x] Change `allocateNextSerial` to take the floor and use the `GREATEST` upsert. `ReferenceNumberService` passes
   the configured floor.
-- [ ] Refuse a serial above 99999 before the case is written. The create rolls back and the counter row is unchanged
+- [x] Refuse a serial above 99999 before the case is written. The create rolls back and the counter row is unchanged
   (test against real Postgres).
-- [ ] Tests on real Postgres in `ReferenceCounterRepositoryTest`:
+- [x] Tests on real Postgres in `ReferenceCounterRepositoryTest`:
   - the first allocation of a year is the floor;
   - an existing row below the floor (`lastSerial = 1`, as in prod) next allocates the floor, then floor+1;
   - a row above the floor keeps incrementing;
   - years are independent;
   - two concurrent allocations get distinct serials (keep or extend the existing concurrency test);
   - a failed create gives its serial back.
-- [ ] Fix the tests that pinned `…-00001`, as the approach section says.
+- [x] Fix the tests that pinned `…-00001`, as the approach section says.
 
 ### Task 3: Documentation and handoff
 
