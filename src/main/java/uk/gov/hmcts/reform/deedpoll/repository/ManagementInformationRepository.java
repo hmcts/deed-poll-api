@@ -30,6 +30,9 @@ import java.util.stream.Collectors;
 @Repository
 public class ManagementInformationRepository {
 
+    private static final String PERIOD_START_COLUMN = "period_start";
+    private static final String MIGRATED_COLUMN = "migrated";
+
     private static final String CASE_TABLE = "deedpoll_deedpoll d";
 
     private static final String PARAMETERS = """
@@ -220,7 +223,7 @@ public class ManagementInformationRepository {
     }
 
     public List<ReceivedRow> received(MiParameters request) {
-        return jdbc.query(RECEIVED, (row, index) -> new ReceivedRow(row.getObject("period_start", LocalDate.class),
+        return jdbc.query(RECEIVED, (row, index) -> new ReceivedRow(row.getObject(PERIOD_START_COLUMN, LocalDate.class),
             row.getString("type"), row.getLong("received")), parameters(request));
     }
 
@@ -232,7 +235,7 @@ public class ManagementInformationRepository {
 
     public CasesExcludedRow casesExcluded(MiParameters request) {
         return jdbc.queryForObject(CASES_EXCLUDED, (row, index) -> new CasesExcludedRow(
-            row.getLong("no_date_received"), row.getLong("migrated")), parameters(request));
+            row.getLong("no_date_received"), row.getLong(MIGRATED_COLUMN)), parameters(request));
     }
 
     /**
@@ -246,24 +249,27 @@ public class ManagementInformationRepository {
 
     public List<StageRow> stageDurations(MiParameters request) {
         return jdbc.query(STAGE_DURATIONS, (row, index) -> new StageRow(StageInterval.valueOf(row.getString("name")),
-            row.getObject("period_start", LocalDate.class), figures(row), row.getLong("negative"),
-            row.getLong("migrated")), parameters(request));
+            row.getObject(PERIOD_START_COLUMN, LocalDate.class), figures(row), row.getLong("negative"),
+            row.getLong(MIGRATED_COLUMN)), parameters(request));
     }
 
     public List<DecisionRow> decisions(MiParameters request) {
-        return jdbc.query(DECISIONS, (row, index) -> new DecisionRow(row.getObject("period_start", LocalDate.class),
+        return jdbc.query(DECISIONS, (row, index) -> new DecisionRow(
+            row.getObject(PERIOD_START_COLUMN, LocalDate.class),
             row.getLong("approved"), row.getLong("approved_urgent"), row.getLong("rejected"),
-            row.getLong("rejected_urgent"), row.getLong("no_outcome"), row.getLong("migrated")), parameters(request));
+            row.getLong("rejected_urgent"), row.getLong("no_outcome"), row.getLong(MIGRATED_COLUMN)),
+            parameters(request));
     }
 
     public List<ConfirmationRow> confirmations(MiParameters request) {
         return jdbc.query(CONFIRMATIONS, (row, index) -> new ConfirmationRow(
-            row.getObject("period_start", LocalDate.class), row.getLong("confirmed"), row.getLong("withdrawn"),
-            row.getLong("no_outcome"), row.getLong("migrated")), parameters(request));
+            row.getObject(PERIOD_START_COLUMN, LocalDate.class), row.getLong("confirmed"), row.getLong("withdrawn"),
+            row.getLong("no_outcome"), row.getLong(MIGRATED_COLUMN)), parameters(request));
     }
 
     public List<CompletionRow> completion(MiParameters request) {
-        return jdbc.query(COMPLETION, (row, index) -> new CompletionRow(row.getObject("period_start", LocalDate.class),
+        return jdbc.query(COMPLETION, (row, index) -> new CompletionRow(
+            row.getObject(PERIOD_START_COLUMN, LocalDate.class),
             row.getLong("received"), row.getLong("enroled"), row.getLong("returned"), row.getLong("still_open"),
             row.getLong("contradiction"), row.getLong("negative"), figures(row)),
             parameters(request));

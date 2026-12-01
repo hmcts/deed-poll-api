@@ -50,6 +50,9 @@ import java.util.stream.Collectors;
  */
 public final class ReferralNotes {
 
+    private static final String REFERRAL_PREFIX = "Referral ";
+    private static final String NOT_RECORDED = "not recorded";
+
     /**
      * Dates read by a caseworker in a grid, so the day rather than the instant.
      *
@@ -121,7 +124,7 @@ public final class ReferralNotes {
      * @param window  the processing window the referral exceeded, as the setting gave it to that sweep
      */
     public static String returnedToQueue(OverdueAssignment overdue, Duration window) {
-        return "Referral " + identifies(overdue.createdOn(), overdue.reasons())
+        return REFERRAL_PREFIX + identifies(overdue.createdOn(), overdue.reasons())
             + ", returned to the queue to be sent again: no direction from " + named(overdue.claimedBy())
             + " within " + inWords(window) + ".";
     }
@@ -136,7 +139,7 @@ public final class ReferralNotes {
      * caseworker reading the timeline did not.
      */
     public static String sent(Referral referral, String master) {
-        return "Referral " + identifies(referral) + ", sent to " + named(master) + " by the office.";
+        return REFERRAL_PREFIX + identifies(referral) + ", sent to " + named(master) + " by the office.";
     }
 
     /**
@@ -145,7 +148,7 @@ public final class ReferralNotes {
      * <p>"Referral raised on …, reasons: …, reassigned from {old} to {new}."
      */
     public static String reassigned(Referral referral, String from, String to) {
-        return "Referral " + identifies(referral) + ", reassigned from " + named(from) + " to " + named(to) + ".";
+        return REFERRAL_PREFIX + identifies(referral) + ", reassigned from " + named(from) + " to " + named(to) + ".";
     }
 
     /**
@@ -170,7 +173,7 @@ public final class ReferralNotes {
      * precisely because a lapse leaves no author to read it off.
      */
     public static String claimed(Referral referral) {
-        return "Referral " + identifies(referral) + ", claimed by a Master.";
+        return REFERRAL_PREFIX + identifies(referral) + ", claimed by a Master.";
     }
 
     /**
@@ -344,7 +347,7 @@ public final class ReferralNotes {
      * The decision by name, or that it was never recorded -- see {@link #directionRecorded}.
      */
     private static String decision(Referral referral) {
-        return referral.getDecision() == null ? "not recorded" : referral.getDecision().name();
+        return referral.getDecision() == null ? NOT_RECORDED : referral.getDecision().name();
     }
 
     /**
@@ -356,7 +359,7 @@ public final class ReferralNotes {
     private static String outcome(Referral referral) {
         ConfirmationOutcome answer = referral.getConfirmationOutcome();
         if (answer == null) {
-            return "not recorded";
+            return NOT_RECORDED;
         }
         return switch (answer) {
             case Confirmed -> answer.name() + " -- the applicant wants the deed enrolled, knowing it will be "
@@ -377,7 +380,7 @@ public final class ReferralNotes {
     private static String gazette(Referral referral) {
         Boolean changes = referral.getChangesToStandardPublication();
         if (changes == null) {
-            return "not recorded";
+            return NOT_RECORDED;
         }
         return changes ? "Yes" : "No";
     }
