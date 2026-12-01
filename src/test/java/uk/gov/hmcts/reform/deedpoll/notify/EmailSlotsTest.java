@@ -67,10 +67,10 @@ class EmailSlotsTest {
                 "judges_reason", "  The declarant is not qualified.  ",
                 "additional_notes", "  Please call us if this is unclear.  "), null);
 
-            assertThat(slots).containsOnlyKeys(EmailSlot.JUDGES_REASON, EmailSlot.ADDITIONAL_NOTES);
-            assertThat(slots.get(EmailSlot.JUDGES_REASON)).isEqualTo("The declarant is not qualified.");
-            assertThat(slots.get(EmailSlot.ADDITIONAL_NOTES))
-                .isEqualTo("Please call us if this is unclear.");
+            assertThat(slots)
+                .containsOnlyKeys(EmailSlot.JUDGES_REASON, EmailSlot.ADDITIONAL_NOTES)
+                .containsEntry(EmailSlot.JUDGES_REASON, "The declarant is not qualified.")
+                .containsEntry(EmailSlot.ADDITIONAL_NOTES, "Please call us if this is unclear.");
         }
 
         @Test
@@ -243,7 +243,8 @@ class EmailSlotsTest {
         @Test
         @DisplayName("the summary names the payload rather than the field, as every schema here does")
         void theSummaryNamesThePayload() {
-            assertThatThrownBy(() -> parse(body(), null))
+            Map<String, Object> input = body();
+            assertThatThrownBy(() -> parse(input, null))
                 .isInstanceOf(InvalidInputError.class)
                 .hasMessage("Email content is not valid");
         }
@@ -268,9 +269,10 @@ class EmailSlotsTest {
         void takesTheCaseworkersTextOnly() {
             Map<EmailSlot, String> slots = parseChase(body("documents_required", "  " + REQUIRED + "  "));
 
-            assertThat(slots).containsOnlyKeys(EmailSlot.DOCUMENTS_REQUIRED);
-            assertThat(slots.get(EmailSlot.DOCUMENTS_REQUIRED)).isEqualTo(REQUIRED);
-            assertThat(slots.values()).doesNotContain(DIRECTION);
+            assertThat(slots)
+                .containsOnlyKeys(EmailSlot.DOCUMENTS_REQUIRED)
+                .containsEntry(EmailSlot.DOCUMENTS_REQUIRED, REQUIRED)
+                .doesNotContainValue(DIRECTION);
         }
 
         @Test
