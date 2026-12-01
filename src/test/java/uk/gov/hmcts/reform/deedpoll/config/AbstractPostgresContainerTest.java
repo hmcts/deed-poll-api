@@ -47,6 +47,10 @@ public abstract class AbstractPostgresContainerTest {
         registry.add("deedpoll.deletion.cleanup.enabled", () -> false);
         // And the document deletion recovery sweep, which is on by default: tests run it themselves.
         registry.add("deedpoll.documents.deletion.recovery.enabled", () -> false);
+        // Reference serials from 1, so a fresh counter's first case is …-00001 as the suite's fixtures were written.
+        // Deployments use 50001 (the yaml default and the chart); ReferenceCounterRepositoryTest and
+        // ReferenceNumberServiceTest exercise that floor explicitly.
+        registry.add("deedpoll.cases.reference-serial-floor", () -> 1);
         // And the CCD linking timer, which exists wherever a test switches the sweep on: tests run it themselves.
         registry.add("deedpoll.ccd.linking.timer.initial-delay", () -> "PT24H");
         registry.add("spring.datasource.url", () -> JDBC_URL);

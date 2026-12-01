@@ -54,6 +54,11 @@ public final class ReferenceNumbers {
     private static final String SERIAL_FORMAT = "%05d";
 
     /**
+     * The largest serial the five-digit shape carries, and so the largest {@link #parse} can read back.
+     */
+    public static final int MAX_SERIAL = 99_999;
+
+    /**
      * The locale the serial is formatted in.
      *
      * <p>{@code Locale.ROOT} rather than the default, and it is load-bearing. {@code "%05d".formatted(n)}

@@ -9,7 +9,9 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 import uk.gov.hmcts.reform.deedpoll.config.AbstractPostgresContainerTest;
+import uk.gov.hmcts.reform.deedpoll.domain.ConflictError;
 import uk.gov.hmcts.reform.deedpoll.domain.InvalidInputError;
+import uk.gov.hmcts.reform.deedpoll.entity.ReferenceCounter;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType;
 import uk.gov.hmcts.reform.deedpoll.repository.ReferenceCounterRepository;
 
@@ -40,6 +42,10 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
  * <p>The class is deliberately NOT {@code @Transactional}: the concurrency tests need real committing
  * transactions in more than one thread, and a test-managed rollback-only transaction would make the
  * lock they are proving unobservable. The counter table is cleared around each test instead.
+ *
+ * <p>The context's bean runs on the suite's test floor of 1 ({@code AbstractPostgresContainerTest}), so the ported
+ * blocks keep the reference's serials. The deployed floor and the five-digit ceiling are asserted on a service built
+ * here with {@link ReferenceSerialProperties}' default.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE)
 class ReferenceNumberServiceTest extends AbstractPostgresContainerTest {
@@ -68,8 +74,72 @@ class ReferenceNumberServiceTest extends AbstractPostgresContainerTest {
         return transactionTemplate.execute(status -> work.get());
     }
 
+    /** The service as deployed: the default floor, 50001. */
+    private ReferenceNumberService deployed() {
+        return new ReferenceNumberService(referenceCounters, new ReferenceSerialProperties(null));
+    }
+
+    private void seed(int year, int lastSerial) {
+        ReferenceCounter row = new ReferenceCounter();
+        row.setYear(year);
+        row.setLastSerial(lastSerial);
+        referenceCounters.saveAndFlush(row);
+    }
+
     @Test
-    @DisplayName("seeds a new year at 1")
+    @DisplayName("as deployed, a new year's first reference is serial 50001 in the fourteen-character shape")
+    void asDeployedTheFirstReferenceOfAYearIsTheFloor() {
+        ReferenceNumberService.AllocatedReference allocated = inTransaction(() ->
+            deployed().allocateForCreate(DeedPollType.Adult, LocalDateTime.of(YEAR, 5, 1, 0, 0)));
+
+        assertThat(allocated).isEqualTo(new ReferenceNumberService.AllocatedReference(50_001, "KBDP2026-50001"));
+        assertThat(allocated.displayReference()).hasSize(14);
+        assertThat(ReferenceNumbers.parse(allocated.displayReference())).isPresent();
+    }
+
+    @Test
+    @DisplayName("as deployed, prod's 2026 row at serial 1 next allocates 50001")
+    void asDeployedProdsExistingRowAllocatesTheFloor() {
+        seed(YEAR, 1);
+
+        assertThat(inTransaction(() -> deployed().allocateSerial(YEAR))).isEqualTo(50_001);
+        assertThat(inTransaction(() -> deployed().allocateSerial(YEAR))).isEqualTo(50_002);
+    }
+
+    @Test
+    @DisplayName("serial 99999 is allocated, and the next is refused with the counter left as it was")
+    void serialBeyondTheFiveDigitShapeIsRefusedAndMovesNothing() {
+        seed(YEAR, ReferenceNumbers.MAX_SERIAL - 1);
+        assertThat(inTransaction(() -> deployed().allocateForCreate(
+            DeedPollType.Adult, LocalDateTime.of(YEAR, 5, 1, 0, 0))).displayReference()).isEqualTo("KBDP2026-99999");
+
+        assertThatThrownBy(() -> inTransaction(() -> deployed().allocateForCreate(
+            DeedPollType.Adult, LocalDateTime.of(YEAR, 5, 1, 0, 0))))
+            .isInstanceOf(ConflictError.class)
+            .hasMessage(ReferenceNumberService.SERIALS_EXHAUSTED);
+
+        // The refusal rolled the increment back with the caller's transaction: a six-digit serial was never
+        // composed, and nothing was left at 100000.
+        assertThat(referenceCounters.findById(YEAR).orElseThrow().getLastSerial())
+            .isEqualTo(ReferenceNumbers.MAX_SERIAL);
+    }
+
+    @Test
+    @DisplayName("with the floor at its highest, 99999, a new year's first create gets 99999 and the next is refused")
+    void floorAtTheCeilingAllowsOneSerial() {
+        ReferenceNumberService highest =
+            new ReferenceNumberService(referenceCounters, new ReferenceSerialProperties(ReferenceNumbers.MAX_SERIAL));
+
+        assertThat(inTransaction(() -> highest.allocateSerial(YEAR))).isEqualTo(ReferenceNumbers.MAX_SERIAL);
+        assertThatThrownBy(() -> inTransaction(() -> highest.allocateSerial(YEAR)))
+            .isInstanceOf(ConflictError.class)
+            .hasMessage(ReferenceNumberService.SERIALS_EXHAUSTED);
+        assertThat(referenceCounters.findById(YEAR).orElseThrow().getLastSerial())
+            .isEqualTo(ReferenceNumbers.MAX_SERIAL);
+    }
+
+    @Test
+    @DisplayName("seeds a new year at the floor, 1 in the test context")
     void seedsANewYearAtOne() {
         // The reference asserts the upsert's arguments (create lastSerial 1, else increment); here the
         // observable consequence is asserted instead, which is the same claim without the mock.

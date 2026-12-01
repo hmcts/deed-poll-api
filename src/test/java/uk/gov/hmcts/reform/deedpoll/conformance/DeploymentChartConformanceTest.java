@@ -253,10 +253,17 @@ class DeploymentChartConformanceTest {
     }
 
     @Test
-    @DisplayName("prod creates no cases until references have a range of their own; every other environment can")
+    @DisplayName("prod creates no cases until it is re-enabled separately; every other environment can")
     void prodCreatesNoCases() throws IOException {
         assertThat(environment()).containsEntry("CASE_CREATION_ENABLED",
             "{{ if eq .Values.global.environment `prod` }}false{{ else }}true{{ end }}");
+    }
+
+    @Test
+    @DisplayName("every environment's reference serials start at 50001, and so does a deployment that forgets to say")
+    void referenceSerialsStartAtTheFloor() throws IOException {
+        assertThat(environment()).containsEntry("REFERENCE_SERIAL_FLOOR", "50001");
+        assertThat(read(APPLICATION_YAML)).contains("reference-serial-floor: ${REFERENCE_SERIAL_FLOOR:50001}");
     }
 
     @Test

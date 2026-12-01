@@ -11,7 +11,7 @@ import uk.gov.hmcts.reform.deedpoll.entity.ReferenceCounter;
 /**
  * The per-year reference-number counter.
  *
- * <p>The only interesting operation is {@link #allocateNextSerial(int)}, and it is hand-written SQL
+ * <p>The only interesting operation is {@link #allocateNextSerial(int, int)}, and it is hand-written SQL
  * rather than a derived query because what makes it correct is the lock it takes.
  */
 @Repository
@@ -35,6 +35,13 @@ public interface ReferenceCounterRepository extends JpaRepository<ReferenceCount
      * the thousandth. It is also exactly what the reference does -- a Prisma {@code upsert} with an
      * {@code increment}, which compiles to this.
      *
+     * <p><strong>The floor.</strong> This service's serials have a range of their own above
+     * {@code deedpoll.cases.reference-serial-floor} (the Power App allocates from 00001 and its cases are still being
+     * migrated with their references). The first allocation of a year is the floor, and an increment never lands
+     * below it: {@code GREATEST(lastSerial + 1, floor)}. A row seeded before the floor existed (prod's 2026 row, at
+     * 1) therefore moves straight to the floor with no data migration. It is still one statement under the same row
+     * lock, so the floor adds no window.
+     *
      * <p>Identifiers are quoted because {@code "lastSerial"} is mixed case; unquoted, Postgres folds
      * it to {@code lastserial} and the statement does not find the column.
      *
@@ -48,16 +55,20 @@ public interface ReferenceCounterRepository extends JpaRepository<ReferenceCount
      * would leave a permanent gap in an externally visible sequence; demanding the caller's transaction says so
      * rather than leaving it to be noticed.
      *
+     * <p>The statement does not cap the serial; {@code ReferenceNumberService} refuses one beyond the five-digit
+     * shape, and its exception rolls this increment back with the caller's transaction.
+     *
      * @param year the year the serial belongs to; the counter is shared across KBDP and KBDR
-     * @return the serial allocated, 1 for the first allocation of the year
+     * @param floor the lowest serial to allocate, and the first of a year
+     * @return the serial allocated, the floor for the first allocation of the year
      */
     @Transactional(propagation = Propagation.MANDATORY)
     @Query(nativeQuery = true, value = """
         INSERT INTO "deedpoll_referencecounter" ("year", "lastSerial")
-        VALUES (:year, 1)
+        VALUES (:year, :floor)
         ON CONFLICT ("year")
-        DO UPDATE SET "lastSerial" = "deedpoll_referencecounter"."lastSerial" + 1
+        DO UPDATE SET "lastSerial" = GREATEST("deedpoll_referencecounter"."lastSerial" + 1, :floor)
         RETURNING "lastSerial"
         """)
-    int allocateNextSerial(@Param("year") int year);
+    int allocateNextSerial(@Param("year") int year, @Param("floor") int floor);
 }

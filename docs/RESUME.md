@@ -1,5 +1,13 @@
 # Resume state — where the next session picks up
 
+**Plan 20261201-reference-serial-range, 2026-12-01:** on `plan/reference-serial-range`. `REFERENCE_SERIAL_FLOOR`
+(`deedpoll.cases.reference-serial-floor`, 1–99999, default and chart value 50001) gives this service's serials a range
+above the Power App's, which allocates from 00001 each year. Allocation is one upsert, `GREATEST(lastSerial + 1, floor)`,
+so prod's 2026 counter row at 1 next allocates 50001 with no migration; a serial past 99999 is a 409 before the case is
+written. Prod `CASE_CREATION_ENABLED` stays off (#181). Next: review and merge, deploy to prod, and Steve checks the
+Power App's current maximum KBDP/KBDR serial for this year and last is below 50001; a separate change then re-enables
+prod creation. The existing prod `KBDP2026-00001` row is removed separately.
+
 **Plan 20261201-ccd-link-on-create, 2026-12-01:** on `plan/ccd-link-on-create`. `CCD_LINKING_SWEEP_ENABLED` is now
 the one switch for three linking triggers: the case list request, the create (`CcdLinkOnCreate`, waiting at most
 `CCD_LINKING_ON_CREATE_MAX_WAIT`, `PT5S`, on a pool of 4 per pod) and every pod's `CcdLinkingTimer`
