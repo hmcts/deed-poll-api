@@ -410,14 +410,11 @@ public final class DeedPollSchemas {
      * to the JSON API.
      */
     private static List<Integer> optionSet(String field, Object value) {
-        Collection<?> raw;
-        if (value instanceof Collection<?> collection) {
-            raw = collection;
-        } else if (value instanceof Object[] array) {
-            raw = List.of(array);
-        } else {
-            throw new FieldRejected(field + " must be a list of whole numbers");
-        }
+        Collection<?> raw = switch (value) {
+            case Collection<?> collection -> collection;
+            case Object[] array -> List.of(array);
+            case null, default -> throw new FieldRejected(field + " must be a list of whole numbers");
+        };
         List<Integer> numbers = new ArrayList<>();
         for (Object element : raw) {
             if (!(element instanceof Integer number)) {
