@@ -498,7 +498,8 @@ class ReferralSchemasTest {
         @Test
         @DisplayName("carries the summary message a 400 renders as its banner")
         void carriesTheSummaryMessage() {
-            assertThatThrownBy(() -> parse(payload()))
+            Map<String, Object> input = payload();
+            assertThatThrownBy(() -> parse(input))
                 .isInstanceOf(InvalidInputError.class)
                 .hasMessage("Referral is not valid");
         }
@@ -675,7 +676,8 @@ class ReferralSchemasTest {
         void carriesItsOwnSummaryMessage() {
             // Two payloads with two banners: "Referral is not valid" on a direction would send a judge looking
             // at the caseworker's referral for the mistake they made in their own form.
-            assertThatThrownBy(() -> direction(payload()))
+            Map<String, Object> input = payload();
+            assertThatThrownBy(() -> direction(input))
                 .isInstanceOf(InvalidInputError.class)
                 .hasMessage("Direction is not valid");
         }
@@ -850,7 +852,8 @@ class ReferralSchemasTest {
         @Test
         @DisplayName("carries its own summary message, distinct from the create's and the direction's")
         void carriesItsOwnSummaryMessage() {
-            assertThatThrownBy(() -> confirmation(payload()))
+            Map<String, Object> input = payload();
+            assertThatThrownBy(() -> confirmation(input))
                 .isInstanceOf(InvalidInputError.class)
                 .hasMessage("Confirmation is not valid");
         }
