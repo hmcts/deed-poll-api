@@ -1903,7 +1903,6 @@ class JudicialReferralControllerTest extends AbstractPostgresContainerTest {
         return referral.getLastTouchedAt();
     }
 
-    /** Backdates a referral, so an ordering assertion does not depend on the clock's resolution. */
     /**
      * Says a referral was sent to its judge {@code hours} before {@code now}, and raised on that many days into 2026,
      * so the earlier it was sent, the later it was raised.
@@ -1915,6 +1914,7 @@ class JudicialReferralControllerTest extends AbstractPostgresContainerTest {
         referrals.saveAndFlush(referral);
     }
 
+    /** Backdates a referral, so an ordering assertion does not depend on the clock's resolution. */
     private void backdate(String referralId, LocalDateTime createdOn) {
         Referral referral = stored(referralId);
         referral.setCreatedOn(createdOn);
