@@ -110,9 +110,11 @@ class JudicialReferralServiceTest {
     private static final String CASE_ID = "case-1";
 
     private static final UUID REFERRAL_ID = UUID.fromString("55555555-5555-5555-5555-555555555555");
+    private static final String REFERRAL_ID_TEXT = REFERRAL_ID.toString();
 
     /** An id of the right shape that nothing was stored under: the other half of every 404 comparison. */
     private static final UUID UNKNOWN_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final String UNKNOWN_ID_TEXT = UNKNOWN_ID.toString();
 
     private ReferralRepositoryStub referrals;
     private ReferralService referralService;
@@ -272,8 +274,9 @@ class JudicialReferralServiceTest {
             // is in this assertion too: a guard that short-circuited past an unidentified caller on the one
             // state where the answer is "yes to everybody" would be a rule that held by accident.
             for (ReferralState state : ReferralState.values()) {
+                Referral candidate = referral(state, JUDGE);
                 assertThatThrownBy(
-                    () -> JudicialReferralService.visibleTo(referral(state, JUDGE), UNIDENTIFIED_JUDGE))
+                    () -> JudicialReferralService.visibleTo(candidate, UNIDENTIFIED_JUDGE))
                     .as("visibility of a %s referral to a caller with no subject", state)
                     .isInstanceOf(UnauthorizedError.class);
             }
@@ -558,7 +561,10 @@ class JudicialReferralServiceTest {
 
             ReferralWorkload mine = service.mine(JUDGE, JudicialReferralService.FIRST_POOL_PAGE);
 
-            assertThatThrownBy(() -> mine.referrals().add(new Referral()))
+            var returnedReferrals = mine.referrals();
+            Referral extraReferral = new Referral();
+
+            assertThatThrownBy(() -> returnedReferrals.add(extraReferral))
                 .isInstanceOf(UnsupportedOperationException.class);
         }
     }
@@ -583,7 +589,7 @@ class JudicialReferralServiceTest {
         @DisplayName("refuses a caseworker and an admin, before reading or touching anything")
         void refusesANonJudicialCaller() {
             for (CurrentUser caller : List.of(CASEWORKER, ADMIN)) {
-                assertThatThrownBy(() -> service.referral(REFERRAL_ID.toString(), caller))
+                assertThatThrownBy(() -> service.referral(REFERRAL_ID_TEXT, caller))
                     .isInstanceOf(ForbiddenError.class)
                     .hasMessageContaining(Role.JUDICIAL.claimValue());
             }
@@ -635,7 +641,7 @@ class JudicialReferralServiceTest {
         void notFoundForATerminalReferral(ReferralState terminal) {
             stored(terminal, JUDGE);
 
-            assertThatThrownBy(() -> service.referral(REFERRAL_ID.toString(), JUDGE))
+            assertThatThrownBy(() -> service.referral(REFERRAL_ID_TEXT, JUDGE))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessage(NOT_FOUND);
 
@@ -651,13 +657,13 @@ class JudicialReferralServiceTest {
         void notFoundForAnotherJudgesReferral(ReferralState held) {
             stored(held, JUDGE);
 
-            assertThatThrownBy(() -> service.referral(REFERRAL_ID.toString(), OTHER_JUDGE))
+            assertThatThrownBy(() -> service.referral(REFERRAL_ID_TEXT, OTHER_JUDGE))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessage(NOT_FOUND);
 
             // And the comparison that makes it a property rather than a coincidence: the same read of an id that
             // never existed says exactly the same thing, so one judge cannot learn that another holds a case.
-            assertThatThrownBy(() -> service.referral(UNKNOWN_ID.toString(), OTHER_JUDGE))
+            assertThatThrownBy(() -> service.referral(UNKNOWN_ID_TEXT, OTHER_JUDGE))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessage("Referral " + UNKNOWN_ID + " not found");
         }
@@ -693,7 +699,7 @@ class JudicialReferralServiceTest {
             stored(ReferralState.Open, JUDGE);
 
             // Plan D2: an Open referral is the office's, so the unknown id's own words.
-            assertThatThrownBy(() -> service.referral(REFERRAL_ID.toString(), JUDGE))
+            assertThatThrownBy(() -> service.referral(REFERRAL_ID_TEXT, JUDGE))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessage("Referral " + REFERRAL_ID + " not found");
             verifyNoInteractions(referralService);
@@ -719,7 +725,7 @@ class JudicialReferralServiceTest {
             // Invisible to everybody, so this is a 404 first -- but the reason it is worth its own test is the
             // null: comparing the caller's name against the column rather than the other way round is what makes
             // both the visibility check and the held check false instead of throwing.
-            assertThatThrownBy(() -> service.referral(REFERRAL_ID.toString(), JUDGE))
+            assertThatThrownBy(() -> service.referral(REFERRAL_ID_TEXT, JUDGE))
                 .isInstanceOf(NotFoundError.class);
 
             assertThat(unheld.getClaimedBy()).isNull();
@@ -745,7 +751,7 @@ class JudicialReferralServiceTest {
         @DisplayName("refuses a caseworker and an admin, before sweeping, resolving or claiming anything")
         void refusesANonJudicialCaller() {
             for (CurrentUser caller : List.of(CASEWORKER, ADMIN)) {
-                assertThatThrownBy(() -> service.claim(REFERRAL_ID.toString(), caller))
+                assertThatThrownBy(() -> service.claim(REFERRAL_ID_TEXT, caller))
                     .isInstanceOf(ForbiddenError.class)
                     .hasMessageContaining(Role.JUDICIAL.claimValue());
             }
@@ -764,7 +770,7 @@ class JudicialReferralServiceTest {
             // 401, and before the sweep: a caller IDAM has not identified has nothing to own the claim with, so
             // they must not be able to release another judge's lapsed claim on their way to being refused. The
             // transition refuses them too -- this is the same rule asked one step earlier, where the write is.
-            assertThatThrownBy(() -> service.claim(REFERRAL_ID.toString(), UNIDENTIFIED_JUDGE))
+            assertThatThrownBy(() -> service.claim(REFERRAL_ID_TEXT, UNIDENTIFIED_JUDGE))
                 .isInstanceOf(UnauthorizedError.class);
 
             verify(referralService, never()).unassignOverdue();
@@ -779,7 +785,7 @@ class JudicialReferralServiceTest {
             when(referralService.claim(CASE_ID, REFERRAL_ID.toString(), JUDGE))
                 .thenThrow(new ConflictError("Referral " + REFERRAL_ID + " is Claimed"));
 
-            assertThatThrownBy(() -> service.claim(REFERRAL_ID.toString(), JUDGE))
+            assertThatThrownBy(() -> service.claim(REFERRAL_ID_TEXT, JUDGE))
                 .isInstanceOf(ConflictError.class);
 
             InOrder order = inOrder(referralService, referrals.repository());
@@ -814,7 +820,7 @@ class JudicialReferralServiceTest {
         void notFoundForAnOpenReferral() {
             stored(ReferralState.Open, null);
 
-            assertThatThrownBy(() -> service.claim(REFERRAL_ID.toString(), JUDGE))
+            assertThatThrownBy(() -> service.claim(REFERRAL_ID_TEXT, JUDGE))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessage("Referral " + REFERRAL_ID + " not found");
 
@@ -827,7 +833,7 @@ class JudicialReferralServiceTest {
         void notFoundForATerminalReferral(ReferralState terminal) {
             stored(terminal, JUDGE);
 
-            assertThatThrownBy(() -> service.claim(REFERRAL_ID.toString(), JUDGE))
+            assertThatThrownBy(() -> service.claim(REFERRAL_ID_TEXT, JUDGE))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessage("Referral " + REFERRAL_ID + " not found");
 
@@ -843,10 +849,10 @@ class JudicialReferralServiceTest {
             // Indistinguishable from an id that never existed: a judge who guesses at ids must not be able to tell
             // "somebody else has this" from "there is no such referral", or the pool becomes a list of what other
             // judges are working on.
-            assertThatThrownBy(() -> service.claim(REFERRAL_ID.toString(), OTHER_JUDGE))
+            assertThatThrownBy(() -> service.claim(REFERRAL_ID_TEXT, OTHER_JUDGE))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessage("Referral " + REFERRAL_ID + " not found");
-            assertThatThrownBy(() -> service.claim(UNKNOWN_ID.toString(), OTHER_JUDGE))
+            assertThatThrownBy(() -> service.claim(UNKNOWN_ID_TEXT, OTHER_JUDGE))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessage("Referral " + UNKNOWN_ID + " not found");
 
@@ -874,7 +880,7 @@ class JudicialReferralServiceTest {
             when(referralService.claim(CASE_ID, REFERRAL_ID.toString(), JUDGE))
                 .thenThrow(new ConflictError("Referral " + REFERRAL_ID + " is Decided"));
 
-            assertThatThrownBy(() -> service.claim(REFERRAL_ID.toString(), JUDGE))
+            assertThatThrownBy(() -> service.claim(REFERRAL_ID_TEXT, JUDGE))
                 .isInstanceOf(ConflictError.class)
                 .hasMessageContaining("Decided");
         }
@@ -891,7 +897,7 @@ class JudicialReferralServiceTest {
         @DisplayName("refuses a caseworker and an admin, before resolving or recording anything")
         void refusesANonJudicialCaller() {
             for (CurrentUser caller : List.of(CASEWORKER, ADMIN)) {
-                assertThatThrownBy(() -> service.direct(REFERRAL_ID.toString(), APPROVAL, caller))
+                assertThatThrownBy(() -> service.direct(REFERRAL_ID_TEXT, APPROVAL, caller))
                     .isInstanceOf(ForbiddenError.class)
                     .hasMessageContaining(Role.JUDICIAL.claimValue());
             }
@@ -935,7 +941,7 @@ class JudicialReferralServiceTest {
         void notFoundForATerminalReferral(ReferralState terminal) {
             stored(terminal, JUDGE);
 
-            assertThatThrownBy(() -> service.direct(REFERRAL_ID.toString(), APPROVAL, JUDGE))
+            assertThatThrownBy(() -> service.direct(REFERRAL_ID_TEXT, APPROVAL, JUDGE))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessage("Referral " + REFERRAL_ID + " not found");
 
@@ -950,7 +956,7 @@ class JudicialReferralServiceTest {
             // The visibility rule doing the work the case-scoping does on the caseworker surface: this is a 404
             // rather than the 409 the holder check would give, because the referral is not this judge's to be told
             // anything about.
-            assertThatThrownBy(() -> service.direct(REFERRAL_ID.toString(), APPROVAL, OTHER_JUDGE))
+            assertThatThrownBy(() -> service.direct(REFERRAL_ID_TEXT, APPROVAL, OTHER_JUDGE))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessage("Referral " + REFERRAL_ID + " not found");
 
@@ -966,7 +972,7 @@ class JudicialReferralServiceTest {
             when(referralService.decide(CASE_ID, REFERRAL_ID.toString(), APPROVAL, JUDGE))
                 .thenThrow(new ConflictError("Referral " + REFERRAL_ID + " is not claimed by " + JUDGE.name()));
 
-            assertThatThrownBy(() -> service.direct(REFERRAL_ID.toString(), APPROVAL, JUDGE))
+            assertThatThrownBy(() -> service.direct(REFERRAL_ID_TEXT, APPROVAL, JUDGE))
                 .isInstanceOf(ConflictError.class)
                 .hasMessageContaining("not claimed by");
         }
@@ -983,7 +989,7 @@ class JudicialReferralServiceTest {
         @DisplayName("refuses a caseworker and an admin, before resolving or recording anything")
         void refusesANonJudicialCaller() {
             for (CurrentUser caller : List.of(CASEWORKER, ADMIN)) {
-                assertThatThrownBy(() -> service.revise(REFERRAL_ID.toString(), REFUSAL, caller))
+                assertThatThrownBy(() -> service.revise(REFERRAL_ID_TEXT, REFUSAL, caller))
                     .isInstanceOf(ForbiddenError.class)
                     .hasMessageContaining(Role.JUDICIAL.claimValue());
             }
@@ -1015,7 +1021,7 @@ class JudicialReferralServiceTest {
         void notFoundForATerminalReferral(ReferralState terminal) {
             stored(terminal, JUDGE);
 
-            assertThatThrownBy(() -> service.revise(REFERRAL_ID.toString(), REFUSAL, JUDGE))
+            assertThatThrownBy(() -> service.revise(REFERRAL_ID_TEXT, REFUSAL, JUDGE))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessage("Referral " + REFERRAL_ID + " not found");
 
@@ -1027,7 +1033,7 @@ class JudicialReferralServiceTest {
         void notFoundForAnotherJudgesDirection() {
             stored(ReferralState.Decided, JUDGE);
 
-            assertThatThrownBy(() -> service.revise(REFERRAL_ID.toString(), REFUSAL, OTHER_JUDGE))
+            assertThatThrownBy(() -> service.revise(REFERRAL_ID_TEXT, REFUSAL, OTHER_JUDGE))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessage("Referral " + REFERRAL_ID + " not found");
 
@@ -1039,7 +1045,7 @@ class JudicialReferralServiceTest {
         void refusesACallerWithNoSubject() {
             stored(ReferralState.Decided, JUDGE);
 
-            assertThatThrownBy(() -> service.revise(REFERRAL_ID.toString(), REFUSAL, UNIDENTIFIED_JUDGE))
+            assertThatThrownBy(() -> service.revise(REFERRAL_ID_TEXT, REFUSAL, UNIDENTIFIED_JUDGE))
                 .isInstanceOf(UnauthorizedError.class);
 
             verify(referralService, never()).reviseDirection(any(), any(), any(), any());
@@ -1054,7 +1060,7 @@ class JudicialReferralServiceTest {
         @DisplayName("refuses a caseworker and an admin, before resolving or recording anything")
         void refusesANonJudicialCaller() {
             for (CurrentUser caller : List.of(CASEWORKER, ADMIN)) {
-                assertThatThrownBy(() -> service.withdraw(REFERRAL_ID.toString(), caller))
+                assertThatThrownBy(() -> service.withdraw(REFERRAL_ID_TEXT, caller))
                     .isInstanceOf(ForbiddenError.class)
                     .hasMessageContaining(Role.JUDICIAL.claimValue());
             }
@@ -1084,7 +1090,7 @@ class JudicialReferralServiceTest {
         void notFoundForATerminalReferral(ReferralState terminal) {
             stored(terminal, JUDGE);
 
-            assertThatThrownBy(() -> service.withdraw(REFERRAL_ID.toString(), JUDGE))
+            assertThatThrownBy(() -> service.withdraw(REFERRAL_ID_TEXT, JUDGE))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessage("Referral " + REFERRAL_ID + " not found");
 
@@ -1096,7 +1102,7 @@ class JudicialReferralServiceTest {
         void notFoundForAnotherJudgesDirection() {
             stored(ReferralState.Decided, JUDGE);
 
-            assertThatThrownBy(() -> service.withdraw(REFERRAL_ID.toString(), OTHER_JUDGE))
+            assertThatThrownBy(() -> service.withdraw(REFERRAL_ID_TEXT, OTHER_JUDGE))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessage("Referral " + REFERRAL_ID + " not found");
 
@@ -1108,7 +1114,7 @@ class JudicialReferralServiceTest {
         void refusesACallerWithNoSubject() {
             stored(ReferralState.Decided, JUDGE);
 
-            assertThatThrownBy(() -> service.withdraw(REFERRAL_ID.toString(), UNIDENTIFIED_JUDGE))
+            assertThatThrownBy(() -> service.withdraw(REFERRAL_ID_TEXT, UNIDENTIFIED_JUDGE))
                 .isInstanceOf(UnauthorizedError.class);
 
             verify(referralService, never()).withdrawDirection(any(), any(), any());
@@ -1119,7 +1125,7 @@ class JudicialReferralServiceTest {
         void refusesADocumentToACallerWithNoSubject() {
             stored(ReferralState.Claimed, JUDGE);
 
-            assertThatThrownBy(() -> service.document(REFERRAL_ID.toString(), "document-1", UNIDENTIFIED_JUDGE))
+            assertThatThrownBy(() -> service.document(REFERRAL_ID_TEXT, "document-1", UNIDENTIFIED_JUDGE))
                 .isInstanceOf(UnauthorizedError.class);
 
             verifyNoInteractions(documents);
