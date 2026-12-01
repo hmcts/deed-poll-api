@@ -140,9 +140,8 @@ class CaseSortTest {
         @ValueSource(strings = {"iShall", "iHaveSubscribed", "andAlsoMyOld"})
         @DisplayName("refuses a multiselect field, saying it holds several values")
         void refusesAMultiselectField(String field) {
-            // Queryable but not sortable: ordering a set of option values means choosing whether {1,3}
-            // precedes {2}, and every answer to that is arbitrary. Refused rather than ignored, because a
-            // list in an order nobody asked for, with nothing said, is what this surface exists to prevent.
+            // A multiselect field supports queries. Its sets have no natural sort order, so the parser
+            // refuses the request instead of silently giving a different ordering.
             assertThat(FormFields.FIELD_BY_NAME.get(field).kind()).isEqualTo(FieldKind.MULTISELECT);
 
             assertThatThrownBy(() -> CaseSort.parse(field + ":asc"))
@@ -224,7 +223,8 @@ class CaseSortTest {
         @Test
         @DisplayName("cannot be modified by a caller")
         void cannotBeModifiedByACaller() {
-            assertThatThrownBy(() -> CaseSort.sortableFields().add("nonsense"))
+            var sortableFields = CaseSort.sortableFields();
+            assertThatThrownBy(() -> sortableFields.add("nonsense"))
                 .isInstanceOf(UnsupportedOperationException.class);
         }
 

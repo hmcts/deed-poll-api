@@ -168,7 +168,8 @@ class WitnessSchemasTest {
             // are checked; the reference checks "true".
             assertThat(errorsFrom(() -> WitnessSchemas.parseCreateWitness(validWith("declarant", "true"))))
                 .containsExactly(new FieldError("declarant", "declarant must be true or false"));
-            assertThatThrownBy(() -> WitnessSchemas.parseCreateWitness(validWith("declarant", "false")))
+            Map<String, Object> input = validWith("declarant", "false");
+            assertThatThrownBy(() -> WitnessSchemas.parseCreateWitness(input))
                 .isInstanceOf(InvalidInputError.class);
         }
 

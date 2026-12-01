@@ -69,7 +69,8 @@ class DeedPollPatchTest {
         void refusesANonWritableField() {
             // Naming a field in code is a statement of intent, so a typo there must fail rather than be
             // dropped -- which is the one place the two entry points deliberately disagree.
-            assertThatThrownBy(() -> DeedPollPatch.empty().set("displayReference", "KBDP2026-00001"))
+            DeedPollPatch patch = DeedPollPatch.empty();
+            assertThatThrownBy(() -> patch.set("displayReference", "KBDP2026-00001"))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining("displayReference");
         }
@@ -164,7 +165,9 @@ class DeedPollPatchTest {
         @Test
         @DisplayName("merge refuses a field that is not writable, as set does")
         void mergeRefusesANonWritableField() {
-            assertThatThrownBy(() -> DeedPollPatch.empty().merge(Map.of("referencenumber", 1)))
+            DeedPollPatch patch = DeedPollPatch.empty();
+            Map<String, Object> values = Map.of("referencenumber", 1);
+            assertThatThrownBy(() -> patch.merge(values))
                 .isInstanceOf(IllegalArgumentException.class);
         }
     }

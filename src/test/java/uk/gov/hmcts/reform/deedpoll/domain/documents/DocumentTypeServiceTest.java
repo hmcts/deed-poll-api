@@ -145,8 +145,8 @@ class DocumentTypeServiceTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("404s updating a type that does not exist, before writing")
     void refusesToUpdateATypeThatDoesNotExist() {
-        assertThatThrownBy(() -> documentTypes.updateDocumentType("t1",
-            new UpdateDocumentTypeInput(Optional.of("Renamed"), Optional.empty(), Optional.empty())))
+        var input = new UpdateDocumentTypeInput(Optional.of("Renamed"), Optional.empty(), Optional.empty());
+        assertThatThrownBy(() -> documentTypes.updateDocumentType("t1", input))
             .isInstanceOf(NotFoundError.class);
 
         assertThat(types.count()).isZero();
