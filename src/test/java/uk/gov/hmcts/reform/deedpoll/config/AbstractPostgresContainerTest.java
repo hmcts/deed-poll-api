@@ -47,6 +47,8 @@ public abstract class AbstractPostgresContainerTest {
         registry.add("deedpoll.deletion.cleanup.enabled", () -> false);
         // And the document deletion recovery sweep, which is on by default: tests run it themselves.
         registry.add("deedpoll.documents.deletion.recovery.enabled", () -> false);
+        // And the CCD linking timer, which exists wherever a test switches the sweep on: tests run it themselves.
+        registry.add("deedpoll.ccd.linking.timer.initial-delay", () -> "PT24H");
         registry.add("spring.datasource.url", () -> JDBC_URL);
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);

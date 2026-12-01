@@ -8,6 +8,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
+import org.springframework.context.ApplicationContext;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -73,6 +74,9 @@ class CcdLinkingSweepDisabledTest extends AbstractPostgresContainerTest {
     @Autowired
     private CcdCreationAttemptRepository attemptRepository;
 
+    @Autowired
+    private ApplicationContext context;
+
     @MockitoSpyBean
     private CcdLinkingService linking;
 
@@ -111,5 +115,11 @@ class CcdLinkingSweepDisabledTest extends AbstractPostgresContainerTest {
         verifyNoInteractions(linking, attempts);
         assertThat(DATA_STORE.getAllServeEvents()).isEmpty();
         assertThat(attemptRepository.findByDeedPollIdOrderByCreatedOnAsc(unlinked)).isEmpty();
+    }
+
+    @Test
+    @DisplayName("switched off by default, there is no linking timer either")
+    void thereIsNoTimer() {
+        assertThat(context.getBeansOfType(CcdLinkingTimer.class)).isEmpty();
     }
 }

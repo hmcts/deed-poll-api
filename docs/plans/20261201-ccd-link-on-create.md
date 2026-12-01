@@ -2,7 +2,7 @@
 
 ## Overview
 
-Status: in progress (execution from `5489d1d`; Task 1 done).
+Status: in progress (execution from `5489d1d`; Tasks 1 and 2 done).
 
 On 2026-11-30 a member of staff created a case in prod at 15:18:05Z and could not upload a document to it. The
 uploads at 15:18:29Z and 15:18:42Z were refused with 409: "This case is not ready for documents yet, because it has
@@ -147,8 +147,8 @@ Use WireMock for CCD, IDAM and S2S. There are no live calls. The final gate forc
 
 ### Task 2: The timer
 
-- [ ] Add the timer, gated on `CCD_LINKING_SWEEP_ENABLED`, calling `sweep()` outside any transaction, never throwing.
-- [ ] Tests:
+- [x] Add the timer, gated on `CCD_LINKING_SWEEP_ENABLED`, calling `sweep()` outside any transaction, never throwing.
+- [x] Tests:
   - off when the sweep is disabled;
   - links a due record with no list request;
   - an outage (WireMock 503 from data-store or IDAM) spends one try per run on the head record only, and the next run

@@ -163,6 +163,9 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
     private CcdAttemptRepairs repairs;
 
     @Autowired
+    private CcdLinkingTimer timer;
+
+    @Autowired
     private CcdLinkingProperties linkingProperties;
 
     @Autowired
@@ -208,6 +211,8 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
 
     private void clearTables() {
         jdbc.execute("TRUNCATE ccd.case_data CASCADE");
+        // A fenced record reads as gone to JPA, so its request goes first, or deleteAll would leave the record.
+        jdbc.update("DELETE FROM deedpoll_deletion_request");
         attemptRepository.deleteAll();
         deedPolls.deleteAll();
     }
@@ -701,6 +706,134 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
         assertThat(attemptRepository.findByDeedPollIdOrderByCreatedOnAsc(second)).hasSize(1);
         assertThat(cases()).isEqualTo(2);
         assertThat(FAKE.submits.get()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("timer: one run links a due record with no list request at all")
+    void timerLinksWithoutAListRequest() {
+        String record = unlinkedRecord(1);
+
+        timer.run();
+
+        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.Linked);
+        assertThat(boundReference(record)).isNotNull();
+        assertThat(cases()).isOne();
+    }
+
+    @Test
+    @DisplayName("timer: a CCD outage spends one try per run on the head record only, which then waits notBefore")
+    void timerSpendsOneTryPerRunInAnOutage() {
+        final String first = unlinkedRecord(3);
+        final String second = unlinkedRecord(2);
+        final String third = unlinkedRecord(1);
+        FAKE.startStatus = 503;
+
+        timer.run();
+
+        assertThat(FAKE.starts.get()).isOne();
+        assertThat(tries(first)).isOne();
+        assertThat(status(first)).isEqualTo(CcdCreationAttemptStatus.Pending);
+        assertThat(attemptRepository.findByDeedPollIdOrderByCreatedOnAsc(second)).isEmpty();
+        assertThat(attemptRepository.findByDeedPollIdOrderByCreatedOnAsc(third)).isEmpty();
+
+        // The first waits out its notBefore, so the next run's head is the second -- one try again, on it alone.
+        timer.run();
+
+        assertThat(FAKE.starts.get()).isEqualTo(2);
+        assertThat(tries(first)).isOne();
+        assertThat(tries(second)).isOne();
+        assertThat(attemptRepository.findByDeedPollIdOrderByCreatedOnAsc(third)).isEmpty();
+
+        // Both waits over: the oldest is the head again, and still only it spends a try.
+        makeDue(first);
+        makeDue(second);
+        timer.run();
+
+        assertThat(FAKE.starts.get()).isEqualTo(3);
+        assertThat(tries(first)).isEqualTo(2);
+        assertThat(tries(second)).isOne();
+        assertThat(status(first)).isEqualTo(CcdCreationAttemptStatus.Pending);
+        assertThat(cases()).isZero();
+
+        // CCD recovers: the next due run links what it reaches, and nothing is created twice.
+        FAKE.startStatus = 0;
+        makeDue(first);
+        makeDue(second);
+        timer.run();
+
+        assertThat(status(first)).isEqualTo(CcdCreationAttemptStatus.Linked);
+        assertThat(status(second)).isEqualTo(CcdCreationAttemptStatus.Linked);
+        assertThat(cases()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("timer: two pods' runs at once make one case per record")
+    void concurrentTimerRunsMakeOneCasePerRecord() throws Exception {
+        String first = unlinkedRecord(2);
+        final String second = unlinkedRecord(1);
+        // Long enough that both runs select both records before either has claimed anything.
+        FAKE.startDelay = Duration.ofMillis(300);
+
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        try {
+            CountDownLatch go = new CountDownLatch(1);
+            List<Future<?>> runs = new ArrayList<>();
+            for (int i = 0; i < 2; i++) {
+                runs.add(pool.submit(() -> {
+                    go.await();
+                    timer.run();
+                    return null;
+                }));
+            }
+            go.countDown();
+            for (Future<?> run : runs) {
+                run.get(60, TimeUnit.SECONDS);
+            }
+        } finally {
+            pool.shutdownNow();
+        }
+
+        assertThat(status(first)).isEqualTo(CcdCreationAttemptStatus.Linked);
+        assertThat(status(second)).isEqualTo(CcdCreationAttemptStatus.Linked);
+        assertThat(attemptRepository.findByDeedPollIdOrderByCreatedOnAsc(first)).hasSize(1);
+        assertThat(attemptRepository.findByDeedPollIdOrderByCreatedOnAsc(second)).hasSize(1);
+        assertThat(cases()).isEqualTo(2);
+        assertThat(FAKE.submits.get()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("timer: a record a deletion request names is never claimed, and the one behind it still links")
+    void timerNeverClaimsAFencedRecord() {
+        String fenced = unlinkedRecord(2);
+        final String next = unlinkedRecord(1);
+        fence(fenced);
+
+        timer.run();
+
+        assertThat(attemptRepository.findByDeedPollIdOrderByCreatedOnAsc(fenced)).isEmpty();
+        assertThat(boundReference(fenced)).isNull();
+        assertThat(status(next)).isEqualTo(CcdCreationAttemptStatus.Linked);
+        assertThat(FAKE.starts.get()).isOne();
+        assertThat(cases()).isOne();
+    }
+
+    /** The claims the record's latest attempt has had. */
+    private int tries(String record) {
+        return jdbc.queryForObject("""
+            SELECT "attempts" FROM "deedpoll_ccdcreationattempt" WHERE "deedPollId" = ?
+             ORDER BY "createdOn" DESC LIMIT 1
+            """, Integer.class, record);
+    }
+
+    /** A Delivery Manager's deletion request naming the record, which fences it. */
+    private void fence(String record) {
+        jdbc.update("""
+            INSERT INTO deedpoll_deletion_request (id, case_id, idempotency_key, reason, note, fingerprint,
+                expected_last_changed_on, requested_by_subject, requested_by_name, requested_at, restorable_until,
+                status)
+            VALUES (?, ?, ?, 'DUPLICATE', 'Duplicate of an application made the same day', ?, now(), 'dm-subject',
+                'Dee Manager', now(), now() + interval '14 days', 'Pending')
+            """, UUID.randomUUID(), record, UUID.randomUUID(), "0".repeat(64));
     }
 
     /**
