@@ -40,7 +40,8 @@ public record MiParameters(LocalDate from, LocalDate to, MiGranularity granulari
      */
     public static MiParameters parse(String from, String to, String granularity, String includeMigrated) {
         List<FieldError> errors = new ArrayList<>();
-        final LocalDate first = date(from, FROM_PARAM, NO_FROM, "Enter the first day of the range as yyyy-MM-dd.", errors);
+        final LocalDate first = date(
+            from, FROM_PARAM, NO_FROM, "Enter the first day of the range as yyyy-MM-dd.", errors);
         final LocalDate last = date(to, TO_PARAM, NO_TO, "Enter the last day of the range as yyyy-MM-dd.", errors);
         MiGranularity bucket = null;
         if (granularity == null || granularity.isBlank()) {
