@@ -40,6 +40,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.doReturn;
+import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.reset;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -78,7 +79,7 @@ class NotificationDeliveryCrashTest extends AbstractPostgresContainerTest {
         StubNotify stub = new StubNotify();
         stub.start();
         try {
-            var reader = org.mockito.Mockito.mock(
+            var reader = mock(
                 uk.gov.hmcts.reform.deedpoll.storage.CorrespondenceDocumentReader.class);
             var realSender = new NotifyEmailSender(stub.client(), stub.properties(),
                                                    new DocumentUploads(reader, stub.properties()));
@@ -111,7 +112,7 @@ class NotificationDeliveryCrashTest extends AbstractPostgresContainerTest {
         stub.start();
         try {
             stub.stubSendStatus(500);
-            var reader = org.mockito.Mockito.mock(
+            var reader = mock(
                 uk.gov.hmcts.reform.deedpoll.storage.CorrespondenceDocumentReader.class);
             var realSender = new NotifyEmailSender(stub.client(), stub.properties(),
                 new DocumentUploads(reader, stub.properties()));
@@ -285,7 +286,7 @@ class NotificationDeliveryCrashTest extends AbstractPostgresContainerTest {
             return SendOutcome.sent(null);
         }));
         // Decorate the real transactional collaborator at the coordinator boundary, including lost commit replies.
-        NotificationDeliveryTransactions boundary = org.mockito.Mockito.mock(NotificationDeliveryTransactions.class,
+        NotificationDeliveryTransactions boundary = mock(NotificationDeliveryTransactions.class,
             org.mockito.AdditionalAnswers.delegatesTo(transactions));
         doAnswer(call -> {
             if (commitReachedDatabase) {
@@ -321,7 +322,7 @@ class NotificationDeliveryCrashTest extends AbstractPostgresContainerTest {
             calls.incrementAndGet();
             return SendOutcome.sent(null);
         }));
-        NotificationDeliveryTransactions boundary = org.mockito.Mockito.mock(NotificationDeliveryTransactions.class,
+        NotificationDeliveryTransactions boundary = mock(NotificationDeliveryTransactions.class,
             org.mockito.AdditionalAnswers.delegatesTo(transactions));
         doAnswer(call -> {
             transactions.startSend(call.getArgument(0));
