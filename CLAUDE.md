@@ -335,6 +335,16 @@ chain) and its OpenAPI security scheme, both in the endpoints' plan. See `docs/p
   lease; never reset a step to `Pending` to unstick a request, because the second answer would be a 404 that proves
   nothing. The recovery sweep is on by default and independent of application deletion's worker. The reason is never
   logged or echoed. See `docs/DOCUMENT-DELETION.md`.
+- **A reference serial comes from one upsert, and never from below the floor.** `ReferenceCounterRepository`'s
+  `allocateNextSerial` is a single `INSERT … ON CONFLICT DO UPDATE SET "lastSerial" = GREATEST(… + 1, :floor)
+  RETURNING`, a selecting query rather than `@Modifying`, `MANDATORY` inside the create's transaction, so concurrent
+  creates never share a serial and a failed create gives its serial back. The floor is
+  `deedpoll.cases.reference-serial-floor` (`REFERENCE_SERIAL_FLOOR`, `ReferenceSerialProperties`, 1–99999, default
+  and chart value 50001, Steve 2026-12-01): the Power App allocates from 00001 each year and migrated cases keep
+  its references, so this service's range sits above it. A serial past 99999 is a 409 before the case is written,
+  because a six-digit serial would not parse back. The Postgres test base sets the floor to 1, so most tests pin
+  `…-00001`. Prod creation (`CASE_CREATION_ENABLED`) stays off until Steve re-enables it, after checking the floor
+  against the Power App's current maximum.
 - **Never edit `src/test/resources/reference/`.** It is a verbatim vendored copy of the
   specification, and the conformance tests read it as ground truth. If one of those files looks
   wrong, stop and report it — do not "fix" it.

@@ -1,5 +1,13 @@
 # Resume state — where the next session picks up
 
+**Plan 20261201-reference-serial-range, 2026-12-01:** on `plan/reference-serial-range`. `REFERENCE_SERIAL_FLOOR`
+(`deedpoll.cases.reference-serial-floor`, 1–99999, default and chart value 50001) gives this service's serials a range
+above the Power App's, which allocates from 00001 each year. Allocation is one upsert, `GREATEST(lastSerial + 1, floor)`,
+so prod's 2026 counter row at 1 next allocates 50001 with no migration; a serial past 99999 is a 409 before the case is
+written. Prod `CASE_CREATION_ENABLED` stays off (#181). Next: review and merge, deploy to prod, and Steve checks the
+Power App's current maximum KBDP/KBDR serial for this year and last is below 50001; a separate change then re-enables
+prod creation. The existing prod `KBDP2026-00001` row is removed separately.
+
 **Plan 20261125-permanent-document-deletion, 2026-11-26:** on `plan/permanent-document-deletion`. V51 adds document
 deletion requests and their remote steps, the document's trigger-maintained `version` and the per-document fence;
 V52 counts local completion's failures apart from the request's claims. Any staff role may call
