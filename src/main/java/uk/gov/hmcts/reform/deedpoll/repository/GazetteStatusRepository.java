@@ -13,6 +13,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteRequestState;
 
 import java.time.LocalDateTime;
 import java.util.List;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -58,8 +59,8 @@ public class GazetteStatusRepository {
 
     public Page<GazetteBatchStatus> list(CasePaging paging, GazetteRequestState state) {
         long offset = (long) paging.index() * paging.size();
-        long total = state == null ? jdbc.queryForObject(COUNT_ALL, Long.class)
-            : jdbc.queryForObject(COUNT_IN_STATE, Long.class, state.name());
+        long total = Objects.requireNonNull(state == null ? jdbc.queryForObject(COUNT_ALL, Long.class)
+            : jdbc.queryForObject(COUNT_IN_STATE, Long.class, state.name()), "Gazette request count is missing");
         List<GazetteBatchStatus> rows = state == null ? jdbc.query(LIST_ALL, ROW, paging.size(), offset)
             : jdbc.query(LIST_IN_STATE, ROW, state.name(), paging.size(), offset);
         return new PageImpl<>(rows, PageRequest.of(paging.index(), paging.size()), total);
@@ -81,7 +82,9 @@ public class GazetteStatusRepository {
     public Page<GazetteMember> members(UUID id, CasePaging paging) {
         boolean request = Boolean.TRUE.equals(jdbc.queryForObject(
             "SELECT EXISTS (SELECT 1 FROM deedpoll_gazette_request WHERE id = ?)", Boolean.class, id));
-        long total = jdbc.queryForObject(request ? REQUEST_MEMBER_COUNT : BATCH_MEMBER_COUNT, Long.class, id);
+        long total = Objects.requireNonNull(
+            jdbc.queryForObject(request ? REQUEST_MEMBER_COUNT : BATCH_MEMBER_COUNT, Long.class, id),
+            "Gazette member count is missing");
         List<GazetteMember> rows = jdbc.query(request ? REQUEST_MEMBERS : BATCH_MEMBERS,
             (row, index) -> new GazetteMember(row.getString(1), row.getString(2)),
             id, paging.size(), (long) paging.index() * paging.size());
