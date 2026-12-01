@@ -131,8 +131,9 @@ class CaseHeaderTest {
             caseRecord.setState(DeedPollState.AwaitingFurtherDocs);
 
             Map<String, String> header = flatten(CaseHeader.buildCaseHeader(caseRecord));
-            assertThat(header).containsEntry("Type", "Adult Transgender");
-            assertThat(header).containsEntry("State", "Awaiting Further Docs/Info");
+            assertThat(header)
+                .containsEntry("Type", "Adult Transgender")
+                .containsEntry("State", "Awaiting Further Docs/Info");
         }
 
         @Test
@@ -145,8 +146,9 @@ class CaseHeaderTest {
             caseRecord.setModifiedBy(null);
 
             Map<String, String> header = flatten(CaseHeader.buildCaseHeader(caseRecord));
-            assertThat(header).containsEntry("Created By", CaseHeader.NOT_RECORDED);
-            assertThat(header).containsEntry("Modified By", CaseHeader.NOT_RECORDED);
+            assertThat(header)
+                .containsEntry("Created By", CaseHeader.NOT_RECORDED)
+                .containsEntry("Modified By", CaseHeader.NOT_RECORDED);
         }
 
         @Test
