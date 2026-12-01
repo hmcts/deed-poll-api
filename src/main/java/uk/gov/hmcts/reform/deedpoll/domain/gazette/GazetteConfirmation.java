@@ -47,7 +47,7 @@ public final class GazetteConfirmation {
     }
 
     public static LocalDateTime expiry(String token) {
-        if (token == null || !token.matches("v1\\.[0-9]{1,12}\\.[0-9a-f]{64}")) {
+        if (token == null || !token.matches("v1\\.\\d{1,12}\\.[0-9a-f]{64}")) {
             throw new InvalidInputError("Invalid Gazette confirmation token.");
         }
         long seconds = Long.parseLong(token.split("\\.")[1]);
