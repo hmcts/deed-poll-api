@@ -78,6 +78,10 @@ java:
     # allocated here duplicates a Power App case not yet migrated. Every other environment keeps creation, for
     # testing and seeding. Admin's matching setting controls the button and form.
     CASE_CREATION_ENABLED: '{{ if eq .Values.global.environment `prod` }}false{{ else }}true{{ end }}'
+    # This service's reference serials start at 50001 in each year, in every environment, above the Power App's
+    # range (which starts at 00001), so a reference allocated here never duplicates a Power App case still to be
+    # migrated. application.yaml defaults to the same value.
+    REFERENCE_SERIAL_FLOOR: "50001"
     # Every non-prod environment follows these patterns, and the `.internal` hosts follow them in prod too. Prod
     # overrides the issuer and IDAM's API, which carry no environment segment there. The ForgeRock issuer that
     # password-grant tokens carry is named differently in each environment (`idam-aat2`, `idam-ithc`, `idam-prod2`),

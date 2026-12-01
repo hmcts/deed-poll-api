@@ -95,7 +95,7 @@ The final gate forces the tests (`./gradlew test --rerun integration --rerun`) a
 
 ### Task 1: The floor setting
 
-- [ ] Add and validate `deedpoll.cases.reference-serial-floor` (default 50001, 1–99999; out of range refuses to
+- [x] Add and validate `deedpoll.cases.reference-serial-floor` (default 50001, 1–99999; out of range refuses to
   start, with a test). Add `REFERENCE_SERIAL_FLOOR: "50001"` to the chart, bump its version, and pin both in
   `DeploymentChartConformanceTest`. Add the README config row.
 

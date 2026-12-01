@@ -260,6 +260,13 @@ class DeploymentChartConformanceTest {
     }
 
     @Test
+    @DisplayName("every environment's reference serials start at 50001, and so does a deployment that forgets to say")
+    void referenceSerialsStartAtTheFloor() throws IOException {
+        assertThat(environment()).containsEntry("REFERENCE_SERIAL_FLOOR", "50001");
+        assertThat(read(APPLICATION_YAML)).contains("reference-serial-floor: ${REFERENCE_SERIAL_FLOOR:50001}");
+    }
+
+    @Test
     @DisplayName("prod converts through docmosis.platform.hmcts.net; every other environment through its own host")
     void eachEnvironmentConvertsThroughItsOwnDocmosisHost() throws IOException {
         assertThat(environment()).containsEntry("DOCMOSIS_URL",

@@ -1,5 +1,6 @@
 package uk.gov.hmcts.reform.deedpoll.domain.deedpoll;
 
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -22,6 +23,7 @@ import java.time.LocalDateTime;
  * open a transaction is told so immediately instead of silently burning serials.
  */
 @Service
+@EnableConfigurationProperties(ReferenceSerialProperties.class)
 public class ReferenceNumberService {
 
     private final ReferenceCounterRepository referenceCounters;
