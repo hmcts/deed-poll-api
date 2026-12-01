@@ -207,9 +207,8 @@ class DeedPollSchemaHealthTest extends AbstractPostgresContainerTest {
 
             List<String> missing = resolvingTo(PROBE_SCHEMA).missingDeedPollTables();
 
-            assertThat(missing).doesNotContain("deedpoll_deedpoll");
-            assertThat(missing).contains("deedpoll_notes");
-            assertThat(missing).hasSize(DeedPollSchema.DEED_POLL_TABLES.size() - 1);
+            assertThat(missing).doesNotContain("deedpoll_deedpoll").contains("deedpoll_notes")
+                .hasSize(DeedPollSchema.DEED_POLL_TABLES.size() - 1);
         }
 
         @Test
@@ -279,10 +278,10 @@ class DeedPollSchemaHealthTest extends AbstractPostgresContainerTest {
             Health health = new DeedPollSchemaHealthIndicator(resolvingTo(PROBE_SCHEMA)).health();
 
             assertThat(health.getStatus()).isEqualTo(Status.DOWN);
-            assertThat(health.getDetails().get("missingTables"))
-                .isEqualTo(DeedPollSchema.DEED_POLL_TABLES.stream()
-                               .filter(table -> !"deedpoll_deedpoll".equals(table))
-                               .toList());
+            List<String> missing = DeedPollSchema.DEED_POLL_TABLES.stream()
+                .filter(table -> !"deedpoll_deedpoll".equals(table))
+                .toList();
+            assertThat(health.getDetails()).containsEntry("missingTables", missing);
             assertThat((String) health.getDetails().get("error")).contains("migration job");
         }
 
@@ -296,7 +295,7 @@ class DeedPollSchemaHealthTest extends AbstractPostgresContainerTest {
             Health health = new DeedPollSchemaHealthIndicator(resolvingTo(PROBE_SCHEMA)).health();
 
             assertThat(health.getStatus()).isEqualTo(Status.DOWN);
-            assertThat(health.getDetails().get("missingTables")).isEqualTo(List.of("deedpoll_ownedstage"));
+            assertThat(health.getDetails()).containsEntry("missingTables", List.of("deedpoll_ownedstage"));
         }
 
         @Test
