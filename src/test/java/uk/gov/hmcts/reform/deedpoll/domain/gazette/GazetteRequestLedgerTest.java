@@ -1,5 +1,6 @@
 package uk.gov.hmcts.reform.deedpoll.domain.gazette;
 
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -461,16 +462,14 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
         assertThat(noteCount(id)).isOne();
     }
 
-    private void waitForBlockedAdmission() throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < deadline) {
-            if (Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE objid = 88441599 AND NOT granted)", Boolean.class))) {
-                return;
-            }
-            TimeUnit.MILLISECONDS.sleep(20);
-        }
-        throw new AssertionError("Admission did not reach its transactional note insert");
+    private void waitForBlockedAdmission() {
+        Awaitility.await("Gazette admission waiting on the note insert")
+            .pollInSameThread()
+            .pollDelay(0, TimeUnit.MILLISECONDS)
+            .pollInterval(20, TimeUnit.MILLISECONDS)
+            .atMost(10, TimeUnit.SECONDS)
+            .until(() -> Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE objid = 88441599 AND NOT granted)", Boolean.class)));
     }
 
     @Test
