@@ -82,7 +82,7 @@ class SavedCaseResponseFieldsTest {
             CaseResponseFields.populate(SavedCaseResponse.class, first, second, third, fourth);
 
         SavedCaseResponse published = SavedCaseResponse.from(
-            new DeedPollWithComputed(populated.record(), new ComputedFields(11, 22)));
+            new DeedPollWithComputed(populated.deedPoll(), new ComputedFields(11, 22)));
 
         CaseResponseFields.assertCarriesItsOwnValue(
             SavedCaseResponse.class, published, populated.expected());

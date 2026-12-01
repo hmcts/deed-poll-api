@@ -19,21 +19,21 @@ class DocumentOwnerTest {
     @Test
     @DisplayName("carries a linked record's CCD case reference")
     void carriesALinkedRecordsCaseReference() {
-        DeedPoll record = new DeedPoll();
-        record.setId(ID);
-        record.setCcdCaseReference("1234567890123456");
+        DeedPoll deedPoll = new DeedPoll();
+        deedPoll.setId(ID);
+        deedPoll.setCcdCaseReference("1234567890123456");
 
-        assertThat(DocumentOwner.of(record))
+        assertThat(DocumentOwner.of(deedPoll))
             .isEqualTo(new DocumentOwner(ID, Optional.of("1234567890123456")));
     }
 
     @Test
     @DisplayName("carries no case reference for a record not yet linked")
     void carriesNoCaseReferenceForAnUnlinkedRecord() {
-        DeedPoll record = new DeedPoll();
-        record.setId(ID);
+        DeedPoll deedPoll = new DeedPoll();
+        deedPoll.setId(ID);
 
-        assertThat(DocumentOwner.of(record).ccdCaseReference()).isEmpty();
+        assertThat(DocumentOwner.of(deedPoll).ccdCaseReference()).isEmpty();
     }
 
     @Test

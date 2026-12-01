@@ -133,10 +133,10 @@ class CaseSpecificationsTest extends AbstractPostgresContainerTest {
     void publicationReadinessExcludesOnlyRelinquishmentAndReflectsTypeChanges() {
         Set<String> expected = new LinkedHashSet<>();
         for (DeedPollType type : DeedPollType.values()) {
-            DeedPoll record = persisted("publishToLondonGazette", true,
+            DeedPoll caseRecord = persisted("publishToLondonGazette", true,
                 "state", DeedPollState.Enroled, "type", type);
             if (type != DeedPollType.DeedOfRelinquishment) {
-                expected.add(record.getId());
+                expected.add(caseRecord.getId());
             }
         }
         DeedPoll unclassified = persisted("publishToLondonGazette", true, "state", DeedPollState.Enroled);
@@ -632,11 +632,11 @@ class CaseSpecificationsTest extends AbstractPostgresContainerTest {
          * on with the entity's own setters.
          */
         private DeedPoll referenced(String displayReference, Integer serial, Object... fields) {
-            DeedPoll record = persisted(fields);
-            record.setDisplayReference(displayReference);
-            record.setReferencenumber(serial);
+            DeedPoll caseRecord = persisted(fields);
+            caseRecord.setDisplayReference(displayReference);
+            caseRecord.setReferencenumber(serial);
             entityManager.flush();
-            return record;
+            return caseRecord;
         }
 
         @ParameterizedTest(name = "{0}")

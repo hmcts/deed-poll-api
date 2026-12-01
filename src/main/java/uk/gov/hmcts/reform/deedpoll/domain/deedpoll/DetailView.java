@@ -95,7 +95,7 @@ public final class DetailView {
      * <p>Every tab the record's type and state allow, each with its populated rows. Subgrid tabs carry
      * no sections -- the template renders their child records directly off the case.
      */
-    public static List<DetailTab> buildDetailTabs(Map<String, Object> record,
+    public static List<DetailTab> buildDetailTabs(Map<String, Object> caseFields,
                                                   Map<String, FieldRule> rules,
                                                   FormPresentation presentation) {
         List<DetailTab> tabs = new ArrayList<>();
@@ -111,16 +111,15 @@ public final class DetailView {
                     tab.label(),
                     tab.subgrid(),
                     List.of(),
-                    subgridCount(tab.subgrid(), record) == 0));
-                continue;
+                    subgridCount(tab.subgrid(), caseFields) == 0));
+            } else {
+                List<DetailSection> sections = tab.sections().stream()
+                    .map(section -> buildSection(section, caseFields, rules))
+                    .filter(Objects::nonNull)
+                    .toList();
+
+                tabs.add(new DetailTab(tab.id(), tab.label(), null, sections, sections.isEmpty()));
             }
-
-            List<DetailSection> sections = tab.sections().stream()
-                .map(section -> buildSection(section, record, rules))
-                .filter(Objects::nonNull)
-                .toList();
-
-            tabs.add(new DetailTab(tab.id(), tab.label(), null, sections, sections.isEmpty()));
         }
 
         return List.copyOf(tabs);
@@ -138,11 +137,12 @@ public final class DetailView {
      * <p>Null when every field is hidden, which is the one remaining reason to drop a section.
      */
     private static DetailSection buildSection(SectionDef section,
-                                              Map<String, Object> record,
+                                              Map<String, Object> caseFields,
                                               Map<String, FieldRule> rules) {
         List<DetailRow> rows = section.fields().stream()
             .filter(field -> visible(field, rules))
-            .map(field -> new DetailRow(field.label(), formatValue(field, record.get(field.name())), field.column()))
+            .map(field -> new DetailRow(
+                field.label(), formatValue(field, caseFields.get(field.name())), field.column()))
             .toList();
         if (rows.isEmpty()) {
             return null;
@@ -167,8 +167,8 @@ public final class DetailView {
     }
 
     /** Count of child rows backing a subgrid tab, for its empty state. */
-    private static int subgridCount(TabDef.Subgrid subgrid, Map<String, Object> record) {
-        Object list = record.get(subgrid.fieldName());
+    private static int subgridCount(TabDef.Subgrid subgrid, Map<String, Object> caseFields) {
+        Object list = caseFields.get(subgrid.fieldName());
         return list instanceof Collection<?> children ? children.size() : 0;
     }
 

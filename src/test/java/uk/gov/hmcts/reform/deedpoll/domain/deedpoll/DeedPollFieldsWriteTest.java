@@ -23,55 +23,56 @@ class DeedPollFieldsWriteTest {
     @Test
     @DisplayName("stores a whole number, whichever numeric type it arrived as")
     void storesAWholeNumber() {
-        DeedPoll record = new DeedPoll();
+        DeedPoll deedPoll = new DeedPoll();
 
-        DeedPollFields.write(record, "ageOfMinor", 7);
-        assertThat(record.getAgeOfMinor()).isEqualTo(7);
+        DeedPollFields.write(deedPoll, "ageOfMinor", 7);
+        assertThat(deedPoll.getAgeOfMinor()).isEqualTo(7);
 
         // A form yields text, and the JSON schema yields an Integer; both have to land as the same value.
-        DeedPollFields.write(record, "ageOfMinor", " 8 ");
-        assertThat(record.getAgeOfMinor()).isEqualTo(8);
+        DeedPollFields.write(deedPoll, "ageOfMinor", " 8 ");
+        assertThat(deedPoll.getAgeOfMinor()).isEqualTo(8);
 
-        DeedPollFields.write(record, "ageOfMinor", new BigDecimal("9"));
-        assertThat(record.getAgeOfMinor()).isEqualTo(9);
+        DeedPollFields.write(deedPoll, "ageOfMinor", new BigDecimal("9"));
+        assertThat(deedPoll.getAgeOfMinor()).isEqualTo(9);
     }
 
     @Test
     @DisplayName("refuses a fractional age rather than truncating it")
     void refusesAFractionalAge() {
-        DeedPoll record = new DeedPoll();
+        DeedPoll deedPoll = new DeedPoll();
 
         // The failure this exists to prevent: intValue() would have stored 7, and an age silently becoming 7 on a
         // permanent case record is a worse answer than an error, which is the rule DeedPollSchemas states.
-        assertThatThrownBy(() -> DeedPollFields.write(record, "ageOfMinor", new BigDecimal("7.5")))
+        BigDecimal fractionalAge = new BigDecimal("7.5");
+        assertThatThrownBy(() -> DeedPollFields.write(deedPoll, "ageOfMinor", fractionalAge))
             .isInstanceOf(ArithmeticException.class);
-        assertThatThrownBy(() -> DeedPollFields.write(record, "ageOfMinor", 7.5d))
+        assertThatThrownBy(() -> DeedPollFields.write(deedPoll, "ageOfMinor", 7.5d))
             .isInstanceOf(ArithmeticException.class);
 
-        assertThat(record.getAgeOfMinor()).as("nothing is written when the value is refused").isNull();
+        assertThat(deedPoll.getAgeOfMinor()).as("nothing is written when the value is refused").isNull();
     }
 
     @Test
     @DisplayName("refuses a whole number too large for the column rather than wrapping it")
     void refusesAnOutOfRangeAge() {
-        DeedPoll record = new DeedPoll();
+        DeedPoll deedPoll = new DeedPoll();
 
         // intValue() narrows by wrapping, so this would have stored 0 -- the same silent wrong answer as 7.5
         // becoming 7, reached by a different route.
-        assertThatThrownBy(() -> DeedPollFields.write(record, "ageOfMinor", 4294967296L))
+        assertThatThrownBy(() -> DeedPollFields.write(deedPoll, "ageOfMinor", 4294967296L))
             .isInstanceOf(ArithmeticException.class);
 
-        assertThat(record.getAgeOfMinor()).isNull();
+        assertThat(deedPoll.getAgeOfMinor()).isNull();
     }
 
     @Test
     @DisplayName("clears an integer column on an explicit null, which is what a patch clearing it means")
     void clearsAnIntegerOnNull() {
-        DeedPoll record = new DeedPoll();
-        DeedPollFields.write(record, "ageOfMinor", 7);
+        DeedPoll deedPoll = new DeedPoll();
+        DeedPollFields.write(deedPoll, "ageOfMinor", 7);
 
-        DeedPollFields.write(record, "ageOfMinor", null);
+        DeedPollFields.write(deedPoll, "ageOfMinor", null);
 
-        assertThat(record.getAgeOfMinor()).isNull();
+        assertThat(deedPoll.getAgeOfMinor()).isNull();
     }
 }

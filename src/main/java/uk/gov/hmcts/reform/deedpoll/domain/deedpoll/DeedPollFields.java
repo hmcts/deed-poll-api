@@ -86,12 +86,12 @@ public final class DeedPollFields {
      * @throws IllegalArgumentException if the name is not writable, which a caller reaching here has
      *     already had the chance to check with {@link #isWritable}
      */
-    public static void write(DeedPoll record, String field, Object value) {
+    public static void write(DeedPoll deedPoll, String field, Object value) {
         BiConsumer<DeedPoll, Object> writer = WRITERS.get(field);
         if (writer == null) {
             throw new IllegalArgumentException("Not a writable DeedPoll field: " + field);
         }
-        writer.accept(record, value);
+        writer.accept(deedPoll, value);
     }
 
     /**
@@ -101,9 +101,9 @@ public final class DeedPollFields {
      * child collections are deliberately absent -- reading them would trigger a lazy load for a caller
      * that only wants to know whether {@code parents} is populated.
      */
-    public static Map<String, Object> readAll(DeedPoll record) {
+    public static Map<String, Object> readAll(DeedPoll deedPoll) {
         Map<String, Object> values = new LinkedHashMap<>();
-        READERS.forEach((field, reader) -> values.put(field, reader.apply(record)));
+        READERS.forEach((field, reader) -> values.put(field, reader.apply(deedPoll)));
         return values;
     }
 
@@ -115,13 +115,13 @@ public final class DeedPollFields {
      * why this is separate from {@link #readAll}.
      */
     public static Map<String, Object> displayValues(DeedPollWithComputed withComputed) {
-        DeedPoll record = withComputed.deedPoll();
-        Map<String, Object> values = readAll(record);
+        DeedPoll deedPoll = withComputed.deedPoll();
+        Map<String, Object> values = readAll(deedPoll);
         values.put("daysReceivedToEnroled", withComputed.computed().daysReceivedToEnroled());
         values.put("daysReceivedToReturned", withComputed.computed().daysReceivedToReturned());
-        values.put("notes", record.getNotes());
-        values.put("witnesses", record.getWitnesses());
-        values.put("documents", record.getDocuments());
+        values.put("notes", deedPoll.getNotes());
+        values.put("witnesses", deedPoll.getWitnesses());
+        values.put("documents", deedPoll.getDocuments());
         return values;
     }
 
