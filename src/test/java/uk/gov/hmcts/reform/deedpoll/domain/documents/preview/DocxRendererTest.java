@@ -56,6 +56,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.assertj.core.api.Assertions.fail;
+import static org.awaitility.Awaitility.await;
 
 /**
  * The DOCX preview against a stub Docmosis Tornado: the request it sends, and every answer it must refuse.
@@ -415,10 +416,10 @@ class DocxRendererTest {
             CompletableFuture<RenderedPreview> worker =
                 CompletableFuture.supplyAsync(() -> renderer.render(PreviewFormat.DOCX, source, budget));
 
-            long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-            while (capacity.available() == 3 && !worker.isDone() && System.nanoTime() < until) {
-                Thread.sleep(10);
-            }
+            await("conversion holds its permit after the source closes")
+                .pollInterval(Duration.ofMillis(10))
+                .atMost(Duration.ofSeconds(5))
+                .until(() -> worker.isDone() || (capacity.available() == 2 && source.closed));
             // The source is read by now; what holds the permit is the conversion, still waiting on the converter.
             assertThat(capacity.available()).isEqualTo(2);
             assertThat(source.closed).isTrue();
