@@ -1123,9 +1123,9 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
             final int n = starts.incrementAndGet();
             duringStart.run();
             int status = startStatus;
-            ResponseDefinition response = status != 0 ? answer(status, "{}") : answer(200, """
+            ResponseDefinition response = status == 0 ? answer(200, """
                 {"token": "token-%d", "event_id": "%s", "case_details": null}
-                """.formatted(n, DeedPollCaseType.LINK_DEED_POLL));
+                """.formatted(n, DeedPollCaseType.LINK_DEED_POLL)) : answer(status, "{}");
             return ResponseDefinitionBuilder.like(response)
                 .withFixedDelay(Math.toIntExact(startDelay.toMillis()))
                 .build();
