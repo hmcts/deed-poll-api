@@ -29,6 +29,9 @@ import java.util.regex.Pattern;
 @Service
 public class GazetteSettingsService {
 
+    private static final String REVISION = "revision";
+    private static final String RECIPIENT_EMAIL = "recipientEmail";
+
     public static final int MAX_EMAIL_LENGTH = 254;
 
     /**
@@ -77,19 +80,19 @@ public class GazetteSettingsService {
         caller.require(Capability.ACCESS_GAZETTE);
         caller.require(Capability.MANAGE_PROCESS_CONFIG);
         final String subject = caller.requireUserId();
-        if (!Set.of("recipientEmail", "revision").containsAll(fields.keySet())) {
+        if (!Set.of(RECIPIENT_EMAIL, REVISION).containsAll(fields.keySet())) {
             throw new InvalidInputError("Only recipientEmail and revision may be supplied.");
         }
-        Object address = fields.get("recipientEmail");
+        Object address = fields.get(RECIPIENT_EMAIL);
         if (!(address instanceof String text) || text.isBlank()) {
-            throw invalid("recipientEmail", "Enter the London Gazette recipient email address.");
+            throw invalid(RECIPIENT_EMAIL, "Enter the London Gazette recipient email address.");
         }
         String email = text.strip();
         if (email.length() > MAX_EMAIL_LENGTH || !isWellFormed(email) || email.indexOf('@') > 64) {
-            throw invalid("recipientEmail", "Enter a valid email address, like name@example.com.");
+            throw invalid(RECIPIENT_EMAIL, "Enter a valid email address, like name@example.com.");
         }
-        if (!(fields.get("revision") instanceof Integer revision) || revision < 0) {
-            throw invalid("revision", "Reload the recipient settings before saving.");
+        if (!(fields.get(REVISION) instanceof Integer revision) || revision < 0) {
+            throw invalid(REVISION, "Reload the recipient settings before saving.");
         }
         GazetteSettings previous = repository.read(true);
         if (previous.revision() != revision) {
@@ -103,7 +106,7 @@ public class GazetteSettingsService {
         repository.change(previous, next, subject);
         audit.record(AuditEntry.of(AuditAction.GAZETTE_SETTINGS_CHANGED, AuditActor.of(caller),
                                    AuditEntities.GAZETTE_SETTINGS, SETTINGS_ID, null)
-                         .withFields(List.of("recipientEmail")),
+                         .withFields(List.of(RECIPIENT_EMAIL)),
                      List.of());
         return next;
     }
