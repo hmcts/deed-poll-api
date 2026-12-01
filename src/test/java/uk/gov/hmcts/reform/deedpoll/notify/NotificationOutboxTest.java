@@ -52,14 +52,11 @@ class NotificationOutboxTest {
 
     private NotificationDeliveryTransactions outbox;
 
-    private NotificationSender sender;
-
     private NoteService notes;
 
     @BeforeEach
     void setUp() {
         notifications = mock(NotificationRepository.class);
-        sender = mock(NotificationSender.class);
         notes = mock(NoteService.class);
         DeletionFence fence = mock(DeletionFence.class);
         when(fence.admits(any())).thenReturn(true);
