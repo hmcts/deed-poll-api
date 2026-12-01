@@ -13,7 +13,8 @@ the specification. It replaces that repo's `apps/api`.
 Plan 02 built a **minimal decentralised CCD foundation** (2026-09-27): one CCD case per deed-poll record, linked
 by the record's UUID, created through data-store's public API by one linking operation. Plan 02b (2026-09-27)
 calls it from a sweep on the case list request, **switched off by default**, and gives admins two repair moves out of
-`NeedsRepair` under `/caseworker/ccd-attempts`. The relational record stays authoritative; CCD holds a projection of
+`NeedsRepair` under `/caseworker/ccd-attempts`. Plan 20261201 (2026-12-01) also links a new case straight after its
+create and on a timer on every pod, under the same switch, with a capped back-off. The relational record stays authoritative; CCD holds a projection of
 it. It is proven against WireMock and a local cftlib stack on placeholder identifiers only — **nothing is
 onboarded**, and `docs/CCD-SMOKE.md` is the AAT procedure that waits on it. Plan 03a adds CDAM uploads behind
 `deedpoll.documents.store` (the filesystem stays the default), attached to the case by its document event.
@@ -80,7 +81,8 @@ notify/DocumentUploads            turns the document ids frozen on an outbox row
 auth/                             IDAM resource-server wiring (transport), plus the RAS client behind deedpoll.roles.am
 entity/, repository/              JPA over a Flyway-owned schema
 ccd/                             the decentralised CCD case type, its persistence handler and view, the one
-                                  linking operation with its attempt ledger, the case-list sweep that calls it, and
+                                  linking operation with its attempt ledger, the sweep that calls it (from the case
+                                  list and every pod's CcdLinkingTimer), the link after a create (CcdLinkOnCreate),
                                   the admin repairs (CcdAttemptRepairs), and the Retain and Dispose policy with its
                                   disposal events (DeedPollRetainAndDisposePolicy, DisposalEventsHandler) — NOT a port
 health/                          readiness that names the missing tables
@@ -382,7 +384,9 @@ chain) and its OpenAPI security scheme, both in the endpoints' plan. See `docs/p
   20261201): the case list request (`CaseworkerReadController.cases`), the create (`CcdLinkOnCreate`, after
   `POST /caseworker/cases` has committed) and every pod's timer (`CcdLinkingTimer`, `CCD_LINKING_TIMER_INTERVAL`,
   default `PT1M`, which exists as a bean only while the switch is true). While it is false nothing calls anything in
-  `ccd/`. Never add a second enable flag for one trigger: it could disagree with the first.
+  `ccd/`. Never add a second enable flag for one trigger: it could disagree with the first. The timer shares
+  `spring.task.scheduling.pool.size` (`TASK_SCHEDULING_POOL_SIZE`, 4) with every other `@Scheduled` job; never drop
+  it back to Boot's one thread, or a CCD stall in a linking run delays Gazette recovery and the Master emails too.
   In an environment whose CCD is not onboarded (no DEEDPOLL definition, no system user, or no data-store routing)
   every attempt fails before anything is created. Every trigger then spends a try on the oldest unlinked records, and
   within `CCD_LINKING_MAX_ATTEMPTS` tries each one is `NeedsRepair`. Nothing is created, so an admin can retry them all

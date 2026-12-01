@@ -25,8 +25,8 @@ import java.time.Duration;
  *                    about 8.5 hours after the first: a working day of CCD outage leaves records {@code Pending},
  *                    not {@code NeedsRepair}. A timer runs every minute, so the waits, not the runs, set that window
  * @param retryAfter  how long an attempt released after a refusal waits before its next claim, for each claim it
- *                    has had: long enough that a sweep on every list request does not spend all its tries on one
- *                    CCD outage
+ *                    has had: long enough that a sweep every minute does not spend all its tries on one CCD
+ *                    outage
  * @param maxRetryAfter the longest any one of those waits may be, however many claims the attempt has had: at least
  *                    {@code retry-after}, so the back-off grows to it and then holds
  */

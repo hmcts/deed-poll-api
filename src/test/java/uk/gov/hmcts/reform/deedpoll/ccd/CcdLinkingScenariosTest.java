@@ -823,7 +823,6 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
         assertThat(cases()).isOne();
     }
 
-    /** The claims the record's latest attempt has had. */
     @Test
     @DisplayName("create: the new case is linked to its CCD case before the create answers, with no list request")
     void createLinksWithinTheRequest() throws Exception {
@@ -876,19 +875,27 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("create: a stalled CCD holds the create for max-wait at most; the link finishes after the answer")
     void createIsBoundedWhenCcdStalls() throws Exception {
-        FAKE.startDelay = CREATE_MAX_WAIT.multipliedBy(2);
+        final Duration stall = CREATE_MAX_WAIT.multipliedBy(2);
+        FAKE.startDelay = stall;
+        String record = null;
+        try {
+            long started = System.nanoTime();
+            record = createCase().path("id").asText();
+            Duration took = Duration.ofNanos(System.nanoTime() - started);
 
-        long started = System.nanoTime();
-        String record = createCase().path("id").asText();
-        Duration took = Duration.ofNanos(System.nanoTime() - started);
-
-        assertThat(took).isLessThan(FAKE.startDelay);
-        assertThat(boundReference(record)).isNull();
-        // Carried on in the background: linked once CCD answers, and once only.
-        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
-        while (status(record) != CcdCreationAttemptStatus.Linked && System.nanoTime() < deadline) {
-            Thread.sleep(100);
+            assertThat(took).isLessThan(stall);
+            assertThat(boundReference(record)).isNull();
+        } finally {
+            // Carried on in the background: wait for it whatever the assertions above said, so a failure here
+            // cannot leave a link running into the next test's clean-up.
+            long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+            while (record != null && status(record) != CcdCreationAttemptStatus.Linked
+                && System.nanoTime() < deadline) {
+                Thread.sleep(100);
+            }
+            FAKE.startDelay = Duration.ZERO;
         }
+        // Linked once CCD answers, and once only.
         assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.Linked);
         assertThat(cases()).isOne();
         assertThat(FAKE.starts.get()).isOne();
@@ -912,6 +919,7 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
         return copy;
     }
 
+    /** The claims the record's latest attempt has had. */
     private int tries(String record) {
         return jdbc.queryForObject("""
             SELECT "attempts" FROM "deedpoll_ccdcreationattempt" WHERE "deedPollId" = ?

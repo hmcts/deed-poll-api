@@ -1,5 +1,15 @@
 # Resume state — where the next session picks up
 
+**Plan 20261201-ccd-link-on-create, 2026-12-01:** on `plan/ccd-link-on-create`. `CCD_LINKING_SWEEP_ENABLED` is now
+the one switch for three linking triggers: the case list request, the create (`CcdLinkOnCreate`, waiting at most
+`CCD_LINKING_ON_CREATE_MAX_WAIT`, `PT5S`, on a pool of 4 per pod) and every pod's `CcdLinkingTimer`
+(`CCD_LINKING_TIMER_INTERVAL`, `PT1M`). The back-off is capped at `CCD_LINKING_MAX_RETRY_AFTER` (`PT1H`) and
+`CCD_LINKING_MAX_ATTEMPTS` rose from 3 to 15, so a CCD outage of about 8.5 hours leaves records `Pending`; every move
+into `NeedsRepair` is one WARN naming the attempt id, the line to alert on. `spring.task.scheduling.pool.size`
+(`TASK_SCHEDULING_POOL_SIZE`, 4) gives the timers more than Boot's one thread. This supersedes plan 02b's "a create
+does not link" and its uncapped wait below. No flux change is needed. Next: review and merge. See the
+[plan](plans/20261201-ccd-link-on-create.md).
+
 **Plan 20261125-permanent-document-deletion, 2026-11-26:** on `plan/permanent-document-deletion`. V51 adds document
 deletion requests and their remote steps, the document's trigger-maintained `version` and the per-document fence;
 V52 counts local completion's failures apart from the request's claims. Any staff role may call

@@ -185,7 +185,7 @@ row's `storageState` says which store holds it.
 | Work | Trigger | Switch (default; chart) | What the fence must stop |
 |---|---|---|---|
 | Case outbox drain (`NotificationDeliveryTransactions`) | `GET /caseworker/cases` and each email send (`outbox.drain()`) | none; a template on `DEED_POLL_PLACEHOLDER` writes nothing sendable | claims of the case's `Pending` rows; a row already `sendStartedAt` is past recall |
-| CCD linking sweep (`CcdLinkingSweep`) | `GET /caseworker/cases`, after the drain | `CCD_LINKING_SWEEP_ENABLED` (false; not set in the chart) | new claims; an in-flight attempt is resolved before admission |
+| CCD linking sweep (`CcdLinkingSweep`), and the link after a create (`CcdLinkOnCreate`) | `GET /caseworker/cases` after the drain; every pod's `CcdLinkingTimer` (`CCD_LINKING_TIMER_INTERVAL`, `PT1M`); `POST /caseworker/cases` after its commit, for its own new record | `CCD_LINKING_SWEEP_ENABLED` (false; not set in the chart) | new claims; an in-flight attempt is resolved before admission |
 | CCD repairs (`CcdAttemptRepairs`) | `/caseworker/ccd-attempts` (REPAIR_CCD) | none | retry/reconcile on a fenced case |
 | CDAM upload and attach (`CdamDocumentUploads`), deed generation | the request that uploads or sends | `DOCUMENT_STORE` (`cdam` in prod, `filesystem` elsewhere) | new uploads, and `updateSupportingDocuments` events |
 | Owned-staging cleanup (`StagingConfiguration`) | timer | `DOCUMENT_STAGING_ENABLED` (false) | none needed: it only expires `Staged` rows, which hold no case |

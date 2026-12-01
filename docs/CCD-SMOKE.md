@@ -252,8 +252,11 @@ Traps when checking:
   succeeds; no CCD case event is published. Nothing in deed poll consumes them today; anything that would (work
   allocation, for example) needs this resolved first.
 
-**Linking runs inside the case-list request, one record per request, oldest first** (about 1.5 s per link in AAT).
-That comfortably keeps up with new records day to day, but a large backlog — every historical record at production
-go-live — would take days to link and would hold new records behind it, and with CDAM on an unlinked record's uploads
+**Linking runs oldest first, about 1.5 s per link in AAT** (as observed when it ran only inside the case-list
+request). Since plan 20261201 a create links its own record, and every pod's timer runs the sweep each
+`CCD_LINKING_TIMER_INTERVAL`, so throughput is about `CCD_LINKING_SWEEP_MAX_RECORDS` per pod per minute, bounded by
+`CCD_LINKING_SWEEP_MAX_DURATION`, whether or not anybody opens the list. That keeps up with new records day to day,
+but a large backlog — every historical record at production go-live — would still take hours to link and would hold
+older unlinked records ahead of any the create could not link, and with CDAM on an unlinked record's uploads
 are refused (409, case not ready). Production needs a planned backfill before CDAM is enabled; it is a release gate in
 the documentation repo's deployment readiness checklist.

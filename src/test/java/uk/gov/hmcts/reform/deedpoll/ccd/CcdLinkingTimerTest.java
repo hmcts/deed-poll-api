@@ -107,7 +107,8 @@ class CcdLinkingTimerTest {
     }
 
     @Test
-    @DisplayName("application.yaml runs it every minute after a minute, and leaves the sweep off")
+    @DisplayName("application.yaml runs it every minute after a minute, leaves the sweep off, and keeps the outage "
+        + "window, the create's bound and a scheduler pool")
     void applicationYamlDefaults() throws Exception {
         String yaml;
         try (InputStream in = getClass().getResourceAsStream("/application.yaml")) {
@@ -119,6 +120,22 @@ class CcdLinkingTimerTest {
             .anySatisfy(line -> assertThat(line.trim())
                 .isEqualTo("initial-delay: ${CCD_LINKING_TIMER_INITIAL_DELAY:PT1M}"))
             .anySatisfy(line -> assertThat(line.trim())
-                .isEqualTo("enabled: ${CCD_LINKING_SWEEP_ENABLED:false}"));
+                .isEqualTo("enabled: ${CCD_LINKING_SWEEP_ENABLED:false}"))
+            // 15 tries capped at an hour span about 8.5 hours (CcdLinkingRuleTest): fewer, or no cap, and the
+            // timer's every-minute runs turn a short CCD outage into a table of NeedsRepair.
+            .anySatisfy(line -> assertThat(line.trim())
+                .isEqualTo("max-attempts: ${CCD_LINKING_MAX_ATTEMPTS:15}"))
+            .anySatisfy(line -> assertThat(line.trim())
+                .isEqualTo("retry-after: ${CCD_LINKING_RETRY_AFTER:PT5M}"))
+            .anySatisfy(line -> assertThat(line.trim())
+                .isEqualTo("max-retry-after: ${CCD_LINKING_MAX_RETRY_AFTER:PT1H}"))
+            // Inside admin's 10-second create timeout.
+            .anySatisfy(line -> assertThat(line.trim())
+                .isEqualTo("max-wait: ${CCD_LINKING_ON_CREATE_MAX_WAIT:PT5S}"))
+            .anySatisfy(line -> assertThat(line.trim())
+                .isEqualTo("max-concurrent: ${CCD_LINKING_ON_CREATE_MAX_CONCURRENT:4}"))
+            // More than Boot's one thread, so a stalled linking run does not hold every other timer.
+            .anySatisfy(line -> assertThat(line.trim())
+                .isEqualTo("size: ${TASK_SCHEDULING_POOL_SIZE:4}"));
     }
 }

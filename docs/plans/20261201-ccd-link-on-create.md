@@ -142,6 +142,8 @@ Use WireMock for CCD, IDAM and S2S. There are no live calls. The final gate forc
 
 - [x] Add `max-retry-after` (validated positive and ≥ `retry-after`) and the timer settings. Apply the cap in
   `CcdLinkingRule`'s `notBefore` calculation. Raise the default `max-attempts` and document the arithmetic.
+  (Shipped as 15, not the 12 suggested above: 11 growing waits of 5 to 55 minutes plus three capped hours is about
+  8.5 hours, a working day.)
 - [x] Unit-test the rule: the back-off grows, then holds at the cap. Add chart or README rows for new environment
   variables.
 
