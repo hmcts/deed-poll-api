@@ -39,6 +39,8 @@ import java.util.List;
  */
 public final class CaseSpecifications {
 
+    private static final String STATE_FIELD = "state";
+
     /**
      * The LIKE escape character, applied to a caseworker's own {@code %} and {@code _}.
      *
@@ -139,10 +141,10 @@ public final class CaseSpecifications {
      */
     public static Specification<DeedPoll> criterion(ListFilters.FilterWhere where) {
         return switch (where) {
-            case ListFilters.In in -> (root, query, cb) -> root.get("state").in(in.states());
-            case ListFilters.NotIn notIn -> (root, query, cb) -> cb.or(
-                cb.isNull(root.get("state")),
-                cb.not(root.get("state").in(notIn.states())));
+            case ListFilters.In(var states) -> (root, query, cb) -> root.get(STATE_FIELD).in(states);
+            case ListFilters.NotIn(var states) -> (root, query, cb) -> cb.or(
+                cb.isNull(root.get(STATE_FIELD)),
+                cb.not(root.get(STATE_FIELD).in(states)));
             // No ordering here, deliberately: "longest wait first" is the tab's default sort
             // (ListFilters.LONGEST_WAIT_FIRST), so a caller who names `sort` still gets the order they asked
             // for, and a specification that ordered would be ignored by the paged query in any case.
@@ -151,7 +153,7 @@ public final class CaseSpecifications {
             case ListFilters.ReadyForPublication ignored -> (root, query, cb) -> cb.and(
                 cb.isTrue(root.get("publishToLondonGazette")),
                 cb.isNull(root.get("dateNoticeSentToLondonGazette")),
-                cb.equal(root.get("state"), DeedPollState.Enroled),
+                cb.equal(root.get(STATE_FIELD), DeedPollState.Enroled),
                 // Only relinquishment is excluded; a SQL inequality alone would also drop unset types.
                 cb.or(cb.isNull(root.get("type")),
                       cb.notEqual(root.get("type"), DeedPollType.DeedOfRelinquishment)));
