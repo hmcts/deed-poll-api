@@ -161,8 +161,8 @@ public final class DeedPollPatch {
     }
 
     /** Writes every field of this patch onto a case. */
-    public void applyTo(DeedPoll record) {
-        values.forEach((field, value) -> DeedPollFields.write(record, field, value));
+    public void applyTo(DeedPoll deedPoll) {
+        values.forEach((field, value) -> DeedPollFields.write(deedPoll, field, value));
     }
 
     /** The field names of this write, for a caller that needs to report them. */

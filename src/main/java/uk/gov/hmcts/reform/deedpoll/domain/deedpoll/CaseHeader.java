@@ -100,13 +100,13 @@ public record CaseHeader(String entityLabel, List<CaseHeaderRow> rows) {
      * a fixed set of five facts about the record, and a header whose rows came and went by case would be
      * harder to read, not cleaner.
      */
-    public static CaseHeader buildCaseHeader(DeedPoll record) {
+    public static CaseHeader buildCaseHeader(DeedPoll deedPoll) {
         return new CaseHeader(ENTITY_LABEL, List.of(
-            new CaseHeaderRow("Type", label("type", record.getType()), false),
-            new CaseHeaderRow("State", label("state", record.getState()), true),
-            new CaseHeaderRow("Modified By", author(record.getModifiedBy()), false),
-            new CaseHeaderRow("Modified On", formatTimestamp(record.getModifiedOn()), false),
-            new CaseHeaderRow("Created By", author(record.getCreatedBy()), false)));
+            new CaseHeaderRow("Type", label("type", deedPoll.getType()), false),
+            new CaseHeaderRow("State", label("state", deedPoll.getState()), true),
+            new CaseHeaderRow("Modified By", author(deedPoll.getModifiedBy()), false),
+            new CaseHeaderRow("Modified On", formatTimestamp(deedPoll.getModifiedOn()), false),
+            new CaseHeaderRow("Created By", author(deedPoll.getCreatedBy()), false)));
     }
 
     /** Looks a stored enum member up in the shared label registry. */

@@ -44,20 +44,20 @@ public final class ListView {
     /** Builds one row per case, preserving the order given -- the domain decides the sort. */
     public static List<CaseListRow> buildCaseList(List<DeedPoll> cases) {
         return cases.stream()
-            .map(record -> new CaseListRow(
-                record.getId(),
+            .map(deedPoll -> new CaseListRow(
+                deedPoll.getId(),
                 // Not run through formatValue: the reference is already a display string, so formatting
                 // it would only risk changing it. It is nullable in the schema even though createDeedPoll
                 // always allocates one -- a seeded or imported row need not have -- so the placeholder is
                 // possible here, and a reference-less case showing as such is the honest rendering. The
                 // row still links.
-                record.getDisplayReference() == null ? DetailView.NOT_PROVIDED : record.getDisplayReference(),
-                format("privacy", record.getPrivacy()),
-                record.getPrivacy() == Privacy.Private,
-                format("dateReceived", record.getDateReceived()),
-                format("type", record.getType()),
-                format("state", record.getState()),
-                format("newForename", record.getNewForename())))
+                deedPoll.getDisplayReference() == null ? DetailView.NOT_PROVIDED : deedPoll.getDisplayReference(),
+                format("privacy", deedPoll.getPrivacy()),
+                deedPoll.getPrivacy() == Privacy.Private,
+                format("dateReceived", deedPoll.getDateReceived()),
+                format("type", deedPoll.getType()),
+                format("state", deedPoll.getState()),
+                format("newForename", deedPoll.getNewForename())))
             .toList();
     }
 
