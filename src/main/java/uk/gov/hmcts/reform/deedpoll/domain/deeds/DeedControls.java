@@ -243,7 +243,7 @@ final class DeedControls {
         if (!matcher.find()) {
             return Optional.empty();
         }
-        return Optional.of(matcher.group(1) != null ? matcher.group(1) : matcher.group(2));
+        return Optional.of(matcher.group(matcher.start(1) >= 0 ? 1 : 2));
     }
 
     private static void require(boolean condition, String message) {
