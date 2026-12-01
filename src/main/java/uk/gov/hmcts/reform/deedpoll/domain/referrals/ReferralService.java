@@ -369,7 +369,7 @@ public class ReferralService {
         // The new Master is told as a send would tell them; the old one is told nothing (F-10).
         masterEmails.enqueueReassigned(masterId, saved.getId(), saved.getAssignedAt());
         refreshCurrentReferralState(deedPollId);
-        refreshAwaitingConfirmation(deedPollId);
+        recomputeAwaitingConfirmation(deedPollId);
         return saved;
     }
 
@@ -404,7 +404,7 @@ public class ReferralService {
         notes.createNote(deedPollId, new CreateNoteInput(ReferralNotes.sent(saved, master.name())),
                          caller.noteAuthor());
         refreshCurrentReferralState(deedPollId);
-        refreshAwaitingConfirmation(deedPollId);
+        recomputeAwaitingConfirmation(deedPollId);
         return saved;
     }
 
@@ -621,7 +621,7 @@ public class ReferralService {
         final String owner = caller.requireUserId();
         // Before the lookup, not after: the referral this caller is asking for may be the stale one, and
         // reading it first would load the row that is about to change underneath.
-        unassignOverdue();
+        releaseOverdueAssignments();
 
         Referral referral = findReferralForUpdate(deedPollId, id);
         if (referral.getState() != ReferralState.Open) {
@@ -838,7 +838,7 @@ public class ReferralService {
                          new CreateNoteInput(ReferralNotes.directionRevised(saved)),
                          caller.noteAuthor());
         refreshCurrentReferralState(deedPollId);
-        refreshAwaitingConfirmation(deedPollId);
+        recomputeAwaitingConfirmation(deedPollId);
         return saved;
     }
 
@@ -918,7 +918,7 @@ public class ReferralService {
         audit(AuditAction.REFERRAL_DIRECTION_WITHDRAWN, caller, deedPollId, saved, fromState, values);
         notes.createNote(deedPollId, new CreateNoteInput(note), caller.noteAuthor());
         refreshCurrentReferralState(deedPollId);
-        refreshAwaitingConfirmation(deedPollId);
+        recomputeAwaitingConfirmation(deedPollId);
         return saved;
     }
 
@@ -1075,7 +1075,7 @@ public class ReferralService {
         // The case leaves the waiting list here, and by recompute rather than by writing null: the answer is
         // "nothing on this case is still outstanding", which the referral table knows and this method only
         // believes. See refreshAwaitingConfirmation.
-        refreshAwaitingConfirmation(deedPollId);
+        recomputeAwaitingConfirmation(deedPollId);
         return saved;
     }
 
@@ -1116,6 +1116,10 @@ public class ReferralService {
      */
     @Transactional
     public int unassignOverdue() {
+        return releaseOverdueAssignments();
+    }
+
+    private int releaseOverdueAssignments() {
         LocalDateTime now = AuditClock.now();
         Duration window = settings.processingWindow();
         LocalDateTime cutoff = now.minus(window);
@@ -1232,6 +1236,10 @@ public class ReferralService {
      */
     @Transactional
     public void refreshAwaitingConfirmation(String deedPollId) {
+        recomputeAwaitingConfirmation(deedPollId);
+    }
+
+    private void recomputeAwaitingConfirmation(String deedPollId) {
         // For the lock alone: the row it returns is not read, and a case that has gone answers 0 below exactly as
         // it did before.
         deedPolls.lockForConfirmationRecompute(deedPollId);
