@@ -6,6 +6,7 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.InvalidMediaTypeException;
 import org.springframework.http.MediaType;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.http.server.ServletServerHttpRequest;
 import org.springframework.web.HttpMediaTypeNotSupportedException;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -42,7 +43,8 @@ public final class BoundedJsonBodies {
         try (InputStream in = http.getInputStream()) {
             raw = in.readNBytes(maxBytes + 1);
         } catch (IOException unreadable) {
-            throw new HttpMessageNotReadableException("The request body could not be read", unreadable, null);
+            throw new HttpMessageNotReadableException("The request body could not be read", unreadable,
+                new ServletServerHttpRequest(http));
         }
         if (raw.length == 0) {
             return null;
@@ -54,7 +56,8 @@ public final class BoundedJsonBodies {
         try {
             return json.readValue(raw, type);
         } catch (IOException unreadable) {
-            throw new HttpMessageNotReadableException("The request body is not valid JSON", unreadable, null);
+            throw new HttpMessageNotReadableException("The request body is not valid JSON", unreadable,
+                new ServletServerHttpRequest(http));
         }
     }
 

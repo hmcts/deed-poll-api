@@ -47,14 +47,8 @@ public final class DocumentDeletionReason {
         if (trimmed.isEmpty()) {
             throw refusal(ENTER);
         }
-        for (int index = 0; index < trimmed.length(); index++) {
-            char unit = trimmed.charAt(index);
-            if (Character.isHighSurrogate(unit) && index + 1 < trimmed.length()
-                && Character.isLowSurrogate(trimmed.charAt(index + 1))) {
-                index++;
-            } else if (Character.isSurrogate(unit) || forbidden(unit)) {
-                throw refusal(FORBIDDEN);
-            }
+        if (trimmed.codePoints().anyMatch(DocumentDeletionReason::forbidden)) {
+            throw refusal(FORBIDDEN);
         }
         if (trimmed.codePointCount(0, trimmed.length()) > MAX_LENGTH) {
             throw refusal(TOO_LONG);
@@ -76,18 +70,19 @@ public final class DocumentDeletionReason {
         return value;
     }
 
-    private static boolean forbidden(char unit) {
-        int type = Character.getType(unit);
-        return Character.isISOControl(unit)
+    private static boolean forbidden(int point) {
+        int type = Character.getType(point);
+        return type == Character.SURROGATE
+            || Character.isISOControl(point)
             || type == Character.LINE_SEPARATOR
             || type == Character.PARAGRAPH_SEPARATOR
-            || isBidiControl(unit);
+            || isBidiControl(point);
     }
 
-    private static boolean isBidiControl(char unit) {
-        return unit == '\u061C' || unit == '\u200E' || unit == '\u200F'
-            || unit >= '\u202A' && unit <= '\u202E'
-            || unit >= '\u2066' && unit <= '\u2069';
+    private static boolean isBidiControl(int point) {
+        return point == '\u061C' || point == '\u200E' || point == '\u200F'
+            || point >= '\u202A' && point <= '\u202E'
+            || point >= '\u2066' && point <= '\u2069';
     }
 
     private static InvalidInputError refusal(String message) {
