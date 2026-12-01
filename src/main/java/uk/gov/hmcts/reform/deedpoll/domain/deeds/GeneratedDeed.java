@@ -32,8 +32,12 @@ public record GeneratedDeed(DeedTemplate template, DeedOutputFormat format, byte
     /** Equal when the bytes are, rather than when the array is the same object, which is a record's default. */
     @Override
     public boolean equals(Object other) {
-        return other instanceof GeneratedDeed that
-            && template == that.template
+        if (other == null || other.getClass() != getClass()) {
+            return false;
+        }
+        // Use the owned arrays directly so equality does not allocate defensive copies.
+        GeneratedDeed that = (GeneratedDeed) other;
+        return template == that.template
             && format == that.format
             && Arrays.equals(content, that.content);
     }
