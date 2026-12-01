@@ -48,8 +48,10 @@ import java.util.stream.Collectors;
 public class OpenAPIEmailTemplates {
 
     /** The send and the preview, as they appear in the document's paths. */
-    private static final String SEND_PATH = "/caseworker/cases/{id}/emails/{template}";
-    private static final String PREVIEW_PATH = SEND_PATH + "/preview";
+    private static final String SEND_PATH = CaseworkerEmailController.EMAILS_PATH
+        + CaseworkerEmailController.SEND_MAPPING;
+    private static final String PREVIEW_PATH = CaseworkerEmailController.EMAILS_PATH
+        + CaseworkerEmailController.PREVIEW_MAPPING;
 
     /** The token both of them carry. */
     private static final String TEMPLATE_TOKEN = "template";

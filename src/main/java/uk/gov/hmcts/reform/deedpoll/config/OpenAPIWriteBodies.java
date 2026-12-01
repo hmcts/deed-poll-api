@@ -18,6 +18,7 @@ import io.swagger.v3.oas.models.responses.ApiResponses;
 import org.springdoc.core.customizers.OpenApiCustomizer;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import uk.gov.hmcts.reform.deedpoll.api.caseworker.controller.CaseworkerDocumentController;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.CaseQuery;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.CaseSearch;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.CaseSort;
@@ -142,7 +143,7 @@ public class OpenAPIWriteBodies {
     private static final String DECLARANT_FIELD = "declarant";
 
     /** The upload route, as it appears in the document's paths. */
-    private static final String UPLOAD_PATH = "/caseworker/cases/{id}/documents";
+    private static final String UPLOAD_PATH = CaseworkerDocumentController.DOCUMENTS_PATH;
 
     @Bean
     public OpenApiCustomizer writeBodyCustomizer() {
