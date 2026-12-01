@@ -240,10 +240,10 @@ class CdamDocumentScenariosTest extends AbstractPostgresContainerTest {
     @DisplayName("happy path: uploaded as the system user, attached by event with its hash, streamed as the caller, "
         + "soft-deleted")
     void happyPath() throws Exception {
-        String record = linkedRecord();
+        String caseId = linkedRecord();
         uploadAnswers(FIRST);
 
-        String body = upload(record)
+        String body = upload(caseId)
             .andExpect(status().isCreated())
             .andExpect(jsonPath("$.hasFile").value(true))
             .andExpect(jsonPath("$.originalName").value("birth.pdf"))
@@ -258,7 +258,7 @@ class CdamDocumentScenariosTest extends AbstractPostgresContainerTest {
             .withHeader("Authorization", matching("Bearer .+"))
             .withHeader("ServiceAuthorization", containing(LEASED))
             .withRequestBody(containing("RESTRICTED")));
-        String reference = deedPolls.findById(record).orElseThrow().getCcdCaseReference();
+        String reference = deedPolls.findById(caseId).orElseThrow().getCcdCaseReference();
         DATA_STORE.verify(1, postRequestedFor(urlPathEqualTo("/cases/" + reference + "/events"))
             .withRequestBody(containing("\"document_hash\":\"" + HASH + "\""))
             .withRequestBody(containing("/documents/" + FIRST))
@@ -267,14 +267,14 @@ class CdamDocumentScenariosTest extends AbstractPostgresContainerTest {
         CDAM.verify(0, anyRequestedFor(urlPathMatching("/cases/documents/attachToCase.*")));
 
         String caller = IDAM.accessToken(claims -> claims.claim("caller", "the caseworker"));
-        byte[] downloaded = mockMvc.perform(download(fileOf(record, row.getId()), caller))
+        byte[] downloaded = mockMvc.perform(download(fileOf(caseId, row.getId()), caller))
             .andExpect(status().isOk())
             .andReturn().getResponse().getContentAsByteArray();
         assertThat(downloaded).isEqualTo(PDF_BYTES);
         CDAM.verify(1, getRequestedFor(urlPathEqualTo("/cases/documents/" + FIRST + "/binary"))
             .withHeader("Authorization", equalTo("Bearer " + caller)));
 
-        documentService.removeDocument(record, row.getId());
+        documentService.removeDocument(caseId, row.getId());
 
         assertThat(documents.findAll()).isEmpty();
         CDAM.verify(1, deleteRequestedFor(urlPathEqualTo("/cases/documents/" + FIRST))
@@ -311,11 +311,11 @@ class CdamDocumentScenariosTest extends AbstractPostgresContainerTest {
                 .withHeader("X-Content-Type-Options", "invalid")
                 .withHeader("Content-Security-Policy", "default-src *")
                 .withHeader("Cache-Control", "public, max-age=3600")));
-        String record = linkedRecord();
+        String caseId = linkedRecord();
         HttpHeaders headers = new HttpHeaders();
         String caller = IDAM.accessToken();
         headers.setBearerAuth(caller);
-        mockMvc.perform(multipart("/caseworker/cases/" + record + "/documents")
+        mockMvc.perform(multipart("/caseworker/cases/" + caseId + "/documents")
                 .file(new MockMultipartFile("file", filename, uploadType, bytes))
                 .param("documentTypeId", newType()).headers(headers))
             .andExpect(status().isCreated());
@@ -329,7 +329,7 @@ class CdamDocumentScenariosTest extends AbstractPostgresContainerTest {
         assertThat(row.getMimeType()).isEqualTo(mimeType);
         assertThat(row.getOriginalName()).isEqualTo(filename);
 
-        mockMvc.perform(download(fileOf(record, row.getId()), caller))
+        mockMvc.perform(download(fileOf(caseId, row.getId()), caller))
             .andExpect(status().isOk())
             .andExpect(content().bytes(bytes))
             .andExpect(content().contentType(mimeType))
@@ -345,9 +345,9 @@ class CdamDocumentScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("a record with no CCD case is not ready: 409 in the published words, and nothing sent or stored")
     void caseNotReady() throws Exception {
-        String record = newRecord();
+        String caseId = newRecord();
 
-        upload(record)
+        upload(caseId)
             .andExpect(status().isConflict())
             .andExpect(jsonPath("$.error").value(DocumentStorageRule.CASE_NOT_READY));
 
@@ -359,11 +359,11 @@ class CdamDocumentScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("a refused upload is Failed, a 502, and nothing is attached")
     void refusedUpload() throws Exception {
-        String record = linkedRecord();
+        String caseId = linkedRecord();
         CDAM.stubFor(post(urlPathEqualTo("/cases/documents"))
             .willReturn(aResponse().withStatus(400).withBody("{\"hashToken\": \"" + HASH + "\"}")));
 
-        upload(record).andExpect(status().isBadGateway());
+        upload(caseId).andExpect(status().isBadGateway());
 
         assertThat(onlyRow().getStorageState()).isEqualTo(DocumentStorageState.Failed);
         CDAM.verify(1, postRequestedFor(urlPathEqualTo("/cases/documents")));
@@ -373,7 +373,7 @@ class CdamDocumentScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("one lost upload then a good one ends on the retry's id, from exactly two uploads")
     void oneLostUploadThenARetry() throws Exception {
-        String record = linkedRecord();
+        String caseId = linkedRecord();
         CDAM.stubFor(post(urlPathEqualTo("/cases/documents")).inScenario("upload")
             .whenScenarioStateIs(Scenario.STARTED).willSetStateTo("second")
             .willReturn(uploadAnswer(FIRST).withFixedDelay(LOST_MS)));
@@ -381,7 +381,7 @@ class CdamDocumentScenariosTest extends AbstractPostgresContainerTest {
             .whenScenarioStateIs("second")
             .willReturn(uploadAnswer(RETRY)));
 
-        upload(record).andExpect(status().isCreated());
+        upload(caseId).andExpect(status().isCreated());
 
         DeedPollSupportingDocument row = onlyRow();
         assertThat(row.getStorageState()).isEqualTo(DocumentStorageState.Attached);
@@ -395,10 +395,10 @@ class CdamDocumentScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("two lost uploads stay UploadUncertain, after exactly two uploads and never a third")
     void twoLostUploads() throws Exception {
-        String record = linkedRecord();
+        String caseId = linkedRecord();
         CDAM.stubFor(post(urlPathEqualTo("/cases/documents")).willReturn(uploadAnswer(FIRST).withFixedDelay(LOST_MS)));
 
-        upload(record)
+        upload(caseId)
             .andExpect(status().isBadGateway())
             .andExpect(jsonPath("$.error").value(CdamDocumentUploads.UPLOAD_LOST));
 
@@ -409,7 +409,7 @@ class CdamDocumentScenariosTest extends AbstractPostgresContainerTest {
         assertThat(DATA_STORE.getAllServeEvents()).isEmpty();
 
         // And the row is not served: an uncertain upload has no file this service will hand out.
-        mockMvc.perform(download(fileOf(record, row.getId()), IDAM.accessToken()))
+        mockMvc.perform(download(fileOf(caseId, row.getId()), IDAM.accessToken()))
             .andExpect(status().isNotFound());
         CDAM.verify(0, getRequestedFor(urlPathMatching("/cases/documents/.+/binary")));
     }
@@ -417,11 +417,11 @@ class CdamDocumentScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("a reset upload counts once: the client does not send it again behind this service's back")
     void resetUploadIsNotRepeatedByTheClient() throws Exception {
-        String record = linkedRecord();
+        String caseId = linkedRecord();
         CDAM.stubFor(post(urlPathEqualTo("/cases/documents"))
             .willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
 
-        upload(record).andExpect(status().isBadGateway());
+        upload(caseId).andExpect(status().isBadGateway());
 
         assertThat(onlyRow().getStorageState()).isEqualTo(DocumentStorageState.UploadUncertain);
         CDAM.verify(2, postRequestedFor(urlPathEqualTo("/cases/documents")));
@@ -437,8 +437,8 @@ class CdamDocumentScenariosTest extends AbstractPostgresContainerTest {
         DATA_STORE.stubFor(post(urlPathMatching("/cases/[0-9]+/events")).inScenario("attach")
             .whenScenarioStateIs("second").willReturn(okJson("{}")));
 
-        String record = linkedRecord();
-        upload(record).andExpect(status().isCreated());
+        String caseId = linkedRecord();
+        upload(caseId).andExpect(status().isCreated());
 
         DeedPollSupportingDocument row = onlyRow();
         assertThat(row.getStorageState()).isEqualTo(DocumentStorageState.Attached);
@@ -451,12 +451,12 @@ class CdamDocumentScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("two lost attaches stay AttachUncertain, keeping the token for the retry and serving nothing")
     void twoLostAttaches() throws Exception {
-        String record = linkedRecord();
+        String caseId = linkedRecord();
         uploadAnswers(FIRST);
         DATA_STORE.stubFor(post(urlPathMatching("/cases/[0-9]+/events"))
             .willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
 
-        upload(record)
+        upload(caseId)
             .andExpect(status().isBadGateway())
             .andExpect(jsonPath("$.error").value(CdamDocumentUploads.ATTACH_LOST));
 
@@ -469,12 +469,12 @@ class CdamDocumentScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("an attach data-store refuses is Failed, and the token goes")
     void refusedAttach() throws Exception {
-        String record = linkedRecord();
+        String caseId = linkedRecord();
         uploadAnswers(FIRST);
         DATA_STORE.stubFor(post(urlPathMatching("/cases/[0-9]+/events"))
             .willReturn(aResponse().withStatus(422).withBody("{\"message\": \"" + HASH + "\"}")));
 
-        upload(record)
+        upload(caseId)
             .andExpect(status().isBadGateway())
             .andExpect(jsonPath("$.error").value(CdamDocumentUploads.ATTACH_REFUSED));
 
@@ -483,7 +483,7 @@ class CdamDocumentScenariosTest extends AbstractPostgresContainerTest {
         assertThat(row.getCdamHashToken()).isNull();
         assertThat(row.getStorageKey()).isNull();
 
-        documentService.removeDocument(record, row.getId());
+        documentService.removeDocument(caseId, row.getId());
 
         assertThat(documents.findAll()).isEmpty();
         CDAM.verify(1, deleteRequestedFor(urlPathEqualTo("/cases/documents/" + FIRST))
@@ -493,12 +493,12 @@ class CdamDocumentScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("deleting a Local metadata row never treats its supplied UUID key as a CDAM document")
     void localStorageKeyCannotDeleteCdamDocument() {
-        String record = linkedRecord();
-        var row = documentService.createDocument(record, new CreateDocumentInput(
+        String caseId = linkedRecord();
+        var row = documentService.createDocument(caseId, new CreateDocumentInput(
             DocumentDirection.Incoming, "Legacy document", newType(), FIRST.toString(),
             "legacy.pdf", "application/pdf"));
 
-        documentService.removeDocument(record, row.getId());
+        documentService.removeDocument(caseId, row.getId());
 
         assertThat(documents.findById(row.getId())).isEmpty();
         assertThat(CDAM.getAllServeEvents()).isEmpty();
@@ -523,13 +523,13 @@ class CdamDocumentScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("a soft delete CDAM refuses still deletes the row: best effort, after the commit")
     void deleteIsBestEffort() throws Exception {
-        String record = linkedRecord();
+        String caseId = linkedRecord();
         uploadAnswers(FIRST);
-        upload(record).andExpect(status().isCreated());
+        upload(caseId).andExpect(status().isCreated());
         String documentId = onlyRow().getId();
         CDAM.stubFor(delete(urlPathMatching("/cases/documents/.+")).willReturn(aResponse().withStatus(500)));
 
-        documentService.removeDocument(record, documentId);
+        documentService.removeDocument(caseId, documentId);
 
         assertThat(documents.findAll()).isEmpty();
         CDAM.verify(1, deleteRequestedFor(urlPathEqualTo("/cases/documents/" + FIRST))
@@ -541,17 +541,17 @@ class CdamDocumentScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("a delete takes the document off the case by event, with what the case keeps, before the soft delete")
     void deleteSendsTheEvent() throws Exception {
-        String record = linkedRecord();
+        String caseId = linkedRecord();
         uploadAnswers(FIRST);
-        upload(record).andExpect(status().isCreated());
+        upload(caseId).andExpect(status().isCreated());
         uploadAnswers(RETRY);
-        upload(record).andExpect(status().isCreated());
+        upload(caseId).andExpect(status().isCreated());
         String first = documents.findAll().stream().filter(d -> FIRST.equals(d.getCdamDocumentId())).findFirst()
             .orElseThrow().getId();
-        String reference = deedPolls.findById(record).orElseThrow().getCcdCaseReference();
+        String reference = deedPolls.findById(caseId).orElseThrow().getCcdCaseReference();
         DATA_STORE.resetRequests();
 
-        documentService.removeDocument(record, first);
+        documentService.removeDocument(caseId, first);
 
         DATA_STORE.verify(1, postRequestedFor(urlPathEqualTo("/cases/" + reference + "/events"))
             .withRequestBody(containing("/documents/" + RETRY))
@@ -566,14 +566,14 @@ class CdamDocumentScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("a delete whose event data-store refuses still deletes the row and soft-deletes the file")
     void deleteEventIsBestEffort() throws Exception {
-        String record = linkedRecord();
+        String caseId = linkedRecord();
         uploadAnswers(FIRST);
-        upload(record).andExpect(status().isCreated());
+        upload(caseId).andExpect(status().isCreated());
         String documentId = onlyRow().getId();
         DATA_STORE.stubFor(post(urlPathMatching("/cases/[0-9]+/events"))
             .willReturn(aResponse().withStatus(422).withBody("{\"message\": \"" + HASH + "\"}")));
 
-        documentService.removeDocument(record, documentId);
+        documentService.removeDocument(caseId, documentId);
 
         assertThat(documents.findAll()).isEmpty();
         CDAM.verify(1, deleteRequestedFor(urlPathEqualTo("/cases/documents/" + FIRST))
@@ -585,19 +585,19 @@ class CdamDocumentScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("the case view, over real rows, carries the attached document and no Failed or uncertain one")
     void theViewCarriesOnlyAttachedRows() throws Exception {
-        String record = linkedRecord();
+        String caseId = linkedRecord();
         uploadAnswers(FIRST);
-        upload(record).andExpect(status().isCreated());
+        upload(caseId).andExpect(status().isCreated());
         CDAM.stubFor(post(urlPathEqualTo("/cases/documents")).willReturn(aResponse().withStatus(400)));
-        upload(record).andExpect(status().isBadGateway());
+        upload(caseId).andExpect(status().isBadGateway());
         uploadAnswers(RETRY);
         DATA_STORE.stubFor(post(urlPathMatching("/cases/[0-9]+/events"))
             .willReturn(aResponse().withFault(Fault.CONNECTION_RESET_BY_PEER)));
-        upload(record).andExpect(status().isBadGateway());
+        upload(caseId).andExpect(status().isBadGateway());
         assertThat(documents.findAll()).extracting(DeedPollSupportingDocument::getStorageState)
             .containsExactlyInAnyOrder(DocumentStorageState.Attached, DocumentStorageState.Failed,
                 DocumentStorageState.AttachUncertain);
-        long reference = Long.parseLong(deedPolls.findById(record).orElseThrow().getCcdCaseReference());
+        long reference = Long.parseLong(deedPolls.findById(caseId).orElseThrow().getCcdCaseReference());
 
         DeedPollCaseData data = caseView.getCase(new CaseViewRequest<>(reference, DeedPollCaseState.Registered));
 
@@ -630,10 +630,10 @@ class CdamDocumentScenariosTest extends AbstractPostgresContainerTest {
 
     /** A record with a CCD case, bound as the linking operation binds one. */
     private String linkedRecord() {
-        String record = newRecord();
+        String caseId = newRecord();
         String reference = String.valueOf(REFERENCES.incrementAndGet());
-        transactions.executeWithoutResult(status -> deedPolls.bindCcdCaseReference(record, reference));
-        return record;
+        transactions.executeWithoutResult(status -> deedPolls.bindCcdCaseReference(caseId, reference));
+        return caseId;
     }
 
     private String newType() {
@@ -647,17 +647,17 @@ class CdamDocumentScenariosTest extends AbstractPostgresContainerTest {
         return rows.get(0);
     }
 
-    private ResultActions upload(String record) throws Exception {
+    private ResultActions upload(String caseId) throws Exception {
         HttpHeaders headers = new HttpHeaders();
         headers.setBearerAuth(IDAM.accessToken());
-        return mockMvc.perform(multipart("/caseworker/cases/" + record + "/documents")
+        return mockMvc.perform(multipart("/caseworker/cases/" + caseId + "/documents")
             .file(new MockMultipartFile("file", "birth.pdf", "application/pdf", PDF_BYTES))
             .param("documentTypeId", newType())
             .headers(headers));
     }
 
-    private static String fileOf(String record, String documentId) {
-        return "/caseworker/cases/" + record + "/documents/" + documentId + "/file";
+    private static String fileOf(String caseId, String documentId) {
+        return "/caseworker/cases/" + caseId + "/documents/" + documentId + "/file";
     }
 
     private static MockHttpServletRequestBuilder download(String path, String token) {
