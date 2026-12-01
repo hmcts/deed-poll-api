@@ -293,7 +293,8 @@ class DeletionFenceTest extends AbstractPostgresContainerTest {
         assertThatThrownBy(() -> notes.findNotes(id)).isInstanceOf(NotFoundError.class);
         assertThatThrownBy(() -> documents.findDocument(id, document)).isInstanceOf(NotFoundError.class);
         assertThat(referrals.findById(referral)).isEmpty();
-        assertThatThrownBy(() -> judicial.referral(referral.toString(), JUDGE)).isInstanceOf(NotFoundError.class);
+        String referralId = referral.toString();
+        assertThatThrownBy(() -> judicial.referral(referralId, JUDGE)).isInstanceOf(NotFoundError.class);
         assertThat(received()).isEqualTo(before - 1);
         // The one deliberate exception: CCD's own view, which Retain and Dispose reads through data-store.
         assertThat(deedPolls.findCcdCaseProjection("1777000011112222")).isPresent();
@@ -343,9 +344,11 @@ class DeletionFenceTest extends AbstractPostgresContainerTest {
         String id = fixture();
         admit(id);
 
-        assertThatThrownBy(() -> cases.updateDeedPoll(id, DeedPollPatch.of(Map.of("newForename", "Alex"))))
+        DeedPollPatch patch = DeedPollPatch.of(Map.of("newForename", "Alex"));
+        assertThatThrownBy(() -> cases.updateDeedPoll(id, patch))
             .isInstanceOf(NotFoundError.class);
-        assertThatThrownBy(() -> notes.createNote(id, new CreateNoteInput("Too late")))
+        CreateNoteInput input = new CreateNoteInput("Too late");
+        assertThatThrownBy(() -> notes.createNote(id, input))
             .isInstanceOf(NotFoundError.class);
         assertThat(attempts.dueForLinking(1000)).doesNotContain(id);
         assertThat(linking.link(id)).isEqualTo(CcdLinkingService.Result.NO_SUCH_RECORD);
