@@ -172,8 +172,7 @@ class DocumentStorageStateTest {
         String sql = Files.readString(V25);
 
         assertThat(sql).contains(
-            "CHECK ((\"cdamHashToken\" IS NOT NULL) = (\"storageState\" IN ('Uploaded', 'AttachUncertain')))");
-        assertThat(sql).contains(
+            "CHECK ((\"cdamHashToken\" IS NOT NULL) = (\"storageState\" IN ('Uploaded', 'AttachUncertain')))",
             "CHECK (\"storageUploadAttempts\" BETWEEN 0 AND " + DocumentStorageRule.MAX_UPLOAD_ATTEMPTS + ")");
     }
 
