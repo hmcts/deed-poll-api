@@ -56,6 +56,7 @@ import static uk.gov.hmcts.reform.deedpoll.entity.enums.CcdCreationAttemptStatus
 class CcdAttemptRepairsTest {
 
     private static final UUID ATTEMPT = UUID.fromString("5e1d0c3a-0000-4000-8000-00000000a001");
+    private static final String ATTEMPT_ID = ATTEMPT.toString();
 
     private static final String ADMIN_SUBJECT = "idam-admin-distinctive-subject";
 
@@ -124,9 +125,9 @@ class CcdAttemptRepairsTest {
             for (CurrentUser caller : List.of(CASEWORKER, JUDGE)) {
                 assertThatThrownBy(() -> repairs.overview(caller, null, CasePaging.FIRST))
                     .isInstanceOf(ForbiddenError.class);
-                assertThatThrownBy(() -> repairs.reconcileAgain(ATTEMPT.toString(), caller))
+                assertThatThrownBy(() -> repairs.reconcileAgain(ATTEMPT_ID, caller))
                     .isInstanceOf(ForbiddenError.class);
-                assertThatThrownBy(() -> repairs.retryFromScratch(ATTEMPT.toString(), caller))
+                assertThatThrownBy(() -> repairs.retryFromScratch(ATTEMPT_ID, caller))
                     .isInstanceOf(ForbiddenError.class);
             }
             verifyNoInteractions(attempts);
@@ -145,9 +146,9 @@ class CcdAttemptRepairsTest {
         void repairNeedsASubject() {
             CurrentUser anonymousAdmin = CurrentUser.currentUser(List.of(Role.DEEDPOLL_ADMIN), "An Admin", null);
 
-            assertThatThrownBy(() -> repairs.reconcileAgain(ATTEMPT.toString(), anonymousAdmin))
+            assertThatThrownBy(() -> repairs.reconcileAgain(ATTEMPT_ID, anonymousAdmin))
                 .isInstanceOf(UnauthorizedError.class);
-            assertThatThrownBy(() -> repairs.retryFromScratch(ATTEMPT.toString(), anonymousAdmin))
+            assertThatThrownBy(() -> repairs.retryFromScratch(ATTEMPT_ID, anonymousAdmin))
                 .isInstanceOf(UnauthorizedError.class);
             verifyNoInteractions(attempts);
         }
@@ -234,7 +235,7 @@ class CcdAttemptRepairsTest {
             reads(row(NeedsRepair, true), row(AwaitingConfirmation, true));
             when(attempts.reconcileAgain(ATTEMPT, ADMIN_SUBJECT)).thenReturn(true);
 
-            CcdAttemptSummary moved = repairs.reconcileAgain(ATTEMPT.toString(), caller);
+            CcdAttemptSummary moved = repairs.reconcileAgain(ATTEMPT_ID, caller);
 
             assertThat(moved.status()).isEqualTo(AwaitingConfirmation);
             verify(attempts).reconcileAgain(ATTEMPT, ADMIN_SUBJECT);
@@ -251,7 +252,7 @@ class CcdAttemptRepairsTest {
             reads(row(NeedsRepair, true), row(AwaitingConfirmation, true));
             when(attempts.reconcileAgain(ATTEMPT, ADMIN_SUBJECT)).thenReturn(true);
 
-            assertThat(repairs.reconcileAgain(ATTEMPT.toString(), caller).status()).isEqualTo(AwaitingConfirmation);
+            assertThat(repairs.reconcileAgain(ATTEMPT_ID, caller).status()).isEqualTo(AwaitingConfirmation);
         }
 
         @ParameterizedTest
@@ -260,7 +261,7 @@ class CcdAttemptRepairsTest {
         void refusesAnotherStatus(CcdCreationAttemptStatus status) {
             reads(row(status, false));
 
-            assertThatThrownBy(() -> repairs.reconcileAgain(ATTEMPT.toString(), ADMIN))
+            assertThatThrownBy(() -> repairs.reconcileAgain(ATTEMPT_ID, ADMIN))
                 .isInstanceOf(ConflictError.class)
                 .hasMessageContaining("This attempt is " + status + " rather than NeedsRepair");
             verify(attempts, never()).reconcileAgain(any(), anyString());
@@ -276,7 +277,7 @@ class CcdAttemptRepairsTest {
             reads(row(NeedsRepair, false), row(AwaitingConfirmation, false));
             when(attempts.reconcileAgain(ATTEMPT, ADMIN_SUBJECT)).thenReturn(false);
 
-            assertThatThrownBy(() -> repairs.reconcileAgain(ATTEMPT.toString(), caller))
+            assertThatThrownBy(() -> repairs.reconcileAgain(ATTEMPT_ID, caller))
                 .isInstanceOf(ConflictError.class)
                 .hasMessageContaining("This attempt is AwaitingConfirmation rather than NeedsRepair");
             assertThat(logged()).containsExactly(
@@ -291,7 +292,7 @@ class CcdAttemptRepairsTest {
             reads(row(NeedsRepair, false), row(NeedsRepair, false));
             when(attempts.reconcileAgain(ATTEMPT, ADMIN_SUBJECT)).thenReturn(false);
 
-            assertThatThrownBy(() -> repairs.reconcileAgain(ATTEMPT.toString(), caller))
+            assertThatThrownBy(() -> repairs.reconcileAgain(ATTEMPT_ID, caller))
                 .isInstanceOf(ConflictError.class)
                 .hasMessage(CcdAttemptRepairs.MOVED_MEANWHILE);
         }
@@ -304,7 +305,7 @@ class CcdAttemptRepairsTest {
             when(attempts.row(ATTEMPT)).thenReturn(Optional.of(row(NeedsRepair, false))).thenReturn(Optional.empty());
             when(attempts.reconcileAgain(ATTEMPT, ADMIN_SUBJECT)).thenReturn(false);
 
-            assertThatThrownBy(() -> repairs.reconcileAgain(ATTEMPT.toString(), caller))
+            assertThatThrownBy(() -> repairs.reconcileAgain(ATTEMPT_ID, caller))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessage(CcdAttemptRepairs.NOT_FOUND);
             assertThat(logged()).containsExactly(
@@ -324,7 +325,7 @@ class CcdAttemptRepairsTest {
             reads(row(NeedsRepair, false), row(Pending, false));
             when(attempts.retryFromScratch(ATTEMPT, ADMIN_SUBJECT)).thenReturn(true);
 
-            CcdAttemptSummary moved = repairs.retryFromScratch(ATTEMPT.toString(), caller);
+            CcdAttemptSummary moved = repairs.retryFromScratch(ATTEMPT_ID, caller);
 
             assertThat(moved.status()).isEqualTo(Pending);
             assertThat(logged()).containsExactly(
@@ -340,7 +341,7 @@ class CcdAttemptRepairsTest {
             reads(row(NeedsRepair, true, true), row(Pending, true));
             when(attempts.retryFromScratch(ATTEMPT, ADMIN_SUBJECT)).thenReturn(true);
 
-            CcdAttemptSummary moved = repairs.retryFromScratch(ATTEMPT.toString(), caller);
+            CcdAttemptSummary moved = repairs.retryFromScratch(ATTEMPT_ID, caller);
 
             assertThat(moved.status()).isEqualTo(Pending);
             verify(attempts).retryFromScratch(ATTEMPT, ADMIN_SUBJECT);
@@ -354,7 +355,7 @@ class CcdAttemptRepairsTest {
             CurrentUser caller = CurrentUser.currentUser(List.of(role), ADMIN.name(), ADMIN.userId());
             reads(row(NeedsRepair, true));
 
-            assertThatThrownBy(() -> repairs.retryFromScratch(ATTEMPT.toString(), caller))
+            assertThatThrownBy(() -> repairs.retryFromScratch(ATTEMPT_ID, caller))
                 .isInstanceOf(ConflictError.class)
                 .hasMessage(CcdAttemptRepairs.MAY_HAVE_REACHED)
                 .hasMessageContaining("second case")
@@ -371,7 +372,7 @@ class CcdAttemptRepairsTest {
         void refusesAnotherStatus(CcdCreationAttemptStatus status) {
             reads(row(status, false));
 
-            assertThatThrownBy(() -> repairs.retryFromScratch(ATTEMPT.toString(), ADMIN))
+            assertThatThrownBy(() -> repairs.retryFromScratch(ATTEMPT_ID, ADMIN))
                 .isInstanceOf(ConflictError.class)
                 .hasMessageContaining("rather than NeedsRepair");
             verify(attempts, never()).retryFromScratch(any(), anyString());
@@ -385,7 +386,7 @@ class CcdAttemptRepairsTest {
             reads(row(NeedsRepair, false), row(NeedsRepair, true));
             when(attempts.retryFromScratch(ATTEMPT, ADMIN_SUBJECT)).thenReturn(false);
 
-            assertThatThrownBy(() -> repairs.retryFromScratch(ATTEMPT.toString(), caller))
+            assertThatThrownBy(() -> repairs.retryFromScratch(ATTEMPT_ID, caller))
                 .isInstanceOf(ConflictError.class)
                 .hasMessage(CcdAttemptRepairs.MAY_HAVE_REACHED);
         }
@@ -417,9 +418,9 @@ class CcdAttemptRepairsTest {
             CurrentUser caller = CurrentUser.currentUser(List.of(role), ADMIN.name(), ADMIN.userId());
             when(attempts.row(ATTEMPT)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> repairs.reconcileAgain(ATTEMPT.toString(), caller))
+            assertThatThrownBy(() -> repairs.reconcileAgain(ATTEMPT_ID, caller))
                 .isInstanceOf(NotFoundError.class);
-            assertThatThrownBy(() -> repairs.retryFromScratch(ATTEMPT.toString(), caller))
+            assertThatThrownBy(() -> repairs.retryFromScratch(ATTEMPT_ID, caller))
                 .isInstanceOf(NotFoundError.class);
             assertThat(logged()).containsExactly(
                 "CCD creation attempt " + ATTEMPT + ": repair NeedsRepair -> AwaitingConfirmation refused (404)",
