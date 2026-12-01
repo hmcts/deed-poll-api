@@ -20,7 +20,8 @@ class CaseListPropertiesTest {
     @DisplayName("a timeout Postgres would read as none refuses to start")
     void underOneMillisecondIsRefused() {
         assertThatThrownBy(() -> new CaseListProperties(Duration.ZERO)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new CaseListProperties(Duration.ofNanos(999_999)))
+        Duration subMillisecond = Duration.ofNanos(999_999);
+        assertThatThrownBy(() -> new CaseListProperties(subMillisecond))
             .isInstanceOf(IllegalArgumentException.class);
         assertThat(new CaseListProperties(Duration.ofMillis(1)).statementTimeout()).isEqualTo(Duration.ofMillis(1));
     }

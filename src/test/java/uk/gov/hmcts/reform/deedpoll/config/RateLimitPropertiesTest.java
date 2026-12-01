@@ -48,9 +48,10 @@ class RateLimitPropertiesTest {
     @Test
     @DisplayName("a limit below one or an empty window stops start-up rather than becoming a budget")
     void refusesWhatCannotBeABudget() {
-        assertThatThrownBy(() -> bind(Map.of(
+        var input = Map.of(
             "deedpoll.rate-limit.buckets.upload.limit", "0",
-            "deedpoll.rate-limit.buckets.upload.window", "10m")))
+            "deedpoll.rate-limit.buckets.upload.window", "10m");
+        assertThatThrownBy(() -> bind(input))
             .isInstanceOf(BindException.class);
         assertThatThrownBy(() -> new RateLimitProperties.Budget(5, Duration.ZERO))
             .isInstanceOf(IllegalArgumentException.class);
@@ -61,7 +62,8 @@ class RateLimitPropertiesTest {
     void uploadInFlight() {
         assertThat(bind(Map.of("deedpoll.rate-limit.upload-in-flight", "2")).uploadInFlight()).isEqualTo(2);
         assertThat(new RateLimitProperties(null, null, null).uploadInFlight()).isEqualTo(4);
-        assertThatThrownBy(() -> bind(Map.of("deedpoll.rate-limit.upload-in-flight", "0")))
+        var input = Map.of("deedpoll.rate-limit.upload-in-flight", "0");
+        assertThatThrownBy(() -> bind(input))
             .isInstanceOf(BindException.class);
     }
 
