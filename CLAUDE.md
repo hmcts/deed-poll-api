@@ -378,12 +378,21 @@ chain) and its OpenAPI security scheme, both in the endpoints' plan. See `docs/p
   binding or starting a fresh event: a fresh start-event token mints a fresh idempotency key in data-store and can
   create a second case for one record. What cannot be settled becomes `NeedsRepair`, visibly.
 - **The linking sweep is off by default, and turning it on before onboarding fails every record.**
-  `CCD_LINKING_SWEEP_ENABLED` defaults to `false`, and while it is false the case list calls nothing in `ccd/`.
+  `CCD_LINKING_SWEEP_ENABLED` defaults to `false`, and it is the **one switch for all three triggers** (plan
+  20261201): the case list request (`CaseworkerReadController.cases`), the create (`CcdLinkOnCreate`, after
+  `POST /caseworker/cases` has committed) and every pod's timer (`CcdLinkingTimer`, `CCD_LINKING_TIMER_INTERVAL`,
+  default `PT1M`, which exists as a bean only while the switch is true). While it is false nothing calls anything in
+  `ccd/`. Never add a second enable flag for one trigger: it could disagree with the first.
   In an environment whose CCD is not onboarded (no DEEDPOLL definition, no system user, or no data-store routing)
-  every attempt fails before anything is created. Each list request then spends a try on the oldest unlinked records, and within
-  `CCD_LINKING_MAX_ATTEMPTS` tries each one is `NeedsRepair`. Nothing is created, so an admin can retry them all
+  every attempt fails before anything is created. Every trigger then spends a try on the oldest unlinked records, and
+  within `CCD_LINKING_MAX_ATTEMPTS` tries each one is `NeedsRepair`. Nothing is created, so an admin can retry them all
   from scratch, but only one at a time. Switching it on is the last step of `docs/CCD-SMOKE.md`'s preconditions,
-  not a default to flip in yaml.
+  not a default to flip in yaml. A refused try waits `CCD_LINKING_RETRY_AFTER` times its tries, capped at
+  `CCD_LINKING_MAX_RETRY_AFTER` (`PT1H`), and the default 15 tries span about 8.5 hours, so a CCD outage of a working
+  day leaves records `Pending`, not `NeedsRepair`; the sweep stops at the first `RETRY_LATER`, so an outage costs one
+  try on the head record per run. Lowering the cap or the tries brings the timer's every-minute runs back to a pile of
+  `NeedsRepair`. Every move into `NeedsRepair` is one WARN naming the attempt id only, after commit
+  (`CcdCreationAttempts.announceRepair`); that is the line to alert on.
 - **`submissionMayHaveReached` is committed before `submitCaseCreation`, and is never reset.** It is the only thing
   that makes `POST /caseworker/ccd-attempts/{id}/retry` safe. `CcdCreationAttempts.recordSubmission` writes it, and
   only ever writes true, on the worker's own `Claimed` row after `startCase`. If that write matches nothing, the
@@ -400,13 +409,20 @@ chain) and its OpenAPI security scheme, both in the endpoints' plan. See `docs/p
   `retryFromScratch` clears it: the fresh run of claims must earn its own. It is safe only because `release` and
   that retry are the only ways back to `Pending`. A new path into `NeedsRepair` must not set it, and a new way back
   to `Pending` would make it unsound.
-- **The case list request links records, so a new caller of the sweep must be outside any transaction.**
-  `CaseworkerReadController.cases` calls `CcdLinkingSweep.sweep()` after the response is computed and after
-  `outbox.drain()`. The sweep commits each claim before CCD is called, and data-store's callback has to read that
-  claim and lock the record. Inside a caller's transaction the claim is not yet committed, so the callback
-  cannot see it and binds nothing. `sweep()` throws `IllegalStateException` when a transaction is active, rather
-  than logging it away. The sweep never throws anything else into the list: CCD failures are logged in fixed prose,
-  by exception class name only. The repair endpoints are non-transactional for the same reason.
+- **Three callers link records, and every one is outside any transaction.** `CaseworkerReadController.cases` calls
+  `CcdLinkingSweep.sweep()` after the response is computed and after `outbox.drain()`; `CaseworkerCaseController.create`
+  calls `CcdLinkOnCreate.linkCreated` after `DeedPollService.create` has returned and committed; `CcdLinkingTimer.run`
+  calls `sweep()` from the scheduler. The sweep commits each claim before CCD is called, and data-store's callback has
+  to read that claim and lock the record. Inside a caller's transaction the claim is not yet committed, so the callback
+  cannot see it and binds nothing. That includes a `TransactionSynchronization.afterCommit` callback, where the
+  create's transaction is still bound to the thread, which is why the create links from the controller. `sweep()`,
+  the timer and `linkCreated` throw `IllegalStateException` when a transaction is active, rather than logging it away.
+  None throws anything else into its caller: CCD failures are logged in fixed prose, by exception class name only.
+  **The link after a create never changes the create's answer**: it waits at most `CCD_LINKING_ON_CREATE_MAX_WAIT`
+  (`PT5S`, inside admin's 10-second create timeout and at most `CCD_LINKING_SWEEP_MAX_DURATION`) on a pool of
+  `CCD_LINKING_ON_CREATE_MAX_CONCURRENT` (4) per pod, carries on after the answer, and a full pool leaves the record to
+  the timer. Every pod runs the timer; claims and leases make concurrent sweeps safe. The repair endpoints are
+  non-transactional for the same reason.
 - **A new CCD field is declared in three places, and the build names only one of them.** `DeedPollCaseData` and
   its grants in `DeedPollCaseType`, the projection `DeedPollCaseView` composes from (`CcdCaseProjection` and
   `CcdDocumentProjection`, read by `DeedPollRepository` and `DeedPollSupportingDocumentRepository`), and the pinned

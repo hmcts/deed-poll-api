@@ -25,7 +25,7 @@ Each of these is onboarding and belongs to Steve; the plan's Dependencies sectio
 | `deed_poll_api` registered with S2S, secret in `deed-poll-aat` | `DEED_POLL_API_S2S_SECRET` |
 | Data-store's URL in the environment | `CCD_DATA_STORE_URL` (default is a local stack's 4452) |
 | The linking operation's timings, if the defaults do not suit | `CCD_LINKING_LEASE` (`PT5M`), `CCD_LINKING_SETTLE_AFTER` (`PT10M`), `CCD_LINKING_MAX_ATTEMPTS` (`15`), `CCD_LINKING_RETRY_AFTER` (`PT5M`, times the tries so far), `CCD_LINKING_MAX_RETRY_AFTER` (`PT1H`, the longest one wait may be; 15 tries span about 8.5 hours: 5 + 10 + … + 55 minutes, then three hours), `CCD_LINKING_TIMER_INTERVAL` and `CCD_LINKING_TIMER_INITIAL_DELAY` (`PT1M` each); the claimant is `HOSTNAME` |
-| The case list request's linking sweep | `CCD_LINKING_SWEEP_ENABLED` (`false`; set `true` only once everything above is in place), `CCD_LINKING_SWEEP_MAX_RECORDS` (`2`), `CCD_LINKING_SWEEP_MAX_RECONCILIATIONS` (`5`), `CCD_LINKING_SWEEP_MAX_DURATION` (`PT15S`) |
+| The linking sweep, for all three triggers (case list, create, timer) | `CCD_LINKING_SWEEP_ENABLED` (`false`; set `true` only once everything above is in place), `CCD_LINKING_SWEEP_MAX_RECORDS` (`2`), `CCD_LINKING_SWEEP_MAX_RECONCILIATIONS` (`5`), `CCD_LINKING_SWEEP_MAX_DURATION` (`PT15S`) |
 | Data-store routes our case type to us | data-store's `ccd.decentralised.case-type-service-urls`, keyed on a **prefix of the case type id** |
 | `deed_poll_api` allowed to call data-store; `ccd_data` allowed to call us | data-store's S2S allowlist; ours is the constant `SecurityConfiguration.CCD_PERSISTENCE_CALLERS` |
 | `deed_poll_api` allowed to call definition store for controlled import | AAT `DEFINITION_STORE_S2S_AUTHORISED_SERVICES`; Flux #48117 supplies the missing caller entry |
@@ -149,18 +149,30 @@ With the service deployed on the confirmed configuration:
 
 ## 3. Create and read one case
 
-**The trigger is the case list request** (plan 02b). `POST /caseworker/cases` does not link; the next
-`GET /caseworker/cases` does, through `CcdLinkingSweep`, once `CCD_LINKING_SWEEP_ENABLED=true`. Switch it on only
-after steps 1 and 2 answered as written: with the sweep on and onboarding incomplete, every attempt fails before
-submission, and each list request drives the head of the queue towards `NeedsRepair`, `CCD_LINKING_MAX_ATTEMPTS`
-tries at a time. The sweep links at most `CCD_LINKING_SWEEP_MAX_RECORDS` records per request, oldest first, so
-records that already existed are linked first. There is still no HTTP endpoint that links a named record.
+**Three triggers, one switch** (plans 02b and 20261201). Once `CCD_LINKING_SWEEP_ENABLED=true`,
+`POST /caseworker/cases` links its new record before it answers (waiting at most `CCD_LINKING_ON_CREATE_MAX_WAIT`,
+`PT5S`; a slower link carries on after the answer), every pod runs `CcdLinkingSweep` every
+`CCD_LINKING_TIMER_INTERVAL` (`PT1M`, first run `CCD_LINKING_TIMER_INITIAL_DELAY` after start-up), and every
+`GET /caseworker/cases` still runs it too. Switch it on only after steps 1 and 2 answered as written: with the sweep on
+and onboarding incomplete, every attempt fails before submission, and every trigger drives the head of the queue
+towards `NeedsRepair`, `CCD_LINKING_MAX_ATTEMPTS` tries at a time. Each sweep links at most
+`CCD_LINKING_SWEEP_MAX_RECORDS` records, oldest first, so records that already existed are linked first. There is
+still no HTTP endpoint that links a named record. No flux change is needed for the timer or the create: they follow
+the switch each environment already sets.
+
+**Through a CCD outage.** A refused try waits `CCD_LINKING_RETRY_AFTER` (`PT5M`) times its tries so far, never more than
+`CCD_LINKING_MAX_RETRY_AFTER` (`PT1H`). With the default 15 tries that is 5 + 10 + … + 55 minutes (5.5 hours), then
+three waits of an hour, about 8.5 hours of outage before an attempt is `NeedsRepair`. The sweep stops at its first
+`RETRY_LATER`, so an outage spends one try per run on the head record only. Each move into `NeedsRepair` logs one WARN,
+`CCD creation attempt {id} moved to NeedsRepair and needs an admin`, naming the attempt id and nothing else; alert on
+that line.
 
 With the sweep switched on, for one deed-poll record that has no CCD reference:
 
-1. Create it with `POST /caseworker/cases`, or pick an existing unlinked record, then request `GET /caseworker/cases`
-   as any caseworker until that record is at the head of the queue and linked. Expect the list itself to answer
-   exactly as it would with the sweep off. A failure is logged at WARN in fixed prose and never reaches the response.
+1. Create it with `POST /caseworker/cases` and expect it linked by the time the 201 arrives, or pick an existing
+   unlinked record and wait for the timer (or request `GET /caseworker/cases`) until that record is at the head of
+   the queue and linked. Expect the create's and the list's answers to be exactly what they would be with the sweep
+   off. A failure is logged at WARN in fixed prose and never reaches the response.
 2. Its creation attempt (`deedpoll_ccdcreationattempt`) is `Linked`, and `deedpoll_deedpoll."ccdCaseReference"`
    holds a 16-digit reference. As an admin, `GET /caseworker/ccd-attempts` shows the same thing without database
    access: the record no longer appears in the page, and the `Linked` count has grown by one.
@@ -170,7 +182,7 @@ With the sweep switched on, for one deed-poll record that has no CCD reference:
 4. Request the list again. Expect no second case in CCD: a linked record is never selected again.
 
 An attempt left in `AwaitingConfirmation` is the operation doing its job: read its bounded failure detail, fix the
-environment, and let later list requests settle it. Each sweep reconciles at most
+environment, and let later sweeps (the timer's or the list's) settle it. Each sweep reconciles at most
 `CCD_LINKING_SWEEP_MAX_RECONCILIATIONS` expired claims and `AwaitingConfirmation` attempts. **It never reads
 `NeedsRepair`.** A `NeedsRepair` attempt stays live and blocks a fresh creation for its record, but it no longer
 blocks the queue. A released `Pending` attempt waits `CCD_LINKING_RETRY_AFTER` times its tries before the next one, never more than
@@ -179,7 +191,7 @@ blocks the queue. A released `Pending` attempt waits `CCD_LINKING_RETRY_AFTER` t
 ### Repairing an attempt
 
 These endpoints need a caseworker holding `caseworker-deedpoll-admin`. Anyone else gets a 403. Neither move calls
-CCD or writes a binding. Each is one conditional statement from `NeedsRepair`, and the next list request does the
+CCD or writes a binding. Each is one conditional statement from `NeedsRepair`, and the next sweep (the timer's or a list request's) does the
 rest.
 
 1. `GET /caseworker/ccd-attempts[?status=NeedsRepair&page=&size=]`. Expect the counts per status and a page of

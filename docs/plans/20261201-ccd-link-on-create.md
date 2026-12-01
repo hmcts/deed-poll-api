@@ -2,7 +2,7 @@
 
 ## Overview
 
-Status: in progress (execution from `5489d1d`; Tasks 1 to 3 done).
+Status: implemented (execution from `5489d1d`; Tasks 1 to 4 done). Final gate, forced rerun: test 5876 (0 failures, 0 errors, 1 skipped), integration 32 (0 failures); checkstyle and `git diff --check` clean. No flux change is needed: the timer and the create follow `CCD_LINKING_SWEEP_ENABLED`, which flux already sets.
 
 On 2026-11-30 a member of staff created a case in prod at 15:18:05Z and could not upload a document to it. The
 uploads at 15:18:29Z and 15:18:42Z were refused with 409: "This case is not ready for documents yet, because it has
@@ -168,11 +168,11 @@ Use WireMock for CCD, IDAM and S2S. There are no live calls. The final gate forc
 
 ### Task 4: Documentation and handoff
 
-- [ ] Update `CLAUDE.md`:
+- [x] Update `CLAUDE.md`:
   - "The linking sweep is off by default": there are now three triggers under one switch;
   - "The case list request links records…": the case list is no longer the only caller, and every caller is outside
     a transaction.
-- [ ] Update the README config table and `docs/CCD-SMOKE.md`. The PR body says no flux change is needed.
+- [x] Update the README config table and `docs/CCD-SMOKE.md`. The PR body says no flux change is needed.
 
 ## Success criteria
 

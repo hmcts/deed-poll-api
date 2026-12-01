@@ -511,12 +511,16 @@ is the configured `CCD_SYSTEM_ROLE`, mapped onto the `DEED_POLL_SYSTEM` access p
 
 Each deed-poll record may be linked to one decentralised CCD case (plan 02): data-store holds the
 record ID, display reference and attached supporting-document references; the relational record stays authoritative.
-The linking operation, `CcdLinkingService.link`, is called by `CcdLinkingSweep` after every `GET /caseworker/cases` has computed its answer — at most
+The linking operation, `CcdLinkingService.link`, has three triggers under one switch (plan 20261201): `CcdLinkOnCreate`
+links a new record straight after `POST /caseworker/cases` has committed, waiting at most `CCD_LINKING_ON_CREATE_MAX_WAIT`
+and never changing the create's answer; `CcdLinkingTimer` runs `CcdLinkingSweep` on every pod every
+`CCD_LINKING_TIMER_INTERVAL`; and `CcdLinkingSweep` also runs after every `GET /caseworker/cases` has computed its answer. Each sweep takes at most
 `CCD_LINKING_SWEEP_MAX_RECORDS` of the oldest unlinked records, then at most `CCD_LINKING_SWEEP_MAX_RECONCILIATIONS`
 outstanding attempts, stopping at the first call CCD refuses or does not answer or once `CCD_LINKING_SWEEP_MAX_DURATION` has passed, and never changing the response
 (plan 02b). **It is off by default** (`CCD_LINKING_SWEEP_ENABLED=false`), so in every deployed environment nothing
-calls it yet, and every identifier below that names CCD is an unconfirmed placeholder. `POST /caseworker/cases`
-does not link. [`docs/CCD-SMOKE.md`](docs/CCD-SMOKE.md) is the procedure for the first real environment.
+calls it unless its flux sets the switch, and outside the chart every identifier below that names CCD is a placeholder.
+An outage leaves records `Pending` and retrying for about 8.5 hours before `NeedsRepair`, and each move into
+`NeedsRepair` is one WARN naming the attempt id. [`docs/CCD-SMOKE.md`](docs/CCD-SMOKE.md) is the procedure for the first real environment.
 
 | Variable | Default | What it is |
 |---|---|---|
@@ -531,7 +535,7 @@ does not link. [`docs/CCD-SMOKE.md`](docs/CCD-SMOKE.md) is the procedure for the
 | `CCD_LINKING_LEASE`, `CCD_LINKING_SETTLE_AFTER`, `CCD_LINKING_MAX_ATTEMPTS`, `CCD_LINKING_RETRY_AFTER`, `CCD_LINKING_MAX_RETRY_AFTER` | `PT5M`, `PT10M`, `15`, `PT5M`, `PT1H` | how long a claim is held, how long an unknown outcome is waited on, how many refused tries, how long a refused try waits (times the tries so far), and the most any one wait may be (at least the retry wait). The defaults span about 8.5 hours of refusals before `NeedsRepair`: 5 + 10 + … + 55 minutes, then three waits of an hour |
 | `CCD_LINKING_TIMER_INTERVAL`, `CCD_LINKING_TIMER_INITIAL_DELAY` | `PT1M`, `PT1M` | how often each pod runs the linking sweep on its own, and how long after start-up it first does; it runs only while `CCD_LINKING_SWEEP_ENABLED` is true |
 | `CCD_LINKING_ON_CREATE_MAX_WAIT`, `CCD_LINKING_ON_CREATE_MAX_CONCURRENT` | `PT5S`, `4` | how long `POST /caseworker/cases` waits for its new record's CCD link before answering anyway (inside admin's 10-second create timeout, and at most `CCD_LINKING_SWEEP_MAX_DURATION`; the link carries on after the answer), and how many such links one pod runs at once, beyond which a create leaves its record to the timer; only while `CCD_LINKING_SWEEP_ENABLED` is true |
-| `CCD_LINKING_SWEEP_ENABLED`, `CCD_LINKING_SWEEP_MAX_RECORDS`, `CCD_LINKING_SWEEP_MAX_RECONCILIATIONS`, `CCD_LINKING_SWEEP_MAX_DURATION` | `false`, `2`, `5`, `PT15S` | whether the case list request links records to CCD cases -- off until onboarding, because before it every attempt ends `NeedsRepair` -- how many records it links and outstanding attempts it reads per request, and how long it may run before it starts nothing more |
+| `CCD_LINKING_SWEEP_ENABLED`, `CCD_LINKING_SWEEP_MAX_RECORDS`, `CCD_LINKING_SWEEP_MAX_RECONCILIATIONS`, `CCD_LINKING_SWEEP_MAX_DURATION` | `false`, `2`, `5`, `PT15S` | whether this service links records to CCD cases at all (the case list request, the create and the timer alike) -- off until onboarding, because before it every attempt ends `NeedsRepair` -- how many records it links and outstanding attempts it reads per request, and how long it may run before it starts nothing more |
 | `HOSTNAME` | `deed-poll-api` | who holds a claim; Kubernetes sets it to the pod's name |
 
 `CoreCaseDataClientAutoConfiguration` is excluded on purpose: it would add a health indicator calling
