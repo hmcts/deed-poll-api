@@ -384,11 +384,11 @@ public class DeedPollService {
     }
 
     private DeedPollWithComputed readCaseWithComputed(String id) {
-        DeedPoll record = deedPolls.findWithDocumentsById(id)
+        DeedPoll deedPoll = deedPolls.findWithDocumentsById(id)
             .orElseThrow(() -> new NotFoundError("DeedPoll " + id + " not found"));
-        Hibernate.initialize(record.getNotes());
-        Hibernate.initialize(record.getWitnesses());
-        return Computed.withComputed(record);
+        Hibernate.initialize(deedPoll.getNotes());
+        Hibernate.initialize(deedPoll.getWitnesses());
+        return Computed.withComputed(deedPoll);
     }
 
     /**
@@ -577,12 +577,12 @@ public class DeedPollService {
      */
     @Transactional(readOnly = true)
     public DeedPollWithComputed validateCaseForSubmit(String id) {
-        DeedPollWithComputed record = readCaseWithComputed(id);
-        List<FieldError> errors = DeedPollValidation.validate(ValidationInput.from(record.deedPoll()));
+        DeedPollWithComputed found = readCaseWithComputed(id);
+        List<FieldError> errors = DeedPollValidation.validate(ValidationInput.from(found.deedPoll()));
         if (!errors.isEmpty()) {
             throw new InvalidInputError("Case is not valid for submission", errors);
         }
-        return record;
+        return found;
     }
 
     /**
