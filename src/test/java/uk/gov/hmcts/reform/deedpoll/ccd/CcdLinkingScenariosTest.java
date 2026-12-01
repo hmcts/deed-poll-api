@@ -150,7 +150,7 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
         // On here, and only in tests: the sweep scenarios drive linking through the case list request.
         registry.add("deedpoll.ccd.linking.sweep.enabled", () -> "true");
         // Short, so the stalled-CCD create proves the bound without a ten-second test.
-        registry.add("deedpoll.ccd.linking.on-create.max-wait", () -> CREATE_MAX_WAIT.toString());
+        registry.add("deedpoll.ccd.linking.on-create.max-wait", CREATE_MAX_WAIT::toString);
     }
 
     @Autowired

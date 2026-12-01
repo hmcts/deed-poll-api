@@ -17,6 +17,7 @@ import uk.gov.hmcts.reform.deedpoll.entity.enums.CcdCreationAttemptStatus;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.Optional;
 
@@ -132,7 +133,8 @@ class CcdLinkingRuleTest {
             at = CcdLinkingRule.nextDue(at, Duration.ofMinutes(5), Duration.ofHours(1), tries);
         }
 
-        assertThat(Duration.between(first, at)).isEqualTo(Duration.ofMinutes(330 + 180));
+        assertThat(Duration.between(first.toInstant(ZoneOffset.UTC), at.toInstant(ZoneOffset.UTC)))
+            .isEqualTo(Duration.ofMinutes(330 + 180));
     }
 
     @Test
