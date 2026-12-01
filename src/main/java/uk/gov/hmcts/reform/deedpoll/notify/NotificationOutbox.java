@@ -37,43 +37,47 @@ public class NotificationOutbox {
         LocalDateTime cutoff = AuditClock.now();
         int sent = 0;
         for (UUID id : transactions.candidates(cutoff, limit)) {
-            Optional<NotificationClaim> claimed = transactions.claim(id, cutoff);
-            if (claimed.isEmpty()) {
-                continue;
-            }
-            NotificationClaim claim = claimed.orElseThrow();
-            PreparedNotification prepared;
-            try {
-                prepared = sender.orElseThrow().prepare(claim.notification());
-            } catch (RuntimeException exception) {
-                log.warn("Notification {} preparation failed", claim.id(), NotificationDiagnostics.redacted(exception));
-                prepared = new PreparedNotification.Refused(SendOutcome.failed(
-                    NotificationFailure.TEMPORARY, "Could not prepare the notification"));
-            }
-            SendOutcome outcome;
-            if (prepared instanceof PreparedNotification.Refused refused) {
-                outcome = refused.outcome();
-            } else {
-                // Do not catch transaction/commit failures here: an uncertain commit cannot authorize sending.
-                if (!transactions.startSend(claim)) {
-                    log.error("Notification {} send authority rejected for attempt {}; nothing sent",
-                        claim.id(), claim.generation());
-                    continue;
-                }
-                try {
-                    outcome = ((PreparedNotification.Ready) prepared).delivery().send();
-                } catch (RuntimeException exception) {
-                    log.error("Notification {} delivery outcome is uncertain", claim.id(),
-                        NotificationDiagnostics.redacted(exception));
-                    outcome = SendOutcome.failed(NotificationFailure.TECHNICAL,
-                        "Delivery outcome is uncertain; investigate before any resend");
-                }
-            }
-            // A failed/lost commit stops this drain. The durable send marker prevents another delivery.
-            if (transactions.complete(claim, outcome)) {
+            if (deliverCandidate(id, cutoff)) {
                 sent++;
             }
         }
         return sent;
+    }
+
+    private boolean deliverCandidate(UUID id, LocalDateTime cutoff) {
+        Optional<NotificationClaim> claimed = transactions.claim(id, cutoff);
+        if (claimed.isEmpty()) {
+            return false;
+        }
+        NotificationClaim claim = claimed.orElseThrow();
+        PreparedNotification prepared;
+        try {
+            prepared = sender.orElseThrow().prepare(claim.notification());
+        } catch (RuntimeException exception) {
+            log.warn("Notification {} preparation failed", claim.id(), NotificationDiagnostics.redacted(exception));
+            prepared = new PreparedNotification.Refused(SendOutcome.failed(
+                NotificationFailure.TEMPORARY, "Could not prepare the notification"));
+        }
+        SendOutcome outcome;
+        if (prepared instanceof PreparedNotification.Refused(var refusal)) {
+            outcome = refusal;
+        } else {
+            // Do not catch transaction/commit failures here: an uncertain commit cannot authorize sending.
+            if (!transactions.startSend(claim)) {
+                log.error("Notification {} send authority rejected for attempt {}; nothing sent",
+                    claim.id(), claim.generation());
+                return false;
+            }
+            try {
+                outcome = ((PreparedNotification.Ready) prepared).delivery().send();
+            } catch (RuntimeException exception) {
+                log.error("Notification {} delivery outcome is uncertain", claim.id(),
+                    NotificationDiagnostics.redacted(exception));
+                outcome = SendOutcome.failed(NotificationFailure.TECHNICAL,
+                    "Delivery outcome is uncertain; investigate before any resend");
+            }
+        }
+        // A failed/lost commit stops this drain. The durable send marker prevents another delivery.
+        return transactions.complete(claim, outcome);
     }
 }
