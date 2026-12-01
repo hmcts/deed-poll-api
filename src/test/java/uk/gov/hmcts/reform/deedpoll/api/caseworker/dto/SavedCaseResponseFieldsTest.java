@@ -49,10 +49,10 @@ class SavedCaseResponseFieldsTest {
 
         // Order too, not just membership: both records are read positionally by their own from() methods, and a
         // reordering that a set comparison would accept is exactly the kind of edit that transposes two fields.
-        assertThat(saved).containsExactlyElementsOf(
-            detail.stream().filter(name -> !CaseResponseFields.CHILDREN.contains(name)
-                && !CaseResponseFields.DETAIL_ONLY.contains(name)).toList());
-        assertThat(saved).doesNotContainAnyElementsOf(CaseResponseFields.CHILDREN);
+        assertThat(saved)
+            .containsExactlyElementsOf(detail.stream().filter(name -> !CaseResponseFields.CHILDREN.contains(name)
+                && !CaseResponseFields.DETAIL_ONLY.contains(name)).toList())
+            .doesNotContainAnyElementsOf(CaseResponseFields.CHILDREN);
     }
 
     @Test
@@ -61,11 +61,11 @@ class SavedCaseResponseFieldsTest {
         // A write does not fetch the children, so it has nothing true to say about them. Publishing them empty
         // would tell a caller patching a case with three notes that it has none -- and it is the plausible
         // mistake, since a fresh entity's collections really are empty and the code would look right.
-        DeedPoll record = new DeedPoll();
-        record.setId("case-1");
+        DeedPoll deedPoll = new DeedPoll();
+        deedPoll.setId("case-1");
 
         SavedCaseResponse published =
-            SavedCaseResponse.from(new DeedPollWithComputed(record, new ComputedFields(null, null)));
+            SavedCaseResponse.from(new DeedPollWithComputed(deedPoll, new ComputedFields(null, null)));
 
         assertThat(published.getClass().getRecordComponents()).noneMatch(
             component -> CaseResponseFields.CHILDREN.contains(component.getName()));
