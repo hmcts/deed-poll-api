@@ -114,9 +114,10 @@ class ReferralSendTest extends AbstractPostgresContainerTest {
             Referral open = openReferral(Urgency.Normal);
             CurrentUser caller = CurrentUser.currentUser(List.of(role), "Ada", "subject-1");
 
-            assertThatThrownBy(() -> queue.send(caller, Map.of("allocations", "nonsense")))
-                .isInstanceOf(ForbiddenError.class);
-            assertThatThrownBy(() -> queue.send(caller, body(open, sullivan))).isInstanceOf(ForbiddenError.class);
+            Map<String, Object> invalidInput = Map.of("allocations", "nonsense");
+            assertThatThrownBy(() -> queue.send(caller, invalidInput)).isInstanceOf(ForbiddenError.class);
+            Map<String, Object> input = body(open, sullivan);
+            assertThatThrownBy(() -> queue.send(caller, input)).isInstanceOf(ForbiddenError.class);
             assertUnchanged(open);
         }
 
@@ -173,6 +174,26 @@ class ReferralSendTest extends AbstractPostgresContainerTest {
             assertThat(stored(second).getClaimedById()).isNull();
             assertThat(stored(third).getRemindersSent()).isZero();
 
+            assertSentNotesAndAudit(first, second, third);
+
+            assertThat(send.window().current()).isEqualTo(new ReferralWindow(WEDNESDAY, WindowSlot.AM));
+            assertThat(send.window().sent()).isEqualTo(3);
+            assertThat(send.window().masters())
+                .extracting(ReferralQueueWindow.SentToMaster::name, ReferralQueueWindow.SentToMaster::sentInWindow)
+                .containsExactly(tuple("Master Okafor", 1L),
+                                 tuple("Master Sullivan", 2L));
+
+            // One SENT email per Master for the send, however many referrals (F-6), Skipped while unprovisioned.
+            List<Map<String, Object>> emails = emailRows();
+            assertThat(emails).extracting(row -> row.get("master_id"), row -> row.get("kind"), row -> row.get("state"))
+                .containsExactlyInAnyOrder(tuple(sullivan, "SENT", "Skipped"), tuple(okafor, "SENT", "Skipped"));
+            assertThat(emails).extracting(row -> row.get("period_key")).allSatisfy(key -> assertThat((String) key)
+                .startsWith("send:")).containsOnly(emails.getFirst().get("period_key"));
+            assertThat(referralIds(emails, sullivan)).containsExactly(first.getId(), third.getId());
+            assertThat(referralIds(emails, okafor)).containsExactly(second.getId());
+        }
+
+        private void assertSentNotesAndAudit(Referral first, Referral second, Referral third) {
             assertThat(noteTexts(first)).singleElement().asString()
                 .startsWith("Referral raised on ").endsWith(", sent to Master Sullivan by the office.");
             assertThat(notes.findByDeedPollIdOrderByCreatedOnDesc(caseOf(first))).singleElement()
@@ -191,22 +212,6 @@ class ReferralSendTest extends AbstractPostgresContainerTest {
                 SELECT count(*) FROM deedpoll_audit_event_value v JOIN deedpoll_audit_event e ON e.id = v.event_id
                  WHERE e.action = 'REFERRAL_SENT' AND e.entity_id = ? AND v.new_value LIKE '%subject%'
                 """, Integer.class, first.getId().toString())).isZero();
-
-            assertThat(send.window().current()).isEqualTo(new ReferralWindow(WEDNESDAY, WindowSlot.AM));
-            assertThat(send.window().sent()).isEqualTo(3);
-            assertThat(send.window().masters())
-                .extracting(ReferralQueueWindow.SentToMaster::name, ReferralQueueWindow.SentToMaster::sentInWindow)
-                .containsExactly(tuple("Master Okafor", 1L),
-                                 tuple("Master Sullivan", 2L));
-
-            // One SENT email per Master for the send, however many referrals (F-6), Skipped while unprovisioned.
-            List<Map<String, Object>> emails = emailRows();
-            assertThat(emails).extracting(row -> row.get("master_id"), row -> row.get("kind"), row -> row.get("state"))
-                .containsExactlyInAnyOrder(tuple(sullivan, "SENT", "Skipped"), tuple(okafor, "SENT", "Skipped"));
-            assertThat(emails).extracting(row -> row.get("period_key")).allSatisfy(key -> assertThat((String) key)
-                .startsWith("send:")).containsOnly(emails.getFirst().get("period_key"));
-            assertThat(referralIds(emails, sullivan)).containsExactly(first.getId(), third.getId());
-            assertThat(referralIds(emails, okafor)).containsExactly(second.getId());
         }
 
         @Test

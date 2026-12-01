@@ -239,7 +239,8 @@ class JudicialClaimWindowTest extends AbstractPostgresContainerTest {
         jdbc.update("DELETE FROM deedpoll_process_settings");
 
         asJudge();
-        assertThatThrownBy(() -> authorised(get(POOL)))
+        var request = get(POOL);
+        assertThatThrownBy(() -> authorised(request))
             .rootCause().isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("process settings row is missing");
 
