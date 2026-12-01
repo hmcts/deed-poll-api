@@ -22,10 +22,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.function.Predicate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 /**
  * The deed generator, checked by reading its output rather than by trusting the code that wrote it.
@@ -638,8 +638,8 @@ class DeedGeneratorTest {
             .isNotEqualTo(new GeneratedDeed(DeedTemplate.MINOR, DeedOutputFormat.DOCX, new byte[]{1, 2}))
             .isNotEqualTo(new GeneratedDeed(DeedTemplate.ADULT, null, new byte[]{1, 2}))
             .isNotEqualTo(new GeneratedDeed(DeedTemplate.ADULT, DeedOutputFormat.DOCX, new byte[]{2, 1}));
-        assertNotEquals(deed, null);
-        assertNotEquals(deed, "a deed");
+        Predicate<Object> matches = deed::equals;
+        assertThat(matches).rejects(null, "a deed");
     }
 
 }

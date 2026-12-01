@@ -5,10 +5,10 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 /**
  * Covers {@link DocumentToStore}, what {@link DocumentStore#save} is asked to store.
@@ -61,8 +61,8 @@ class DocumentToStoreTest {
             .isNotEqualTo(new DocumentToStore(bytes, "different.pdf", stored.mimeType(), OWNER))
             .isNotEqualTo(new DocumentToStore(bytes, stored.filename(), "image/jpeg", OWNER))
             .isNotEqualTo(new DocumentToStore(bytes, stored.filename(), stored.mimeType(), otherOwner));
-        assertNotEquals(stored, null);
-        assertNotEquals(stored, "a document");
+        Predicate<Object> matches = stored::equals;
+        assertThat(matches).rejects(null, "a document");
     }
 
     @Test
@@ -75,8 +75,8 @@ class DocumentToStoreTest {
             .isNotEqualTo(UploadedFile.of(new byte[]{1}, "birth.pdf", "application/pdf"))
             .isNotEqualTo(UploadedFile.of(new byte[]{1, 2}, "different.pdf", "application/pdf"))
             .isNotEqualTo(UploadedFile.of(new byte[]{1, 2}, "birth.pdf", "image/jpeg"));
-        assertNotEquals(uploaded, null);
-        assertNotEquals(uploaded, "an upload");
+        Predicate<Object> matches = uploaded::equals;
+        assertThat(matches).rejects(null, "an upload");
     }
 
 }

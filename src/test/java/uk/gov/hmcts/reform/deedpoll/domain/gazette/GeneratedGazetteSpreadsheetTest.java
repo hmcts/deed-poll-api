@@ -2,8 +2,9 @@ package uk.gov.hmcts.reform.deedpoll.domain.gazette;
 
 import org.junit.jupiter.api.Test;
 
+import java.util.function.Predicate;
+
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.junit.jupiter.api.Assertions.assertNotEquals;
 
 class GeneratedGazetteSpreadsheetTest {
 
@@ -40,8 +41,8 @@ class GeneratedGazetteSpreadsheetTest {
     void onlyWorkbooksCanCompareEqual() {
         var sheet = new GeneratedGazetteSpreadsheet("adult.xlsx", 1, new byte[]{1});
 
-        assertNotEquals(sheet, null);
-        assertNotEquals(sheet, "a workbook");
+        Predicate<Object> matches = sheet::equals;
+        assertThat(matches).rejects(null, "a workbook");
     }
 
 }
