@@ -57,7 +57,7 @@ public class LinkDeedPollHandler {
             .filter(id -> !id.isBlank())
             .orElse(null);
 
-        Optional<DeedPoll> record = reference.isEmpty() || deedPollId == null
+        Optional<DeedPoll> deedPoll = reference.isEmpty() || deedPollId == null
             ? Optional.empty()
             : deedPolls.findByIdForUpdate(deedPollId)
                 // The deletion fence, asked again once the lock is held: a request committed while this waited for
@@ -66,10 +66,10 @@ public class LinkDeedPollHandler {
 
         CcdLinkRule.Facts facts = new CcdLinkRule.Facts(
             reference,
-            record.isPresent(),
-            record.map(DeedPoll::getCcdCaseReference),
-            record.flatMap(found -> attempts.findLive(found.getId())).map(CcdCreationAttempt::getStatus),
-            record.isEmpty() ? Optional.empty()
+            deedPoll.isPresent(),
+            deedPoll.map(DeedPoll::getCcdCaseReference),
+            deedPoll.flatMap(found -> attempts.findLive(found.getId())).map(CcdCreationAttempt::getStatus),
+            deedPoll.isEmpty() ? Optional.empty()
                 : reference.flatMap(deedPolls::findCcdCaseProjection).map(CcdCaseProjection::deedPollId));
 
         CcdLinkRule.Outcome outcome = CcdLinkRule.decide(deedPollId, facts);
