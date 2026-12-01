@@ -223,7 +223,8 @@ class DocumentServiceTest extends AbstractPostgresContainerTest {
     void refusesWhenTheParentCaseIsMissing() {
         String typeId = storedType();
 
-        assertThatThrownBy(() -> documentService.createDocument("nope", dto(typeId)))
+        CreateDocumentInput input = dto(typeId);
+        assertThatThrownBy(() -> documentService.createDocument("nope", input))
             .isInstanceOf(NotFoundError.class);
 
         assertThat(documents.count()).isZero();
@@ -270,9 +271,9 @@ class DocumentServiceTest extends AbstractPostgresContainerTest {
     void refusesWhenTheDocumentTypeIsMissing() {
         String caseId = storedCase();
 
-        assertThatThrownBy(() -> documentService.createDocument(caseId,
-            CreateDocumentInput.metadata(DocumentDirection.Incoming, "Birth certificate",
-                "3f0f5b62-1f0a-4c1e-9b3a-2c1d4e5f6a7b")))
+        CreateDocumentInput input = CreateDocumentInput.metadata(DocumentDirection.Incoming,
+            "Birth certificate", "3f0f5b62-1f0a-4c1e-9b3a-2c1d4e5f6a7b");
+        assertThatThrownBy(() -> documentService.createDocument(caseId, input))
             .isInstanceOf(NotFoundError.class);
 
         assertThat(documents.count()).isZero();
@@ -393,8 +394,7 @@ class DocumentServiceTest extends AbstractPostgresContainerTest {
         documentService.removeDocument(caseId, uploaded.getId());
 
         String logged = logs.list.get(0).getFormattedMessage();
-        assertThat(logged).contains(uploaded.getId());
-        assertThat(logged).contains(uploaded.getStorageKey());
+        assertThat(logged).contains(uploaded.getId(), uploaded.getStorageKey());
     }
 
     @Test
@@ -593,7 +593,8 @@ class DocumentServiceTest extends AbstractPostgresContainerTest {
         String other = storedCase();
         String documentId = documentService.createDocument(owner, dto(storedType())).getId();
 
-        assertThatThrownBy(() -> documentService.updateDocument(other, documentId, rename("renamed")))
+        UpdateDocumentInput input = rename("renamed");
+        assertThatThrownBy(() -> documentService.updateDocument(other, documentId, input))
             .isInstanceOf(NotFoundError.class);
 
         assertThat(stored(documentId).getName()).isEqualTo("Birth certificate");
@@ -642,16 +643,15 @@ class DocumentServiceTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("404s updating a document onto a type that does not exist, before writing")
     void refusesToUpdateOntoATypeThatDoesNotExist() {
-        // Not a reference block -- its `if (dto.documentTypeId) await assertType(...)` is asserted only through
-        // the create path. Resolving the type before anything is written is what keeps a bad patch from leaving
-        // the row half-changed.
+        // Resolving the type before writing keeps an invalid patch from leaving the row partly updated.
         String caseId = storedCase();
         String documentId = documentService.createDocument(caseId, dto(storedType())).getId();
 
-        assertThatThrownBy(() -> documentService.updateDocument(caseId, documentId, new UpdateDocumentInput(
+        UpdateDocumentInput input = new UpdateDocumentInput(
             PatchField.absent(), PatchField.of("renamed"),
             PatchField.of("3f0f5b62-1f0a-4c1e-9b3a-2c1d4e5f6a7b"),
-            PatchField.absent(), PatchField.absent(), PatchField.absent())))
+            PatchField.absent(), PatchField.absent(), PatchField.absent());
+        assertThatThrownBy(() -> documentService.updateDocument(caseId, documentId, input))
             .isInstanceOf(NotFoundError.class);
 
         assertThat(stored(documentId).getName()).isEqualTo("Birth certificate");
@@ -683,10 +683,11 @@ class DocumentServiceTest extends AbstractPostgresContainerTest {
         String other = storedCase();
         DeedPollSupportingDocument uploaded = documentService.uploadDocument(owner, storedType(), FILE);
 
-        assertThatThrownBy(() -> documentService.removeDocument(other, uploaded.getId()))
+        String documentId = uploaded.getId();
+        assertThatThrownBy(() -> documentService.removeDocument(other, documentId))
             .isInstanceOf(NotFoundError.class);
 
-        assertThat(documents.findById(uploaded.getId())).isPresent();
+        assertThat(documents.findById(documentId)).isPresent();
         assertThat(STORE_ROOT.resolve(uploaded.getStorageKey())).exists();
     }
 
