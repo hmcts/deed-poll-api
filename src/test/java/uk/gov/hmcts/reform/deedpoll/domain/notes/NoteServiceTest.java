@@ -164,7 +164,8 @@ class NoteServiceTest extends AbstractPostgresContainerTest {
         String other = storedCase();
         String noteId = noteService.createNote(owner, create("original")).getId();
 
-        assertThatThrownBy(() -> noteService.updateNote(other, noteId, update("hijacked")))
+        UpdateNoteInput input = update("hijacked");
+        assertThatThrownBy(() -> noteService.updateNote(other, noteId, input))
             .isInstanceOf(NotFoundError.class);
 
         assertThat(stored(noteId).getNote()).isEqualTo("original");
@@ -173,7 +174,8 @@ class NoteServiceTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("404s creating a note on a missing case")
     void refusesToCreateANoteOnAMissingCase() {
-        assertThatThrownBy(() -> noteService.createNote("nope", create("x")))
+        CreateNoteInput input = create("x");
+        assertThatThrownBy(() -> noteService.createNote("nope", input))
             .isInstanceOf(NotFoundError.class);
 
         assertThat(notes.count()).isZero();
@@ -292,7 +294,8 @@ class NoteServiceTest extends AbstractPostgresContainerTest {
         CurrentUser caller = CurrentUser.currentUser(List.of(role), ADMIN.name(), ADMIN.userId());
         // The role check runs first, so it has to be shown not to have absorbed the not-found: an admin
         // addressing a note that was never stored still gets the absence, not a success.
-        assertThatThrownBy(() -> noteService.removeNote(storedCase(), "nope", caller))
+        String caseId = storedCase();
+        assertThatThrownBy(() -> noteService.removeNote(caseId, "nope", caller))
             .isInstanceOf(NotFoundError.class);
     }
 
@@ -303,7 +306,8 @@ class NoteServiceTest extends AbstractPostgresContainerTest {
         // role tell an existing note from a non-existent one by which error came back -- an existence oracle
         // over rows they may not touch. Paired with the test above: the same missing note is a 404 for an
         // Administrator and a refusal for everybody else.
-        assertThatThrownBy(() -> noteService.removeNote(storedCase(), "nope", CASEWORKER))
+        String caseId = storedCase();
+        assertThatThrownBy(() -> noteService.removeNote(caseId, "nope", CASEWORKER))
             .isInstanceOf(ForbiddenError.class);
     }
 
