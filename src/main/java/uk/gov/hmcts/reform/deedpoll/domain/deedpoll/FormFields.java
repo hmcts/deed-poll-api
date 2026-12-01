@@ -231,7 +231,7 @@ public final class FormFields {
         .toList();
 
     /** Lookup of a field definition by name, editable and read-only alike. */
-    public static final Map<String, FieldDef> FIELD_BY_NAME = fieldByName();
+    public static final Map<String, FieldDef> FIELD_BY_NAME = unmodifiableFieldByName();
 
     private FormFields() {
     }
@@ -264,7 +264,7 @@ public final class FormFields {
             .toList();
     }
 
-    private static Map<String, FieldDef> fieldByName() {
+    private static Map<String, FieldDef> unmodifiableFieldByName() {
         Map<String, FieldDef> byName = new LinkedHashMap<>();
         allFields().forEach(field -> byName.put(field.name(), field));
         return Collections.unmodifiableMap(byName);
