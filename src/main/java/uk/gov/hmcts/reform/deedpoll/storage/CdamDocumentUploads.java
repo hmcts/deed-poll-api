@@ -147,28 +147,10 @@ public class CdamDocumentUploads implements RemoteDocumentUploads {
             try {
                 event.submit(claim.caseReference(), references);
             } catch (RuntimeException failure) {
-                DocumentStorageState state = states.stateOf(claim);
-                if (state == DocumentStorageState.Attached) {
-                    LOG.info("Document {} attached to its CCD case; the event's answer was lost ({})",
-                        claim.documentId(), failure.getClass().getSimpleName());
-                    return states.attached(claim);
+                Optional<DeedPollSupportingDocument> recovered = recoverAttachment(claim, submission, failure);
+                if (recovered.isPresent()) {
+                    return recovered.get();
                 }
-                if (state != DocumentStorageState.Uploaded && state != DocumentStorageState.AttachUncertain) {
-                    LOG.warn("Attach of document {} stopped in state {}", claim.documentId(), state);
-                    throw new UpstreamFailureError(
-                        "The document is no longer awaiting attachment. Review its storage outcome before retrying.");
-                }
-                if (failure instanceof CaseDocumentsEvent.NotSubmitted) {
-                    throw notAttached(claim, state, failure.getMessage());
-                }
-                if (CcdLinkingRule.classify(failure) == CcdLinkingRule.SubmitFailure.REFUSED) {
-                    throw notAttached(claim, state, "CCD refused the event");
-                }
-                if (state == DocumentStorageState.Uploaded) {
-                    states.attachUncertain(claim);
-                }
-                LOG.warn("Attach of document {} uncertain after submission {} ({})", claim.documentId(), submission,
-                    failure.getClass().getSimpleName());
                 continue;
             }
             DeedPollSupportingDocument attached = states.attached(claim);
@@ -177,6 +159,34 @@ public class CdamDocumentUploads implements RemoteDocumentUploads {
         }
         LOG.warn("Attach of document {} stays AttachUncertain", claim.documentId());
         throw new UpstreamFailureError(ATTACH_LOST);
+    }
+
+    private Optional<DeedPollSupportingDocument> recoverAttachment(
+        DocumentStorageStates.Claim claim, int submission, RuntimeException failure
+    ) {
+        DocumentStorageState state = states.stateOf(claim);
+        if (state == DocumentStorageState.Attached) {
+            LOG.info("Document {} attached to its CCD case; the event's answer was lost ({})",
+                claim.documentId(), failure.getClass().getSimpleName());
+            return Optional.of(states.attached(claim));
+        }
+        if (state != DocumentStorageState.Uploaded && state != DocumentStorageState.AttachUncertain) {
+            LOG.warn("Attach of document {} stopped in state {}", claim.documentId(), state);
+            throw new UpstreamFailureError(
+                "The document is no longer awaiting attachment. Review its storage outcome before retrying.");
+        }
+        if (failure instanceof CaseDocumentsEvent.NotSubmitted) {
+            throw notAttached(claim, state, failure.getMessage());
+        }
+        if (CcdLinkingRule.classify(failure) == CcdLinkingRule.SubmitFailure.REFUSED) {
+            throw notAttached(claim, state, "CCD refused the event");
+        }
+        if (state == DocumentStorageState.Uploaded) {
+            states.attachUncertain(claim);
+        }
+        LOG.warn("Attach of document {} uncertain after submission {} ({})", claim.documentId(), submission,
+            failure.getClass().getSimpleName());
+        return Optional.empty();
     }
 
     /**
