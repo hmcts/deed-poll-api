@@ -131,10 +131,12 @@ class RoleCapabilitiesTest {
         roles.add(Role.DELIVERY_MANAGER);
         assertThat(user.isAdmin()).isFalse();
         assertThat(user.can(Capability.ACCESS_GAZETTE)).isFalse();
-        assertThatThrownBy(() -> user.roles().add(Role.DELIVERY_MANAGER))
+        List<Role> resolvedRoles = user.roles();
+        assertThatThrownBy(() -> resolvedRoles.add(Role.DELIVERY_MANAGER))
             .isInstanceOf(UnsupportedOperationException.class);
-        assertThatThrownBy(() -> RoleCapabilities.forRoles(List.of(Role.TEAM_LEADER))
-            .add(Capability.ACCESS_GAZETTE)).isInstanceOf(UnsupportedOperationException.class);
+        var capabilities = RoleCapabilities.forRoles(List.of(Role.TEAM_LEADER));
+        assertThatThrownBy(() -> capabilities.add(Capability.ACCESS_GAZETTE))
+            .isInstanceOf(UnsupportedOperationException.class);
         CurrentUser manager =
             new CurrentUser(List.of(Role.DELIVERY_MANAGER), false, "Audit name", "stable-subject", null);
         assertThat(manager.isAdmin()).isTrue();

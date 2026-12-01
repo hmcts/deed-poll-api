@@ -201,7 +201,7 @@ class IdamAuthenticationConverterTest {
         assertThat(authentication.currentUser().roles()).containsExactly(Role.CASEWORKER);
         assertThat(authentication.currentUser().can(Capability.ACCESS_GAZETTE)).isFalse();
         assertThat(logs.list).singleElement().satisfies(event -> {
-            assertThat(event.getLevel().toString()).isEqualTo("WARN");
+            assertThat(event.getLevel()).hasToString("WARN");
             assertThat(event.getFormattedMessage())
                 .contains(AmRoleSource.hash(SUBJECT), "status 500")
                 .doesNotContain(SUBJECT, TOKEN, "s2s-token", "private response body");
@@ -268,7 +268,10 @@ class IdamAuthenticationConverterTest {
     void idamRefusalIsUnauthorised() {
         when(idam.claims(anyString(), anyString())).thenThrow(new UnauthorizedError("IDAM rejected the access token"));
 
-        assertThatThrownBy(() -> converter(true).convert(jwt())).isInstanceOf(InvalidBearerTokenException.class);
+        var authenticationConverter = converter(true);
+        var token = jwt();
+        assertThatThrownBy(() -> authenticationConverter.convert(token))
+            .isInstanceOf(InvalidBearerTokenException.class);
         RAS.verify(0, anyRequestedFor(anyUrl()));
     }
 
