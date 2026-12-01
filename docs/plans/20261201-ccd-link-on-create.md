@@ -2,7 +2,7 @@
 
 ## Overview
 
-Status: in progress (execution from `5489d1d`; Tasks 1 and 2 done).
+Status: in progress (execution from `5489d1d`; Tasks 1 to 3 done).
 
 On 2026-11-30 a member of staff created a case in prod at 15:18:05Z and could not upload a document to it. The
 uploads at 15:18:29Z and 15:18:42Z were refused with 409: "This case is not ready for documents yet, because it has
@@ -158,13 +158,13 @@ Use WireMock for CCD, IDAM and S2S. There are no live calls. The final gate forc
 
 ### Task 3: Link after create
 
-- [ ] After a successful create, link that record outside the transaction, best effort and bounded.
-- [ ] Tests:
+- [x] After a successful create, link that record outside the transaction, best effort and bounded.
+- [x] Tests:
   - the CCD case is created within the create request when CCD answers;
   - with CCD down the create is still 201 with the same body, and the record is due for the timer;
   - a refused create (switch off, validation) calls nothing in `ccd/`;
   - the create's response time is bounded when CCD stalls (WireMock delay).
-- [ ] Log `NeedsRepair` transitions once at WARN with the attempt id.
+- [x] Log `NeedsRepair` transitions once at WARN with the attempt id.
 
 ### Task 4: Documentation and handoff
 

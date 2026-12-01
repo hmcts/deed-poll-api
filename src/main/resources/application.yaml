@@ -415,6 +415,12 @@ deedpoll:
       timer:
         interval: ${CCD_LINKING_TIMER_INTERVAL:PT1M}
         initial-delay: ${CCD_LINKING_TIMER_INITIAL_DELAY:PT1M}
+      # A create links its own record before it answers (CcdLinkOnCreate), under sweep.enabled too. It waits at most
+      # max-wait, well inside admin's 10-second create timeout, and at most sweep.max-duration; past it the link carries
+      # on after the answer. At most max-concurrent such links per pod; a create beyond that leaves its record to the timer.
+      on-create:
+        max-wait: ${CCD_LINKING_ON_CREATE_MAX_WAIT:PT5S}
+        max-concurrent: ${CCD_LINKING_ON_CREATE_MAX_CONCURRENT:4}
       # The case list request links records as a side effect -- see CcdLinkingSweepProperties. Off until onboarding:
       # before it, every attempt fails before submission, and an enabled sweep turns every record NeedsRepair.
       sweep:

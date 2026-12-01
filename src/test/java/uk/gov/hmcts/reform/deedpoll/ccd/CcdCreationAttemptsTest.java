@@ -1,9 +1,17 @@
 package uk.gov.hmcts.reform.deedpoll.ccd;
 
+import ch.qos.logback.classic.Level;
+import ch.qos.logback.classic.Logger;
+import ch.qos.logback.classic.spi.ILoggingEvent;
+import ch.qos.logback.core.read.ListAppender;
+import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.slf4j.LoggerFactory;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import uk.gov.hmcts.reform.deedpoll.domain.deletion.DeletionFence;
 import uk.gov.hmcts.reform.deedpoll.entity.CcdCreationAttempt;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.CcdCreationAttemptStatus;
@@ -20,6 +28,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
@@ -55,6 +64,9 @@ class CcdCreationAttemptsTest {
 
     private DeletionFence fence;
 
+    private final Logger logger = (Logger) LoggerFactory.getLogger(CcdCreationAttempts.class);
+    private final ListAppender<ILoggingEvent> logs = new ListAppender<>();
+
     @BeforeEach
     void setUp() {
         repository = mock(CcdCreationAttemptRepository.class);
@@ -63,6 +75,16 @@ class CcdCreationAttemptsTest {
         when(fence.admits(anyString())).thenReturn(true);
         when(repository.findDeedPollIdById(any())).thenReturn(Optional.of("case-1"));
         attempts = new CcdCreationAttempts(repository, deedPolls, fence);
+        logs.start();
+        logger.addAppender(logs);
+    }
+
+    @AfterEach
+    void tearDown() {
+        logger.detachAppender(logs);
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.clearSynchronization();
+        }
     }
 
     @Test
@@ -321,5 +343,65 @@ class CcdCreationAttemptsTest {
         when(repository.move(eq(ATTEMPT), eq("AwaitingConfirmation"), eq("NeedsRepair"), eq("nothing bound"), any()))
             .thenReturn(1);
         assertThat(attempts.repairIfUnbound(waiting, "nothing bound")).isTrue();
+    }
+
+    @Test
+    @DisplayName("a move into NeedsRepair is one WARN naming only the attempt id; a move matching nothing, none")
+    void movesIntoNeedsRepairAreLoggedOnce() {
+        when(repository.exhaust(eq(ATTEMPT), eq("worker-1"), eq(3), anyString(), any())).thenReturn(1);
+        when(repository.moveClaim(eq(ATTEMPT), eq("worker-1"), eq(2), eq("NeedsRepair"), anyString(), any()))
+            .thenReturn(1);
+        when(repository.move(eq(ATTEMPT), eq("AwaitingConfirmation"), eq("NeedsRepair"), anyString(), any()))
+            .thenReturn(1);
+
+        assertThat(attempts.exhaust(ATTEMPT, "worker-1", 3, "Ada Lovelace refused")).isTrue();
+        assertThat(attempts.moveClaim(ATTEMPT, "worker-1", 2, NeedsRepair, "Ada Lovelace refused")).isTrue();
+        assertThat(attempts.move(ATTEMPT, AwaitingConfirmation, NeedsRepair, "Ada Lovelace refused")).isTrue();
+        // Lost races: somebody else's statement moved it, and they log it.
+        assertThat(attempts.exhaust(ATTEMPT, "worker-2", 3, "refused")).isFalse();
+        assertThat(attempts.moveClaim(ATTEMPT, "worker-2", 2, NeedsRepair, "refused")).isFalse();
+
+        assertThat(logs.list).hasSize(3).allSatisfy(event -> {
+            assertThat(event.getLevel()).isEqualTo(Level.WARN);
+            assertThat(event.getFormattedMessage())
+                .isEqualTo("CCD creation attempt " + ATTEMPT + " moved to NeedsRepair and needs an admin");
+        });
+    }
+
+    @Test
+    @DisplayName("a move anywhere other than NeedsRepair logs nothing")
+    void otherMovesAreNotLogged() {
+        when(repository.moveClaim(any(), anyString(), anyInt(), anyString(), any(), any())).thenReturn(1);
+        when(repository.move(any(), anyString(), anyString(), any(), any())).thenReturn(1);
+
+        attempts.moveClaim(ATTEMPT, "worker-1", 2, Linked, null);
+        attempts.moveClaim(ATTEMPT, "worker-1", 2, AwaitingConfirmation, "unknown");
+        attempts.move(ATTEMPT, AwaitingConfirmation, Linked, null);
+
+        assertThat(logs.list).isEmpty();
+    }
+
+    @Test
+    @DisplayName("inside a transaction the NeedsRepair WARN waits for the commit, and a rollback writes none")
+    void needsRepairWarnWaitsForTheCommit() {
+        when(repository.move(eq(ATTEMPT), eq("AwaitingConfirmation"), eq("NeedsRepair"), any(), any()))
+            .thenReturn(1);
+
+        TransactionSynchronizationManager.initSynchronization();
+        attempts.move(ATTEMPT, AwaitingConfirmation, NeedsRepair, "nothing bound");
+        assertThat(logs.list).isEmpty();
+        List<TransactionSynchronization> committed = TransactionSynchronizationManager.getSynchronizations();
+        TransactionSynchronizationManager.clearSynchronization();
+        committed.forEach(TransactionSynchronization::afterCommit);
+        assertThat(logs.list).singleElement().extracting(ILoggingEvent::getFormattedMessage).asString()
+            .contains(ATTEMPT.toString());
+
+        logs.list.clear();
+        TransactionSynchronizationManager.initSynchronization();
+        attempts.move(ATTEMPT, AwaitingConfirmation, NeedsRepair, "nothing bound");
+        List<TransactionSynchronization> rolledBack = TransactionSynchronizationManager.getSynchronizations();
+        TransactionSynchronizationManager.clearSynchronization();
+        rolledBack.forEach(sync -> sync.afterCompletion(TransactionSynchronization.STATUS_ROLLED_BACK));
+        assertThat(logs.list).isEmpty();
     }
 }

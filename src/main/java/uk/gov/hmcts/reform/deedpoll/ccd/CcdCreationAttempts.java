@@ -1,9 +1,12 @@
 package uk.gov.hmcts.reform.deedpoll.ccd;
 
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import uk.gov.hmcts.reform.deedpoll.domain.deletion.DeletionFence;
 import uk.gov.hmcts.reform.deedpoll.entity.AuditClock;
 import uk.gov.hmcts.reform.deedpoll.entity.CcdCreationAttempt;
@@ -32,7 +35,12 @@ import java.util.UUID;
  *
  * <p>Which moves are legal is {@link CcdCreationAttemptStatus#canMoveTo}'s answer, asked before any statement
  * is issued; which of two racing workers wins is the conditional statement's answer.
+ *
+ * <p><strong>Every move into {@code NeedsRepair} is one WARN</strong> naming the attempt id and nothing else, written
+ * after the move commits and only by the call whose statement moved it, so a person can be alerted to an attempt that
+ * now needs them (plan 20261201). Nothing else in the linking path logs at WARN for a single attempt's progress.
  */
+@Slf4j
 @Service
 public class CcdCreationAttempts {
 
@@ -190,8 +198,9 @@ public class CcdCreationAttempts {
         if (!CcdCreationAttemptStatus.Claimed.canMoveTo(to)) {
             throw new IllegalStateException("A CCD creation attempt cannot move from Claimed to " + to);
         }
-        return this.attempts.moveClaim(attemptId, worker, attempts, to.name(), bounded(failureDetail),
+        boolean moved = this.attempts.moveClaim(attemptId, worker, attempts, to.name(), bounded(failureDetail),
             AuditClock.now()) == 1;
+        return to == CcdCreationAttemptStatus.NeedsRepair ? announceRepair(moved, attemptId) : moved;
     }
 
     /**
@@ -209,7 +218,9 @@ public class CcdCreationAttempts {
      */
     @Transactional
     public boolean exhaust(UUID attemptId, String worker, int attempts, String failureDetail) {
-        return this.attempts.exhaust(attemptId, worker, attempts, bounded(failureDetail), AuditClock.now()) == 1;
+        return announceRepair(
+            this.attempts.exhaust(attemptId, worker, attempts, bounded(failureDetail), AuditClock.now()) == 1,
+            attemptId);
     }
 
     /**
@@ -246,7 +257,33 @@ public class CcdCreationAttempts {
         if (!from.canMoveTo(to)) {
             throw new IllegalStateException("A CCD creation attempt cannot move from " + from + " to " + to);
         }
-        return attempts.move(attemptId, from.name(), to.name(), bounded(failureDetail), AuditClock.now()) == 1;
+        boolean moved = attempts.move(attemptId, from.name(), to.name(), bounded(failureDetail), AuditClock.now()) == 1;
+        return to == CcdCreationAttemptStatus.NeedsRepair ? announceRepair(moved, attemptId) : moved;
+    }
+
+    /**
+     * Logs a move into {@code NeedsRepair} once, after it commits: the attempt id only, never case data or the
+     * failure detail. A move that matched nothing was somebody else's, and they log it.
+     */
+    private static boolean announceRepair(boolean moved, UUID attemptId) {
+        if (!moved) {
+            return false;
+        }
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    logRepair(attemptId);
+                }
+            });
+        } else {
+            logRepair(attemptId);
+        }
+        return true;
+    }
+
+    private static void logRepair(UUID attemptId) {
+        log.warn("CCD creation attempt {} moved to NeedsRepair and needs an admin", attemptId);
     }
 
     /**

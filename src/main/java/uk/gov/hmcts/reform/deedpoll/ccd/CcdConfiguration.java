@@ -40,7 +40,7 @@ import uk.gov.hmcts.reform.idam.client.IdamApi;
  */
 @Configuration
 @EnableConfigurationProperties({CcdProperties.class, CcdLinkingProperties.class, CcdLinkingSweepProperties.class,
-    CcdLinkingTimerProperties.class})
+    CcdLinkingTimerProperties.class, CcdLinkOnCreateProperties.class})
 @ComponentScan(
     basePackages = "uk.gov.hmcts.ccd.sdk",
     excludeFilters = {

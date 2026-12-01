@@ -103,6 +103,10 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
     private static final CurrentUser ADMIN =
         CurrentUser.currentUser(List.of(Role.DEEDPOLL_ADMIN), "An Admin", "idam-admin");
 
+    private static final Duration CREATE_MAX_WAIT = Duration.ofSeconds(2);
+    private static final String CREATE_BODY =
+        "{\"dateReceived\":\"2026-07-01T00:00:00.000Z\",\"type\":\"Adult\",\"newForename\":\"Ada\"}";
+
     private static final StubIdam IDAM = new StubIdam();
     private static final StubS2s S2S = new StubS2s();
     private static final FakeDataStore FAKE = new FakeDataStore();
@@ -145,6 +149,8 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
         registry.add("deedpoll.ccd.system-role", () -> SYSTEM_ROLE);
         // On here, and only in tests: the sweep scenarios drive linking through the case list request.
         registry.add("deedpoll.ccd.linking.sweep.enabled", () -> "true");
+        // Short, so the stalled-CCD create proves the bound without a ten-second test.
+        registry.add("deedpoll.ccd.linking.on-create.max-wait", () -> CREATE_MAX_WAIT.toString());
     }
 
     @Autowired
@@ -818,6 +824,94 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
     }
 
     /** The claims the record's latest attempt has had. */
+    @Test
+    @DisplayName("create: the new case is linked to its CCD case before the create answers, with no list request")
+    void createLinksWithinTheRequest() throws Exception {
+        String record = createCase().path("id").asText();
+
+        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.Linked);
+        assertThat(boundReference(record)).isNotNull();
+        assertThat(cases()).isOne();
+        assertThat(FAKE.starts.get()).isOne();
+    }
+
+    @Test
+    @DisplayName("create: with CCD down it is still 201 with the same body, and the record is due for the timer")
+    void createWithCcdDown() throws Exception {
+        final JsonNode healthy = createCase();
+        FAKE.startStatus = 503;
+
+        final JsonNode down = createCase();
+        String record = down.path("id").asText();
+
+        assertThat(withoutIdentity(down)).isEqualTo(withoutIdentity(healthy));
+        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.Pending);
+        assertThat(tries(record)).isOne();
+        assertThat(boundReference(record)).isNull();
+
+        FAKE.startStatus = 0;
+        makeDue(record);
+        timer.run();
+
+        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.Linked);
+        assertThat(cases()).isEqualTo(2);
+    }
+
+    @Test
+    @DisplayName("create: a create refused by validation calls nothing in ccd/ and opens no attempt")
+    void refusedCreateLinksNothing() throws Exception {
+        DATA_STORE.resetRequests();
+        MvcResult result = mockMvc.perform(post("/caseworker/cases")
+                .header("Authorization", "Bearer " + IDAM.accessToken())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content("{\"newForename\":\"Ada\"}"))
+            .andReturn();
+
+        assertThat(result.getResponse().getStatus()).isEqualTo(400);
+        assertThat(attemptRepository.count()).isZero();
+        assertThat(FAKE.starts.get()).isZero();
+        assertThat(DATA_STORE.getAllServeEvents()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("create: a stalled CCD holds the create for max-wait at most; the link finishes after the answer")
+    void createIsBoundedWhenCcdStalls() throws Exception {
+        FAKE.startDelay = CREATE_MAX_WAIT.multipliedBy(2);
+
+        long started = System.nanoTime();
+        String record = createCase().path("id").asText();
+        Duration took = Duration.ofNanos(System.nanoTime() - started);
+
+        assertThat(took).isLessThan(FAKE.startDelay);
+        assertThat(boundReference(record)).isNull();
+        // Carried on in the background: linked once CCD answers, and once only.
+        long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
+        while (status(record) != CcdCreationAttemptStatus.Linked && System.nanoTime() < deadline) {
+            Thread.sleep(100);
+        }
+        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.Linked);
+        assertThat(cases()).isOne();
+        assertThat(FAKE.starts.get()).isOne();
+    }
+
+    /** POST /caseworker/cases as a caseworker, which must answer 201; its body. */
+    private JsonNode createCase() throws Exception {
+        MvcResult result = mockMvc.perform(post("/caseworker/cases")
+                .header("Authorization", "Bearer " + IDAM.accessToken())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(CREATE_BODY))
+            .andReturn();
+        assertThat(result.getResponse().getStatus()).isEqualTo(201);
+        return new ObjectMapper().readTree(result.getResponse().getContentAsString());
+    }
+
+    /** A create's body without what differs between any two creates: its id, reference and timestamps. */
+    private static JsonNode withoutIdentity(JsonNode created) {
+        ObjectNode copy = created.deepCopy();
+        copy.remove(List.of("id", "referencenumber", "displayReference", "createdOn", "modifiedOn"));
+        return copy;
+    }
+
     private int tries(String record) {
         return jdbc.queryForObject("""
             SELECT "attempts" FROM "deedpoll_ccdcreationattempt" WHERE "deedPollId" = ?
