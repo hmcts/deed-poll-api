@@ -159,7 +159,9 @@ class DeedPollSchemaHealthTest extends AbstractPostgresContainerTest {
                     NOT_IN_THE_REFERENCE.stream())
                 .toList();
 
-            assertThat(DeedPollSchema.DEED_POLL_TABLES).containsExactlyInAnyOrderElementsOf(expected);
+            assertThat(DeedPollSchema.DEED_POLL_TABLES)
+                .as("deed poll readiness tables")
+                .containsExactlyInAnyOrderElementsOf(expected);
         }
 
         @Test
@@ -182,7 +184,7 @@ class DeedPollSchemaHealthTest extends AbstractPostgresContainerTest {
                     and starts_with(table_name, 'deedpoll_')
                 """, String.class);
 
-            assertThat(DeedPollSchema.DEED_POLL_TABLES).containsExactlyInAnyOrderElementsOf(migrated);
+            assertThat(migrated).containsExactlyInAnyOrderElementsOf(DeedPollSchema.DEED_POLL_TABLES);
         }
     }
 

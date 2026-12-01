@@ -22,7 +22,9 @@ class UploadPolicyTest {
     @Test
     @DisplayName("sets the limit at 25MB")
     void setsTheLimitAt25Mb() {
-        assertThat(UploadPolicy.MAX_UPLOAD_BYTES).isEqualTo(25L * 1024 * 1024);
+        assertThat(UploadPolicy.MAX_UPLOAD_BYTES)
+            .as("document upload ceiling in bytes")
+            .isEqualTo(25L * 1024 * 1024);
     }
 
     @Test

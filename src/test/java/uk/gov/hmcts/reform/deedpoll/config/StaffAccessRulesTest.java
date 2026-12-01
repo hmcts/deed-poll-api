@@ -109,7 +109,9 @@ class StaffAccessRulesTest {
         Map<String, StaffArea> previews = Map.of(
             "/caseworker/cases/{id}/documents/{documentId}/preview", StaffArea.CASEWORKER,
             "/judicial/referrals/{referralId}/documents/{documentId}/preview", StaffArea.JUDICIAL);
-        assertThat(OpenAPIDocumentPreviews.PATHS).containsExactlyInAnyOrderElementsOf(previews.keySet());
+        assertThat(OpenAPIDocumentPreviews.PATHS)
+            .as("document preview paths published in OpenAPI")
+            .containsExactlyInAnyOrderElementsOf(previews.keySet());
 
         previews.forEach((path, area) -> {
             List<RequestMappingInfo> mapped = applicationMappings().stream()
@@ -132,7 +134,9 @@ class StaffAccessRulesTest {
     @DisplayName("the services that may call /citizen/** are exactly deed_poll_web, so another is a reviewed change")
     void citizenCallersAreExactlyTheWebApp() {
         assertThat(SecurityConfiguration.CITIZEN_CALLERS).containsExactly("deed_poll_web");
-        assertThat(SecurityConfiguration.CITIZEN_PATH).isEqualTo(CITIZEN_PREFIX + "**");
+        assertThat(SecurityConfiguration.CITIZEN_PATH)
+            .as("URL pattern for citizen-only operations")
+            .isEqualTo(CITIZEN_PREFIX + "**");
     }
 
     /**
