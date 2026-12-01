@@ -36,8 +36,9 @@ import static uk.gov.hmcts.reform.deedpoll.entity.enums.CcdCreationAttemptStatus
 
 /**
  * The one API-owned linking operation: creates the CCD case for an existing deed-poll record and confirms the link
- * (plan 02, decision 11). {@link CcdLinkingSweep} calls it from the case list request (plan 02b), which links
- * caseworker-created, existing and imported records alike; online submission will call it too.
+ * (plan 02, decision 11). {@link CcdLinkingSweep} calls it from the case list request (plan 02b) and from every
+ * pod's {@link CcdLinkingTimer}, and {@link CcdLinkOnCreate} straight after a create (plan 20261201), which together
+ * link caseworker-created, existing and imported records alike; online submission will call it too.
  *
  * <p><strong>Deliberately not {@code @Transactional}, and no caller may wrap it in a transaction</strong> (decision
  * 9). The claim is committed by {@link CcdCreationAttempts} before CCD is called, because data-store calls back into
@@ -287,7 +288,7 @@ public class CcdLinkingService {
                 : current(claimed.getDeedPollId());
         }
         return attempts.release(claimed.getId(), claimant, tries, detail,
-                CcdLinkingRule.nextDue(AuditClock.now(), linking.retryAfter(), tries))
+                CcdLinkingRule.nextDue(AuditClock.now(), linking.retryAfter(), linking.maxRetryAfter(), tries))
             ? Result.RETRY_LATER
             : current(claimed.getDeedPollId());
     }

@@ -10,16 +10,16 @@ import uk.gov.hmcts.reform.deedpoll.entity.CcdCreationAttempt;
 import java.util.function.LongSupplier;
 
 /**
- * Links a few unlinked records and reconciles a few outstanding attempts, as a side effect of the case list request
- * (plan 02b, decisions 1 to 5) -- the way {@code NotificationOutbox.drain} empties the outbox, and for the same
- * reason: this service has no scheduler, so the work hangs off the caseworker traffic that is already there.
+ * Links a few unlinked records and reconciles a few outstanding attempts (plan 02b, decisions 1 to 5). It has two
+ * callers: the case list request, after the outbox drain, and every pod's {@link CcdLinkingTimer} (plan 20261201).
+ * A create links its own record through {@link CcdLinkOnCreate} rather than through a sweep.
  *
  * <p><strong>Off unless {@code deedpoll.ccd.linking.sweep.enabled}</strong>, and while it is off it calls nothing
  * else in this package. {@link CcdLinkingSweepProperties} says why switching it on waits for onboarding.
  *
  * <p><strong>Bounded, and it stops at the first sign CCD is unwell.</strong> At most {@code max-records} links, then
  * at most {@code max-reconciliations} reads; the first {@code RETRY_LATER}, {@code CCD_UNANSWERED} or exception ends
- * the whole sweep, reconciliation included, so a CCD outage costs one list request one failed call rather than
+ * the whole sweep, reconciliation included, so a CCD outage costs one run one failed call rather than
  * several. What that call did is already on the attempt's row, so nothing is lost by stopping. A CCD or IDAM that is
  * slow but answers in time fails no call, so the counts alone would hold the list for every call they allow:
  * {@code max-duration} is checked before each link and each read, and once it has passed nothing more is started.

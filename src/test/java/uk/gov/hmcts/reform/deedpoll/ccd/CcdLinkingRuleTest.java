@@ -17,6 +17,7 @@ import uk.gov.hmcts.reform.deedpoll.entity.enums.CcdCreationAttemptStatus;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
 import java.time.LocalDateTime;
+import java.time.ZoneOffset;
 import java.util.Map;
 import java.util.Optional;
 
@@ -99,10 +100,41 @@ class CcdLinkingRuleTest {
         LocalDateTime now = LocalDateTime.of(2026, 9, 27, 12, 0);
         Duration five = Duration.ofMinutes(5);
 
-        assertThat(CcdLinkingRule.nextDue(now, five, 1)).isEqualTo(now.plusMinutes(5));
-        assertThat(CcdLinkingRule.nextDue(now, five, 2)).isEqualTo(now.plusMinutes(10));
+        Duration hour = Duration.ofHours(1);
+
+        assertThat(CcdLinkingRule.nextDue(now, five, hour, 1)).isEqualTo(now.plusMinutes(5));
+        assertThat(CcdLinkingRule.nextDue(now, five, hour, 2)).isEqualTo(now.plusMinutes(10));
         // Never now: a count that somehow read zero still waits one interval.
-        assertThat(CcdLinkingRule.nextDue(now, five, 0)).isEqualTo(now.plusMinutes(5));
+        assertThat(CcdLinkingRule.nextDue(now, five, hour, 0)).isEqualTo(now.plusMinutes(5));
+    }
+
+    @Test
+    @DisplayName("the wait grows with each claim, then holds at max-retry-after")
+    void backOffHoldsAtTheCap() {
+        LocalDateTime now = LocalDateTime.of(2026, 12, 1, 9, 0);
+        Duration five = Duration.ofMinutes(5);
+        Duration hour = Duration.ofHours(1);
+
+        assertThat(CcdLinkingRule.nextDue(now, five, hour, 11)).isEqualTo(now.plusMinutes(55));
+        assertThat(CcdLinkingRule.nextDue(now, five, hour, 12)).isEqualTo(now.plusMinutes(60));
+        assertThat(CcdLinkingRule.nextDue(now, five, hour, 13)).isEqualTo(now.plusMinutes(60));
+        assertThat(CcdLinkingRule.nextDue(now, five, hour, Integer.MAX_VALUE)).isEqualTo(now.plusMinutes(60));
+        // A cap equal to retry-after holds from the first claim.
+        assertThat(CcdLinkingRule.nextDue(now, five, five, 3)).isEqualTo(now.plusMinutes(5));
+    }
+
+    @Test
+    @DisplayName("the default 15 tries span about 8.5 hours of refusals before NeedsRepair")
+    void defaultsCoverAWorkingDay() {
+        LocalDateTime first = LocalDateTime.of(2026, 12, 1, 9, 0);
+        LocalDateTime at = first;
+        int maxAttempts = 15;
+        for (int tries = 1; CcdLinkingRule.mayTryAgain(tries, maxAttempts); tries++) {
+            at = CcdLinkingRule.nextDue(at, Duration.ofMinutes(5), Duration.ofHours(1), tries);
+        }
+
+        assertThat(Duration.between(first.toInstant(ZoneOffset.UTC), at.toInstant(ZoneOffset.UTC)))
+            .isEqualTo(Duration.ofMinutes(330 + 180));
     }
 
     @Test

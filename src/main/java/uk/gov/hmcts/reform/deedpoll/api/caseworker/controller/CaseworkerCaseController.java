@@ -13,6 +13,7 @@ import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.CreateCaseRequest;
 import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.SavedCaseResponse;
 import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.UpdateCaseRequest;
 import uk.gov.hmcts.reform.deedpoll.auth.CurrentUsers;
+import uk.gov.hmcts.reform.deedpoll.ccd.CcdLinkOnCreate;
 import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditAction;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollService;
 
@@ -46,9 +47,11 @@ import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollService;
 public class CaseworkerCaseController {
 
     private final DeedPollService deedPolls;
+    private final CcdLinkOnCreate ccdLink;
 
-    public CaseworkerCaseController(DeedPollService deedPolls) {
+    public CaseworkerCaseController(DeedPollService deedPolls, CcdLinkOnCreate ccdLink) {
         this.deedPolls = deedPolls;
+        this.ccdLink = ccdLink;
     }
 
     /**
@@ -68,13 +71,21 @@ public class CaseworkerCaseController {
      * allocation derives the year from it and cannot proceed without one -- the reference records this as a
      * known sharp edge, and nothing is written when it happens, because the year is derived before the counter
      * is touched.
+     *
+     * <p>Once the create has committed, and only then, the new record is linked to its CCD case (plan 20261201), so
+     * that documents can be uploaded to it at once. Here, outside the service's transaction, because the claim must
+     * be committed before CCD is called. Best effort and bounded: {@link CcdLinkOnCreate} waits at most its
+     * {@code max-wait}, never throws a CCD failure, and the response is the one computed before it ran. A refused
+     * create throws before it is reached.
      */
     @AuditedAs(AuditAction.CASE_CREATED)
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public SavedCaseResponse create(@RequestBody CreateCaseRequest request) {
-        return SavedCaseResponse.from(
+        SavedCaseResponse created = SavedCaseResponse.from(
             deedPolls.createDeedPoll(request.toPatch(), CurrentUsers.required().writeContext()));
+        ccdLink.linkCreated(created.id());
+        return created;
     }
 
     /**

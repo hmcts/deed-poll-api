@@ -65,7 +65,7 @@ and the API runs `DOCUMENT_STORE=cdam` with the confirmed CCD identifiers. dm-st
 window with the dm-store team, who can confirm `hardDeleted` on their side.
 
 1. A Delivery Manager creates a disposable test application whose names make it unmistakably a test. Wait for it to
-   link to CCD (the case list's linking sweep; confirm through `/caseworker/ccd-attempts` or an authorised read).
+   link to CCD (a create links its own record before it answers, and the linking timer catches one that did not; confirm through `/caseworker/ccd-attempts` or an authorised read).
 2. Upload a harmless test PDF. Confirm it is `Attached` and downloads byte for byte. Read its `"cdamDocumentId"`
    from `deedpoll_supportingdocument` (read-only) into the restricted record now: completion clears the locators and
    the audit never holds one.

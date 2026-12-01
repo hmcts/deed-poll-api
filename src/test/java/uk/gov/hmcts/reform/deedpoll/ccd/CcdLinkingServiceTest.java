@@ -85,7 +85,7 @@ class CcdLinkingServiceTest {
         linking = new CcdLinkingService(attempts, deedPolls, ccd, systemUser, serviceTokens,
             new CcdProperties(CASE_TYPE, "DEED_POLL_PLACEHOLDER", "system-role"),
             new CcdLinkingProperties("worker-1", Duration.ofMinutes(5), Duration.ofMinutes(10), 3,
-                Duration.ofMinutes(5)), deletionRequests);
+                Duration.ofMinutes(5), Duration.ofHours(1)), deletionRequests);
     }
 
     @Test

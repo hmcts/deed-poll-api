@@ -51,6 +51,8 @@ public abstract class AbstractPostgresContainerTest {
         // Deployments use 50001 (the yaml default and the chart); ReferenceCounterRepositoryTest and
         // ReferenceNumberServiceTest exercise that floor explicitly.
         registry.add("deedpoll.cases.reference-serial-floor", () -> 1);
+        // And the CCD linking timer, which exists wherever a test switches the sweep on: tests run it themselves.
+        registry.add("deedpoll.ccd.linking.timer.initial-delay", () -> "PT24H");
         registry.add("spring.datasource.url", () -> JDBC_URL);
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);

@@ -13,15 +13,18 @@ import org.springframework.http.MediaType;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import uk.gov.hmcts.reform.deedpoll.auth.StubIdam;
+import uk.gov.hmcts.reform.deedpoll.ccd.CcdLinkOnCreate;
 import uk.gov.hmcts.reform.deedpoll.config.AbstractPostgresContainerTest;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollService;
 import uk.gov.hmcts.reform.deedpoll.repository.DeedPollRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.ReferenceCounterRepository;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verifyNoInteractions;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -33,8 +36,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  *
  * <p>Reads the stored state rather than the response, for {@code CaseworkerCaseControllerTest}'s reason: the point is
  * that a disabled create never moves the reference counter.
+ *
+ * <p>Linking is switched on here, so that "a refused create links nothing" is a fact about the create rather than
+ * about the switch (plan 20261201, Task 3).
  */
-@SpringBootTest(properties = "deedpoll.cases.creation-enabled=false")
+@SpringBootTest(properties = {"deedpoll.cases.creation-enabled=false", "deedpoll.ccd.linking.sweep.enabled=true"})
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
 class CaseCreationSwitchTest extends AbstractPostgresContainerTest {
@@ -66,6 +72,9 @@ class CaseCreationSwitchTest extends AbstractPostgresContainerTest {
     @Autowired
     private ReferenceCounterRepository referenceCounters;
 
+    @MockitoSpyBean
+    private CcdLinkOnCreate ccdLink;
+
     @BeforeEach
     void setUp() {
         clearTables();
@@ -86,6 +95,7 @@ class CaseCreationSwitchTest extends AbstractPostgresContainerTest {
 
         assertThat(deedPolls.count()).isZero();
         assertThat(referenceCounters.count()).isZero();
+        verifyNoInteractions(ccdLink);
     }
 
     @Test
@@ -97,6 +107,7 @@ class CaseCreationSwitchTest extends AbstractPostgresContainerTest {
 
         assertThat(deedPolls.count()).isZero();
         assertThat(referenceCounters.count()).isZero();
+        verifyNoInteractions(ccdLink);
     }
 
     private void clearTables() {
