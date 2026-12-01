@@ -945,8 +945,8 @@ class CaseworkerReadControllerTest extends AbstractPostgresContainerTest {
         @Test
         @DisplayName("finds a case by its reference, however it was typed, and says which case it was")
         void findsACaseByItsReference() throws Exception {
-            DeedPoll record = newCase(Map.of("newForename", "Ada"));
-            String reference = record.getDisplayReference();
+            DeedPoll caseRecord = newCase(Map.of("newForename", "Ada"));
+            String reference = caseRecord.getDisplayReference();
             assertThat(reference).as("premise: the create allocated a rendered reference").isNotBlank();
 
             for (String typed : List.of(reference, reference.toLowerCase(Locale.ROOT),
@@ -954,24 +954,24 @@ class CaseworkerReadControllerTest extends AbstractPostgresContainerTest {
                 authorised(get("/caseworker/cases").param("q", typed))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.cases.length()").value(1))
-                    .andExpect(jsonPath("$.cases[0].id").value(record.getId()))
+                    .andExpect(jsonPath("$.cases[0].id").value(caseRecord.getId()))
                     // Decision 11: the caseworker wants the case, and the UI must not have to infer that
                     // from total == 1 -- which is also true of a surname only one case happens to carry.
-                    .andExpect(jsonPath("$.referenceMatch").value(record.getId()));
+                    .andExpect(jsonPath("$.referenceMatch").value(caseRecord.getId()));
             }
         }
 
         @Test
         @DisplayName("finds a case by the serial component alone")
         void findsACaseByTheSerialAlone() throws Exception {
-            DeedPoll record = newCase(Map.of("newForename", "Ada"));
-            assertThat(record.getReferencenumber()).as("premise: the create allocated a serial").isNotNull();
+            DeedPoll caseRecord = newCase(Map.of("newForename", "Ada"));
+            assertThat(caseRecord.getReferencenumber()).as("premise: the create allocated a serial").isNotNull();
 
-            authorised(get("/caseworker/cases").param("q", String.valueOf(record.getReferencenumber())))
+            authorised(get("/caseworker/cases").param("q", String.valueOf(caseRecord.getReferencenumber())))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.cases.length()").value(1))
-                .andExpect(jsonPath("$.cases[0].id").value(record.getId()))
-                .andExpect(jsonPath("$.referenceMatch").value(record.getId()));
+                .andExpect(jsonPath("$.cases[0].id").value(caseRecord.getId()))
+                .andExpect(jsonPath("$.referenceMatch").value(caseRecord.getId()));
         }
 
         @Test
@@ -1145,16 +1145,16 @@ class CaseworkerReadControllerTest extends AbstractPostgresContainerTest {
         @Test
         @DisplayName("returns the case with its notes, witnesses and documents from the one call")
         void returnsTheCaseWithItsChildren() throws Exception {
-            DeedPoll record = newCase(Map.of("newForename", "Ada", "oldForename", "Alan"));
-            addNote(record, "Called the applicant");
-            addWitness(record, "Wanda Witness", true);
+            DeedPoll caseRecord = newCase(Map.of("newForename", "Ada", "oldForename", "Alan"));
+            addNote(caseRecord, "Called the applicant");
+            addWitness(caseRecord, "Wanda Witness", true);
             DeedPollSupportingDocumentType type = addDocumentType("Birth certificate");
-            addDocument(record, type, "Birth certificate", "stored/key-1");
+            addDocument(caseRecord, type, "Birth certificate", "stored/key-1");
 
-            authorised(get("/caseworker/cases/" + record.getId()))
+            authorised(get("/caseworker/cases/" + caseRecord.getId()))
                 .andExpect(status().isOk())
-                .andExpect(jsonPath("$.id").value(record.getId()))
-                .andExpect(jsonPath("$.displayReference").value(record.getDisplayReference()))
+                .andExpect(jsonPath("$.id").value(caseRecord.getId()))
+                .andExpect(jsonPath("$.displayReference").value(caseRecord.getDisplayReference()))
                 .andExpect(jsonPath("$.newForename").value("Ada"))
                 .andExpect(jsonPath("$.oldForename").value("Alan"))
                 .andExpect(jsonPath("$.notes.length()").value(1))
@@ -1177,13 +1177,13 @@ class CaseworkerReadControllerTest extends AbstractPostgresContainerTest {
             // multiselects begin with a lower-case letter followed by a capital, and signatureReceivedDate
             // maps a column the source misspells. A serialiser convention that lower-cased or snake-cased a
             // key would break every consumer, and would do it silently.
-            DeedPoll record = newCase(Map.of(
+            DeedPoll caseRecord = newCase(Map.of(
                 "newForename", "Ada",
                 "iShall", List.of(1),
                 "signatureRequestedDate", "2026-07-02T00:00:00.000Z",
                 "signatureReceivedDate", "2026-07-03T09:30:15.000Z"));
 
-            authorised(get("/caseworker/cases/" + record.getId()))
+            authorised(get("/caseworker/cases/" + caseRecord.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.iShall").isArray())
                 .andExpect(jsonPath("$.iShall[0]").value(1))
@@ -1198,9 +1198,9 @@ class CaseworkerReadControllerTest extends AbstractPostgresContainerTest {
         @Test
         @DisplayName("carries the derived day counts, which are not stored columns")
         void carriesTheDerivedDayCounts() throws Exception {
-            DeedPoll record = newCase(Map.of("dateEnroled", "2026-07-11T00:00:00.000Z"));
+            DeedPoll caseRecord = newCase(Map.of("dateEnroled", "2026-07-11T00:00:00.000Z"));
 
-            authorised(get("/caseworker/cases/" + record.getId()))
+            authorised(get("/caseworker/cases/" + caseRecord.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.daysReceivedToEnroled").value(10))
                 // A null rather than an omitted key: the count is unknown because the case has not been
@@ -1212,11 +1212,11 @@ class CaseworkerReadControllerTest extends AbstractPostgresContainerTest {
         @Test
         @DisplayName("does not publish a document's storage key, which is an internal locator")
         void doesNotPublishADocumentsStorageKey() throws Exception {
-            DeedPoll record = newCase(Map.of());
+            DeedPoll caseRecord = newCase(Map.of());
             DeedPollSupportingDocumentType type = addDocumentType("Marriage certificate");
-            addDocument(record, type, "Marriage certificate", "stored/key-2");
+            addDocument(caseRecord, type, "Marriage certificate", "stored/key-2");
 
-            authorised(get("/caseworker/cases/" + record.getId()))
+            authorised(get("/caseworker/cases/" + caseRecord.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.documents[0].storageKey").doesNotExist())
                 .andExpect(jsonPath("$.documents[0].hasFile").value(true));
@@ -1227,10 +1227,10 @@ class CaseworkerReadControllerTest extends AbstractPostgresContainerTest {
         void saysADocumentHasNoFileWhenNoBlobHasArrived() throws Exception {
             // A metadata row can legitimately exist before its file does, and a caller linking to a download
             // for one of those would 404. hasFile is the whole reason storageKey does not need publishing.
-            DeedPoll record = newCase(Map.of());
-            addDocument(record, addDocumentType("Statutory declaration"), "Awaiting scan", null);
+            DeedPoll caseRecord = newCase(Map.of());
+            addDocument(caseRecord, addDocumentType("Statutory declaration"), "Awaiting scan", null);
 
-            authorised(get("/caseworker/cases/" + record.getId()))
+            authorised(get("/caseworker/cases/" + caseRecord.getId()))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.documents[0].hasFile").value(false));
         }
@@ -1435,11 +1435,11 @@ class CaseworkerReadControllerTest extends AbstractPostgresContainerTest {
      * would have been allowed to type, and a condition on {@code ageOfMinor} needs a row that has one.
      */
     private DeedPoll queryCase(String forename, Object... fields) {
-        DeedPoll record = newCase(Map.of("newForename", forename));
+        DeedPoll caseRecord = newCase(Map.of("newForename", forename));
         for (int i = 0; i < fields.length; i += 2) {
-            DeedPollFields.write(record, String.valueOf(fields[i]), fields[i + 1]);
+            DeedPollFields.write(caseRecord, String.valueOf(fields[i]), fields[i + 1]);
         }
-        return deedPolls.save(record);
+        return deedPolls.save(caseRecord);
     }
 
     /**
@@ -1452,9 +1452,9 @@ class CaseworkerReadControllerTest extends AbstractPostgresContainerTest {
      * {@code CaseworkerReferralControllerTest}'s.
      */
     private DeedPoll awaiting(Map<String, Object> values, LocalDateTime since) {
-        DeedPoll record = newCase(values);
-        record.setAwaitingConfirmationSince(since);
-        return deedPolls.save(record);
+        DeedPoll caseRecord = newCase(values);
+        caseRecord.setAwaitingConfirmationSince(since);
+        return deedPolls.save(caseRecord);
     }
 
     /** Whole calendar days from then until now in UTC -- the count the row publishes, computed the same way. */
@@ -1468,21 +1468,21 @@ class CaseworkerReadControllerTest extends AbstractPostgresContainerTest {
      * <p>Set explicitly rather than trusting two creates to land in different microseconds, which is what
      * an ordering assertion would otherwise be resting on.
      */
-    private DeedPoll backdated(DeedPoll record, LocalDateTime createdOn) {
-        record.setCreatedOn(createdOn);
-        return deedPolls.save(record);
+    private DeedPoll backdated(DeedPoll caseRecord, LocalDateTime createdOn) {
+        caseRecord.setCreatedOn(createdOn);
+        return deedPolls.save(caseRecord);
     }
 
-    private void addNote(DeedPoll record, String text) {
+    private void addNote(DeedPoll caseRecord, String text) {
         DeedPollNote note = new DeedPollNote();
-        note.setDeedPoll(record);
+        note.setDeedPoll(caseRecord);
         note.setNote(text);
         notes.save(note);
     }
 
-    private void addWitness(DeedPoll record, String name, boolean declarant) {
+    private void addWitness(DeedPoll caseRecord, String name, boolean declarant) {
         DeedPollWitness witness = new DeedPollWitness();
-        witness.setDeedPoll(record);
+        witness.setDeedPoll(caseRecord);
         witness.setWitnessName(name);
         witness.setWitnessAddress("1 Test Street");
         witness.setWitnessOccupation("Tester");
@@ -1496,12 +1496,12 @@ class CaseworkerReadControllerTest extends AbstractPostgresContainerTest {
         return documentTypes.save(type);
     }
 
-    private void addDocument(DeedPoll record,
+    private void addDocument(DeedPoll caseRecord,
                             DeedPollSupportingDocumentType type,
                             String name,
                             String storageKey) {
         DeedPollSupportingDocument document = new DeedPollSupportingDocument();
-        document.setDeedPoll(record);
+        document.setDeedPoll(caseRecord);
         document.setDocumentType(type);
         document.setName(name);
         document.setDirection(DocumentDirection.Incoming);
