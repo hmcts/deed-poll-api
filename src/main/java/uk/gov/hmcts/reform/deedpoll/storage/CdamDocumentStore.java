@@ -193,12 +193,10 @@ public class CdamDocumentStore implements DocumentStore {
                 case 403 -> new ForbiddenError("You do not have permission to open this document's file");
                 default -> new UpstreamFailureError(NO_FILE);
             };
-        } catch (IOException unreadable) {
-            throw new UpstreamFailureError(NO_FILE);
         } catch (UpstreamFailureError failure) {
             throw failure;
-        } catch (RuntimeException failure) {
-            // The S2S generator, or a client fault short of an HTTP answer.
+        } catch (IOException | RuntimeException failure) {
+            // A stream, S2S generator or client failure outside an HTTP answer.
             throw new UpstreamFailureError(NO_FILE);
         }
     }

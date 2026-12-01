@@ -33,6 +33,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.documents.DocumentToStore;
 import uk.gov.hmcts.reform.deedpoll.domain.documents.StorageReceipt;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DocumentStorageState;
 
+import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.List;
 import java.util.Map;
@@ -224,6 +225,21 @@ class CdamDocumentStoreTest {
         assertThatThrownBy(() -> store.open(CDAM_ID.toString())).isInstanceOf(UpstreamFailureError.class);
         assertThatThrownBy(() -> store.open("uploads/not-a-cdam-id")).isInstanceOf(NotFoundError.class);
         verifyNoInteractions(systemUser);
+    }
+
+    @Test
+    void treatsResourceReadFailureAsStoreUnavailable() throws IOException {
+        signIn("caller-token");
+        String documentId = CDAM_ID.toString();
+        Resource resource = mock(Resource.class);
+        when(resource.getInputStream()).thenThrow(new IOException("private resource path"));
+        when(cdam.getDocumentBinary("Bearer caller-token", "Bearer s2s", CDAM_ID))
+            .thenReturn(ResponseEntity.ok(resource));
+
+        assertThatThrownBy(() -> store.open(documentId))
+            .isInstanceOf(UpstreamFailureError.class)
+            .hasMessage("The document store did not return this document's file. Try again.")
+            .hasNoCause();
     }
 
     @ParameterizedTest
