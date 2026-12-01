@@ -155,7 +155,7 @@ public class ProcessSettingsService {
         }
         ProcessSettings next = candidate.revised(Math.incrementExact(revision), AuditClock.now(), caller.name());
         repository.change(previous, next, subject, changed);
-        audit.record(AuditEntry.of(AuditAction.PROCESS_SETTINGS_CHANGED, AuditActor.of(caller),
+        audit.recordWrite(AuditEntry.of(AuditAction.PROCESS_SETTINGS_CHANGED, AuditActor.of(caller),
                                    AuditEntities.PROCESS_SETTINGS, SETTINGS_ID, null)
                          .withFields(changed),
                      List.of());

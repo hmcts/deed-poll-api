@@ -420,7 +420,7 @@ class ReferralAssignmentTest {
             verify(notes).createNote(eq(CASE_ID), note.capture(), any());
             assertThat(note.getValue().note()).startsWith("Referral raised, waiting to be sent to a Master.");
             ArgumentCaptor<AuditEntry> entries = ArgumentCaptor.forClass(AuditEntry.class);
-            verify(audit).record(entries.capture(), any());
+            verify(audit).recordWrite(entries.capture(), any());
             assertThat(entries.getValue().action()).isEqualTo(AuditAction.REFERRAL_CREATED);
             verify(deedPolls).writeCurrentReferralState(CASE_ID, ReferralState.Open);
             verifyNoInteractions(masters);
@@ -437,14 +437,14 @@ class ReferralAssignmentTest {
 
     private AuditEntry recordedEntry() {
         ArgumentCaptor<AuditEntry> entry = ArgumentCaptor.forClass(AuditEntry.class);
-        verify(audit).record(entry.capture(), any());
+        verify(audit).recordWrite(entry.capture(), any());
         return entry.getValue();
     }
 
     @SuppressWarnings("unchecked")
     private List<AuditValue> recordedValues() {
         ArgumentCaptor<Collection<AuditValue>> values = ArgumentCaptor.forClass(Collection.class);
-        verify(audit).record(any(), values.capture());
+        verify(audit).recordWrite(any(), values.capture());
         return List.copyOf(values.getValue());
     }
 

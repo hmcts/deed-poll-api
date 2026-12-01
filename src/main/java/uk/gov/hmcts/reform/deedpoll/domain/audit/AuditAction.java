@@ -8,7 +8,7 @@ package uk.gov.hmcts.reform.deedpoll.domain.audit;
  * rows already written keep the old name for seven years, and a reader of the trail has to know both.
  *
  * <p>A read action is written only by {@link AuditTrail#recordRead}, in its own transaction, and a write action
- * only by {@link AuditTrail#record}, in the change's. The flag is what lets each refuse the other's.
+ * only by {@link AuditTrail#recordWrite}, in the change's. The flag is what lets each refuse the other's.
  */
 public enum AuditAction {
     CASE_CREATED,

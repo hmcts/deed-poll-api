@@ -184,7 +184,7 @@ public class CcdAttemptRepairs {
             if (!move.getAsBoolean()) {
                 return false;
             }
-            audit.record(AuditEntry.of(action, AuditActor.of(caller), AuditEntities.CCD_ATTEMPT,
+            audit.recordWrite(AuditEntry.of(action, AuditActor.of(caller), AuditEntities.CCD_ATTEMPT,
                                        before.id().toString(), before.deedPollId())
                              .withDetail("fromState", before.status().name())
                              .withDetail("toState", toState.name()),

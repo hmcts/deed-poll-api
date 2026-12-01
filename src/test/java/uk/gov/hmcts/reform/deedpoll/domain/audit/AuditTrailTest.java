@@ -73,7 +73,7 @@ class AuditTrailTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("writes the actor, the action, the ids, the field names and the allowlisted detail")
     void writesTheEvent() {
-        audit.record(caseEntry(AuditAction.CASE_UPDATED)
+        audit.recordWrite(caseEntry(AuditAction.CASE_UPDATED)
                          .withFields(List.of("status", "newForename"))
                          .withDetail("fromState", "Received")
                          .withDetail("toState", "Registered"),
@@ -101,7 +101,8 @@ class AuditTrailTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("writes a value row only for a field whose value changed, in decision 5's encoding")
     void writesOnlyChangedValues() {
-        audit.record(caseEntry(AuditAction.CASE_UPDATED).withFields(List.of("type", "dateReceived", "isWelsh", "x")),
+        audit.recordWrite(caseEntry(AuditAction.CASE_UPDATED)
+            .withFields(List.of("type", "dateReceived", "isWelsh", "x")),
                      List.of(AuditValue.of("type", DeedPollType.Minor, DeedPollType.Adult),
                              AuditValue.created("dateReceived", LocalDate.of(2026, 10, 5)),
                              AuditValue.of("isWelsh", true, null),
@@ -116,7 +117,7 @@ class AuditTrailTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("writes no value rows at all when nothing changed")
     void writesNoValuesWhenNothingChanged() {
-        audit.record(caseEntry(AuditAction.CASE_UPDATED).withFields(List.of("newForename")),
+        audit.recordWrite(caseEntry(AuditAction.CASE_UPDATED).withFields(List.of("newForename")),
                      List.of(AuditValue.of("newForename", "Ada", "Ada")));
 
         assertThat(eventsForTheCase()).isEqualTo(1);
@@ -126,7 +127,7 @@ class AuditTrailTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("records an explicitly system-initiated write as the service account, with no subject")
     void recordsASystemWrite() {
-        audit.record(AuditEntry.of(AuditAction.CASE_UPDATED, AuditActor.system(), "DeedPoll", caseId, caseId),
+        audit.recordWrite(AuditEntry.of(AuditAction.CASE_UPDATED, AuditActor.system(), "DeedPoll", caseId, caseId),
                      List.of());
 
         assertThat(jdbc.queryForMap("SELECT actor_id, actor_name FROM deedpoll_audit_event WHERE case_id = ?", caseId))
@@ -140,7 +141,7 @@ class AuditTrailTest extends AbstractPostgresContainerTest {
         AuditEntry entry = AuditEntry.of(AuditAction.CASE_UPDATED, AuditActor.of(WriteContext.DEFAULT),
                                          "DeedPoll", caseId, caseId);
 
-        assertThatThrownBy(() -> audit.record(entry, List.of())).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> audit.recordWrite(entry, List.of())).isInstanceOf(IllegalStateException.class);
         assertThat(eventsForTheCase()).isZero();
     }
 
@@ -148,7 +149,7 @@ class AuditTrailTest extends AbstractPostgresContainerTest {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @DisplayName("refuses a write outside a transaction, so a change and its audit row cannot commit apart")
     void refusesAWriteOutsideATransaction() {
-        assertThatThrownBy(() -> audit.record(caseEntry(AuditAction.CASE_UPDATED), List.of()))
+        assertThatThrownBy(() -> audit.recordWrite(caseEntry(AuditAction.CASE_UPDATED), List.of()))
             .isInstanceOf(IllegalTransactionStateException.class);
         assertThat(eventsForTheCase()).isZero();
     }
@@ -158,7 +159,7 @@ class AuditTrailTest extends AbstractPostgresContainerTest {
     void logsAndRethrowsAFailedInsert() {
         String overlong = "f".repeat(129);
 
-        assertThatThrownBy(() -> audit.record(caseEntry(AuditAction.CASE_UPDATED),
+        assertThatThrownBy(() -> audit.recordWrite(caseEntry(AuditAction.CASE_UPDATED),
                                               List.of(AuditValue.created(overlong, "Private Applicant Name"))))
             .isInstanceOf(RuntimeException.class);
 
@@ -177,7 +178,7 @@ class AuditTrailTest extends AbstractPostgresContainerTest {
         AuditEntry entry = AuditEntry.of(AuditAction.SAVED_QUERY_UPDATED, AuditActor.of(CASEWORKER), "SavedQuery",
                                          UUID.randomUUID().toString(), null);
 
-        assertThatThrownBy(() -> audit.record(entry, List.of(AuditValue.of("name", "Old", "New"))))
+        assertThatThrownBy(() -> audit.recordWrite(entry, List.of(AuditValue.of("name", "Old", "New"))))
             .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -191,7 +192,7 @@ class AuditTrailTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("keeps reads and writes apart: a read action is not a write, and a write action is not a read")
     void keepsReadsAndWritesApart() {
-        assertThatThrownBy(() -> audit.record(caseEntry(AuditAction.CASE_VIEWED), List.of()))
+        assertThatThrownBy(() -> audit.recordWrite(caseEntry(AuditAction.CASE_VIEWED), List.of()))
             .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> audit.recordRead(caseEntry(AuditAction.CASE_UPDATED)))
             .isInstanceOf(IllegalArgumentException.class);

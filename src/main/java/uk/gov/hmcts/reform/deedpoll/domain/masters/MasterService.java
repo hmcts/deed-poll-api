@@ -111,7 +111,7 @@ public class MasterService {
             // Its message carries the address, so it goes no further than here.
             throw duplicateEmail();
         }
-        audit.record(AuditEntry.of(AuditAction.MASTER_ADDED, AuditActor.of(caller), AuditEntities.MASTER,
+        audit.recordWrite(AuditEntry.of(AuditAction.MASTER_ADDED, AuditActor.of(caller), AuditEntities.MASTER,
                                    id.toString(), null)
                          .withFields(List.of(NAME, EMAIL, AVAILABLE)),
                      List.of());
@@ -183,7 +183,7 @@ public class MasterService {
         if (unlink) {
             referrals.detachFromUnlinkedMaster(key);
         }
-        audit.record(AuditEntry.of(AuditAction.MASTER_CHANGED, AuditActor.of(caller), AuditEntities.MASTER,
+        audit.recordWrite(AuditEntry.of(AuditAction.MASTER_CHANGED, AuditActor.of(caller), AuditEntities.MASTER,
                                    key.toString(), null)
                          .withFields(changed),
                      List.of());
@@ -228,7 +228,7 @@ public class MasterService {
         if (repository.link(entry.get().id(), caller.email(), subject, now)) {
             referrals.attachToLinkedMaster(entry.get().id(), subject);
             referrals.attachLegacyClaims(entry.get().id(), subject);
-            audit.record(AuditEntry.of(AuditAction.MASTER_LINKED, AuditActor.system(), AuditEntities.MASTER,
+            audit.recordWrite(AuditEntry.of(AuditAction.MASTER_LINKED, AuditActor.system(), AuditEntities.MASTER,
                                        entry.get().id().toString(), null)
                              .withFields(List.of(LINKED)),
                          List.of());

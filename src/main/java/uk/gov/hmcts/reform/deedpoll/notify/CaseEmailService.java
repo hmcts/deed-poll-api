@@ -706,7 +706,7 @@ public class CaseEmailService {
         if (enqueued == 1) {
             startConfirmationClock(template, deedPollId, referralId, now, caller);
             note(deedPollId, template, caller);
-            audit.record(AuditEntry.of(AuditAction.EMAIL_SENT, AuditActor.of(caller), AuditEntities.NOTIFICATION,
+            audit.recordWrite(AuditEntry.of(AuditAction.EMAIL_SENT, AuditActor.of(caller), AuditEntities.NOTIFICATION,
                                        id.toString(), deedPollId)
                              .withDetail("templateId", template.name()),
                          List.of());

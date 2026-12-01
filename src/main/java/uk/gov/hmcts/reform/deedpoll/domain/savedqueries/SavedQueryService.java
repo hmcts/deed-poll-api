@@ -238,7 +238,7 @@ public class SavedQueryService {
     }
 
     private void audit(AuditAction action, CurrentUser caller, SavedQuery query, List<String> fields) {
-        audit.record(AuditEntry.of(action, AuditActor.of(caller), AuditEntities.SAVED_QUERY,
+        audit.recordWrite(AuditEntry.of(action, AuditActor.of(caller), AuditEntities.SAVED_QUERY,
                                    query.getId().toString(), null).withFields(fields),
                      List.of());
     }

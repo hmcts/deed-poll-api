@@ -181,7 +181,7 @@ class ProcessSettingsPersistenceTest extends AbstractPostgresContainerTest {
                 await(release);
             }
             return call.callRealMethod();
-        }).when(audit).record(any(), any()));
+        }).when(audit).recordWrite(any(), any()));
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
@@ -216,7 +216,7 @@ class ProcessSettingsPersistenceTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("an audit insert that fails rolls back the row and the history")
     void auditFailureRollsBack() {
-        stub(() -> doThrow(new IllegalStateException("audit refused")).when(audit).record(any(), any()));
+        stub(() -> doThrow(new IllegalStateException("audit refused")).when(audit).recordWrite(any(), any()));
 
         assertThatThrownBy(() -> service.update(deliveryManager(subject), body(2880, 0)))
             .isInstanceOf(IllegalStateException.class);

@@ -232,7 +232,8 @@ class ProcessSettingsServiceTest {
         assertThat(next.updatedBy()).isEqualTo("A Delivery Manager");
         assertThat(next.updatedAt()).isNotNull();
         verify(repository).change(SEEDED, next, "dm-subject", List.of("referralClaimExpiryMinutes"));
-        verify(audit).record(eq(AuditEntry.of(AuditAction.PROCESS_SETTINGS_CHANGED, AuditActor.of(DELIVERY_MANAGER),
+        verify(audit).recordWrite(eq(AuditEntry.of(AuditAction.PROCESS_SETTINGS_CHANGED,
+            AuditActor.of(DELIVERY_MANAGER),
                                               AuditEntities.PROCESS_SETTINGS, "1", null)
                                       .withFields(List.of("referralClaimExpiryMinutes"))),
                              eq(List.of()));
@@ -293,7 +294,8 @@ class ProcessSettingsServiceTest {
         assertThat(next.afternoonWindowEnd()).isEqualTo(LocalTime.of(15, 0));
         verify(repository).change(SEEDED, next, "dm-subject",
                                   List.of("windowCap", "afternoonWindowEnd", "deletionGraceDays"));
-        verify(audit).record(eq(AuditEntry.of(AuditAction.PROCESS_SETTINGS_CHANGED, AuditActor.of(DELIVERY_MANAGER),
+        verify(audit).recordWrite(eq(AuditEntry.of(AuditAction.PROCESS_SETTINGS_CHANGED,
+            AuditActor.of(DELIVERY_MANAGER),
                                               AuditEntities.PROCESS_SETTINGS, "1", null)
                                       .withFields(List.of("windowCap", "afternoonWindowEnd", "deletionGraceDays"))),
                              eq(List.of()));

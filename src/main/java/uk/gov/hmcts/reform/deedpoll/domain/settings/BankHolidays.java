@@ -114,7 +114,8 @@ public class BankHolidays {
     }
 
     private void record(AuditAction action, CurrentUser caller, LocalDate date) {
-        audit.record(AuditEntry.of(action, AuditActor.of(caller), AuditEntities.BANK_HOLIDAY, date.toString(), null)
+        audit.recordWrite(AuditEntry.of(action, AuditActor.of(caller), AuditEntities.BANK_HOLIDAY,
+                                        date.toString(), null)
                          .withFields(List.of(DATE, NAME)),
                      List.of());
     }

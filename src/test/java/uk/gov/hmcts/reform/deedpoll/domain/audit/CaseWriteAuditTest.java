@@ -179,8 +179,9 @@ class CaseWriteAuditTest extends AbstractPostgresContainerTest {
         @Test
         @DisplayName("a user's write with no subject is refused")
         void refusesAUserWithNoSubject() {
-            assertThatThrownBy(() -> cases.createDeedPoll(patch("dateReceived", RECEIVED),
-                                                          new WriteContext(false, NAME, null)))
+            var input = patch("dateReceived", RECEIVED);
+            var writer = new WriteContext(false, NAME, null);
+            assertThatThrownBy(() -> cases.createDeedPoll(input, writer))
                 .isInstanceOf(IllegalStateException.class);
         }
     }

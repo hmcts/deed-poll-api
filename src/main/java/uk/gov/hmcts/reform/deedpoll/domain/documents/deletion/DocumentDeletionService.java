@@ -195,7 +195,7 @@ public class DocumentDeletionService {
                               .orElseThrow(), body);
         }
         steps(row.id(), document, lockedCase);
-        audit.record(AuditEntry.of(AuditAction.DOCUMENT_DELETION_REQUESTED, AuditActor.of(caller),
+        audit.recordWrite(AuditEntry.of(AuditAction.DOCUMENT_DELETION_REQUESTED, AuditActor.of(caller),
                                    AuditEntities.DOCUMENT, documentId, caseId)
                          .withDocumentDeletion(body.reason(), row.id()),
                      List.of());
