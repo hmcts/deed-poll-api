@@ -116,13 +116,21 @@ The final gate forces the tests (`./gradlew test --rerun integration --rerun`) a
 
 ### Task 3: Documentation and handoff
 
-- [ ] Update the comments that give the reason for the prod switch, plus `CLAUDE.md` where it describes reference
+- [x] Update the comments that give the reason for the prod switch, plus `CLAUDE.md` where it describes reference
   allocation, and the README.
-- [ ] Note in the PR body:
+- [x] Note in the PR body (drafted below, under PR body notes):
   - the prod switch stays off;
   - what Steve checks before re-enabling it: the Power App's current maximum serial for the current and previous
     year is below 50001;
   - that the existing `KBDP2026-00001` row is removed separately.
+
+## PR body notes
+
+- Prod case creation stays off: `CASE_CREATION_ENABLED` is unchanged, and re-enabling it is a separate change.
+- Before re-enabling prod creation, check that the Power App's current maximum KBDP/KBDR serial is below 50001 for
+  the current year and the previous one.
+- The existing `KBDP2026-00001` row in prod is removed separately, not by this change. Prod's 2026 counter row
+  (`lastSerial = 1`) needs no migration: the next allocation is 50001.
 
 ## Success criteria
 

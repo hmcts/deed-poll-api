@@ -348,9 +348,10 @@ deedpoll:
     upload-in-flight: ${RATE_LIMIT_UPLOAD_IN_FLIGHT:4}
   cases:
     # Whether POST /caseworker/cases may create a case and allocate its reference (DeedPollService). Off in prod
-    # (the chart sets CASE_CREATION_ENABLED) until references have a range of their own: the Power App still
-    # allocates from 00001 each year, so a reference allocated here duplicates a Power App case not yet migrated.
-    # Off answers 409 and writes nothing.
+    # (the chart sets CASE_CREATION_ENABLED), because the Power App allocates from 00001 each year and this
+    # service's counter started there too. Re-enabling prod waits on reference-serial-floor being deployed there and
+    # checked against the Power App's current maximum serial for this year and last. Off answers 409 and writes
+    # nothing.
     creation-enabled: ${CASE_CREATION_ENABLED:true}
     # The first serial of each year this service allocates, and the lowest it ever allocates
     # (ReferenceSerialProperties, Steve 2026-12-01). The Power App allocates from 00001, so this service's serials
