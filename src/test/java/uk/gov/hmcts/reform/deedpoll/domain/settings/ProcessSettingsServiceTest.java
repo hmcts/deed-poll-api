@@ -33,7 +33,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
-import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -232,11 +231,10 @@ class ProcessSettingsServiceTest {
         assertThat(next.updatedBy()).isEqualTo("A Delivery Manager");
         assertThat(next.updatedAt()).isNotNull();
         verify(repository).change(SEEDED, next, "dm-subject", List.of("referralClaimExpiryMinutes"));
-        verify(audit).recordWrite(eq(AuditEntry.of(AuditAction.PROCESS_SETTINGS_CHANGED,
-            AuditActor.of(DELIVERY_MANAGER),
-                                              AuditEntities.PROCESS_SETTINGS, "1", null)
-                                      .withFields(List.of("referralClaimExpiryMinutes"))),
-                             eq(List.of()));
+        AuditEntry entry = AuditEntry.of(AuditAction.PROCESS_SETTINGS_CHANGED, AuditActor.of(DELIVERY_MANAGER),
+                                         AuditEntities.PROCESS_SETTINGS, "1", null)
+            .withFields(List.of("referralClaimExpiryMinutes"));
+        verify(audit).recordWrite(entry, List.of());
     }
 
     @Test
@@ -294,11 +292,10 @@ class ProcessSettingsServiceTest {
         assertThat(next.afternoonWindowEnd()).isEqualTo(LocalTime.of(15, 0));
         verify(repository).change(SEEDED, next, "dm-subject",
                                   List.of("windowCap", "afternoonWindowEnd", "deletionGraceDays"));
-        verify(audit).recordWrite(eq(AuditEntry.of(AuditAction.PROCESS_SETTINGS_CHANGED,
-            AuditActor.of(DELIVERY_MANAGER),
-                                              AuditEntities.PROCESS_SETTINGS, "1", null)
-                                      .withFields(List.of("windowCap", "afternoonWindowEnd", "deletionGraceDays"))),
-                             eq(List.of()));
+        AuditEntry entry = AuditEntry.of(AuditAction.PROCESS_SETTINGS_CHANGED, AuditActor.of(DELIVERY_MANAGER),
+                                         AuditEntities.PROCESS_SETTINGS, "1", null)
+            .withFields(List.of("windowCap", "afternoonWindowEnd", "deletionGraceDays"));
+        verify(audit).recordWrite(entry, List.of());
     }
 
     static Stream<Arguments> misordered() {
