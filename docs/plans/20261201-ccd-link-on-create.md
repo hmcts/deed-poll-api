@@ -122,8 +122,8 @@ So the timer must not turn a CCD outage of a few hours into a pile of `NeedsRepa
 
 Run from this repository root, **in the foreground** (never background a Gradle command, and never run two Gradle
 builds at once in this devcontainer). They must be green after every task. Gradle's Checkstyle worker crashes with
-SIGILL here, so the init script disables it and `checkstyle.sh` runs the same pinned Checkstyle directly. Baseline at
-the plan commit: green (Aspen, 2026-12-01).
+SIGILL here, so the init script disables it and `checkstyle.sh` runs the same pinned Checkstyle directly. Baseline:
+master `3bebb42`, whose Jenkins master build was green on 2026-11-30.
 
 ```bash
 export TESTCONTAINERS_RYUK_DISABLED=true JAVA_TOOL_OPTIONS=-XX:UseSVE=0
