@@ -80,12 +80,9 @@ public record CurrentUser(List<Role> roles, boolean isAdmin, String name, String
     public static final CurrentUser ANONYMOUS = currentUser(List.of(), null, null);
 
     /** The compatibility flag is always derived from roles; the supplied flag has no authority. */
-    public CurrentUser(List<Role> roles, boolean isAdmin, String name, String userId, String email) {
-        this.roles = List.copyOf(roles);
-        this.isAdmin = RoleCapabilities.forRoles(this.roles).contains(Capability.OVERRIDE_PRIVACY);
-        this.name = name;
-        this.userId = userId;
-        this.email = email;
+    public CurrentUser {
+        roles = List.copyOf(roles);
+        isAdmin = RoleCapabilities.forRoles(roles).contains(Capability.OVERRIDE_PRIVACY);
     }
 
     /**
