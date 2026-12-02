@@ -137,8 +137,8 @@ git diff --check
 
 ### Task 3: Keep it true
 
-- [ ] Add `refreshPublicationDirection` and call it beside every `refreshCurrentReferralState`.
-- [ ] Service and controller tests through the full context:
+- [x] Add `refreshPublicationDirection` and call it beside every `refreshCurrentReferralState`.
+- [x] Service and controller tests through the full context (`PublicationDirectionFlagTest` drives the service on Postgres; the flag is not on any response until Task 4, so the HTTP-level assertion is Task 4's):
   - decide Approved with Yes → true;
   - revise to Rejected → false;
   - revise back to Approved with Yes → true;

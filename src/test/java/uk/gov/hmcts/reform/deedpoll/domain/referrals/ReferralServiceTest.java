@@ -51,6 +51,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
@@ -1592,6 +1593,7 @@ class ReferralServiceTest {
             // written by a statement rather than by saving the loaded case -- which is what keeps the flat
             // block above safe even though the entity is in the transaction's session.
             verify(deedPolls).writeCurrentReferralState(CASE_ID, ReferralState.Decided);
+            verify(deedPolls).writePublicationChangesDirected(eq(CASE_ID), anyBoolean());
             verifyNoMoreInteractions(deedPolls);
         }
     }

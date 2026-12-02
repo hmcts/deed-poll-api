@@ -275,6 +275,18 @@ public interface ReferralRepository extends JpaRepository<Referral, UUID> {
     List<ReferralState> findStatesByDeedPollId(@Param("deedPollId") String deedPollId);
 
     /**
+     * What the publication-direction rule reads of each of a case's referrals: id, state, decision date and the
+     * Master's answer, as one row of four values each. A projection rather than the entities, so the recompute
+     * reads the table as it is and never a stale managed copy.
+     *
+     * @param deedPollId the parent case
+     * @return one row per referral of that case, in no particular order
+     */
+    @Query("select r.id, r.state, r.decisionDate, r.changesToStandardPublication from Referral r "
+        + "where r.deedPoll.id = :deedPollId")
+    List<Object[]> findPublicationDirectionInputsByDeedPollId(@Param("deedPollId") String deedPollId);
+
+    /**
      * When each still-unanswered confirmation on one case was asked for -- the input to the case's
      * denormalised {@code awaitingConfirmationSince}.
      *
