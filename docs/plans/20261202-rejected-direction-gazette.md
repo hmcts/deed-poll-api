@@ -83,8 +83,8 @@ The final gate forces the tests (`./gradlew test --rerun integration --rerun`) a
 
 ### Task 1: The rule
 
-- [ ] `parseDirection` and `DirectionInput`, as above.
-- [ ] `ReferralSchemasTest` cases:
+- [x] `parseDirection` and `DirectionInput`, as above.
+- [x] `ReferralSchemasTest` cases:
   - Rejected with no answer is accepted, with null;
   - Rejected with true or false is accepted, with null;
   - Rejected with long directions is still bounded;

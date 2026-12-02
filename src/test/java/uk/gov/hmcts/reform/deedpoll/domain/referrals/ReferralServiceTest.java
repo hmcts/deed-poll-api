@@ -1353,7 +1353,7 @@ class ReferralServiceTest {
         }
 
         @Test
-        @DisplayName("stores a Rejected direction with publication just as readily")
+        @DisplayName("stores a Rejected direction with no Gazette answer")
         void storesARejection() {
             storedClaim(JUDGE, Duration.ofMinutes(1));
 
@@ -1362,9 +1362,8 @@ class ReferralServiceTest {
 
             Referral written = saved();
             assertThat(written.getDecision()).isEqualTo(MasterDecision.Rejected);
-            assertThat(written.getChangesToStandardPublication()).isFalse();
-            // Publication is the judge's decision and is not tied to the outcome, so a rejection that directs
-            // publication is a real answer rather than a contradiction to normalise away.
+            // A rejection takes no Gazette answer, and any sent with it is discarded.
+            assertThat(written.getChangesToStandardPublication()).isNull();
             assertThat(written.getState()).isEqualTo(ReferralState.Decided);
         }
 
@@ -1613,11 +1612,11 @@ class ReferralServiceTest {
             final LocalDateTime before = AuditClock.now();
 
             service.reviseDirection(CASE_ID, REFERRAL_ID.toString(),
-                                    direction("Rejected", "Refused on reflection", true), JUDGE);
+                                    direction("Approved", "Refused on reflection", true), JUDGE);
 
             Referral written = saved();
             assertThat(written.getState()).isEqualTo(ReferralState.Decided);
-            assertThat(written.getDecision()).isEqualTo(MasterDecision.Rejected);
+            assertThat(written.getDecision()).isEqualTo(MasterDecision.Approved);
             assertThat(written.getDirectionsText()).isEqualTo("Refused on reflection");
             assertThat(written.getChangesToStandardPublication()).isTrue();
             assertThat(written.getDecisionDate()).isBetween(before, AuditClock.now());
@@ -1650,14 +1649,14 @@ class ReferralServiceTest {
             storedDirection(JUDGE);
 
             service.reviseDirection(CASE_ID, REFERRAL_ID.toString(),
-                                    direction("Rejected", "Refused on reflection", true), JUDGE);
+                                    direction("Approved", "Refused on reflection", true), JUDGE);
 
             NoteWritten note = noteWritten();
             assertThat(note.author().author()).isEqualTo("District Judge Bell");
             assertThat(note.deedPollId()).isEqualTo(CASE_ID);
             assertThat(note.text()).isEqualTo(
                 "Master’s direction revised for referral raised on 1 September 2026, reasons: Applicant is a minor."
-                    + " Decision: Rejected. Changes to standard publication in the Gazette: Yes."
+                    + " Decision: Approved. Changes to standard publication in the Gazette: Yes."
                     + " See the referral for the full direction.");
         }
 

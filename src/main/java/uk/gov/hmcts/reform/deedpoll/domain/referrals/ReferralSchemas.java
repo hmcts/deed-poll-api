@@ -321,7 +321,10 @@ public final class ReferralSchemas {
 
         Optional<MasterDecision> decision = decision(raw, errors);
         Optional<String> directionsText = boundedText(raw, DIRECTIONS_TEXT, MAX_DIRECTIONS_LENGTH, errors);
-        Optional<Boolean> changes = gazette(raw, errors);
+        // A rejection takes no Gazette answer: the applicant is first asked whether to proceed, so a publication
+        // answer means nothing. Without a valid decision we cannot know it is not needed, so it is still checked.
+        boolean rejected = decision.filter(d -> d == MasterDecision.Rejected).isPresent();
+        Optional<Boolean> changes = rejected ? Optional.empty() : gazette(raw, errors);
         boolean directionsRefused = errors.stream().anyMatch(error -> DIRECTIONS_TEXT.equals(error.field()));
         if (changes.orElse(false) && directionsText.isEmpty() && !directionsRefused) {
             errors.add(new FieldError(DIRECTIONS_TEXT, DIRECTIONS_TEXT
@@ -333,7 +336,8 @@ public final class ReferralSchemas {
         // Both are present once nothing was refused, so the gets cannot throw -- and reading them here rather
         // than defaulting them is what makes that true: an absent required field is an error above, not a
         // value invented below.
-        return new DirectionInput(decision.orElseThrow(), directionsText, changes.orElseThrow());
+        // On a rejection any answer sent was discarded above and the stored answer is null.
+        return new DirectionInput(decision.orElseThrow(), directionsText, rejected ? null : changes.orElseThrow());
     }
 
     /**
