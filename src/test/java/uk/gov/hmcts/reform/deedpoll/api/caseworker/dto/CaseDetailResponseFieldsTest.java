@@ -88,14 +88,16 @@ class CaseDetailResponseFieldsTest {
         assertThat(unwritable).containsExactlyInAnyOrderElementsOf(CaseResponseFields.NOT_WRITABLE_BY_A_CALLER);
     }
 
-    @ParameterizedTest(name = "flags {0} {1} {2} {3}")
-    @CsvSource({"true,true,false,false", "true,false,true,false"})
+    @ParameterizedTest(name = "flags {0} {1} {2} {3} {4}")
+    // Three vectors so the five flags' columns are pairwise distinct (110, 101, 011, 100, 010): with two, the fifth
+    // repeated the second's values, and a mapping that read one for the other passed.
+    @CsvSource({"true,true,false,true,false", "true,false,true,false,true", "false,true,true,false,false"})
     @DisplayName("maps every field to its own value, so no two are transposed")
-    void mapsEveryFieldToItsOwnValue(boolean first, boolean second, boolean third, boolean fourth)
+    void mapsEveryFieldToItsOwnValue(boolean first, boolean second, boolean third, boolean fourth, boolean fifth)
         throws Exception {
 
         CaseResponseFields.Populated populated =
-            CaseResponseFields.populate(CaseDetailResponse.class, first, second, third, fourth);
+            CaseResponseFields.populate(CaseDetailResponse.class, first, second, third, fourth, fifth);
 
         LocalDateTime lastChanged = LocalDateTime.of(2031, 7, 9, 8, 7, 6);
         CaseDetailResponse published = CaseDetailResponse.from(

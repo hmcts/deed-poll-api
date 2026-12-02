@@ -267,6 +267,11 @@ public final class DeedPollFields {
         // tab is asked for. Not on a form tab and therefore not queryable: the tab is how it is asked about.
         readers.put("awaitingConfirmationSince", DeedPoll::getAwaitingConfirmationSince);
 
+        // The third read-model of the referral table, unwritable for the same reason: a caller who could patch it
+        // could tell the Gazette list a Master directed changes when none did. Readable because it is a stored
+        // column and the case responses publish it. Not on a form tab, so not queryable.
+        readers.put("publicationChangesDirected", DeedPoll::isPublicationChangesDirected);
+
         // --- Return / refund ---
         readers.put("returnReason", DeedPoll::getReturnReason);
         readers.put("refundAmount", DeedPoll::getRefundAmount);

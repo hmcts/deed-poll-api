@@ -295,6 +295,7 @@ public class ReferralService {
             AuditValue.created("urgencyReason", saved.getUrgencyReason())));
         notes.createNote(deedPollId, new CreateNoteInput(ReferralNotes.raised(dto)), caller.noteAuthor());
         refreshCurrentReferralState(deedPollId);
+        refreshPublicationDirection(deedPollId);
         return saved;
     }
 
@@ -369,6 +370,7 @@ public class ReferralService {
         // The new Master is told as a send would tell them; the old one is told nothing (F-10).
         masterEmails.enqueueReassigned(masterId, saved.getId(), saved.getAssignedAt());
         refreshCurrentReferralState(deedPollId);
+        refreshPublicationDirection(deedPollId);
         refreshAwaitingConfirmation(deedPollId);
         return saved;
     }
@@ -404,6 +406,7 @@ public class ReferralService {
         notes.createNote(deedPollId, new CreateNoteInput(ReferralNotes.sent(saved, master.name())),
                          caller.noteAuthor());
         refreshCurrentReferralState(deedPollId);
+        refreshPublicationDirection(deedPollId);
         refreshAwaitingConfirmation(deedPollId);
         return saved;
     }
@@ -577,6 +580,7 @@ public class ReferralService {
         // Withdrawn is terminal, so this normally writes NULL: the case has no referral in play again, and is
         // referable again. A push that set the case to Withdrawn would be the drift CurrentReferralState warns of.
         refreshCurrentReferralState(deedPollId);
+        refreshPublicationDirection(deedPollId);
         return saved;
     }
 
@@ -653,6 +657,7 @@ public class ReferralService {
         // After the sweep above, not instead of it: the sweep may have moved this very case's column to Open a
         // moment ago, and this recompute is what takes it on to Claimed.
         refreshCurrentReferralState(deedPollId);
+        refreshPublicationDirection(deedPollId);
         return saved;
     }
 
@@ -770,6 +775,7 @@ public class ReferralService {
         // The transition the dashboard's "returned -- action needed" count is drawn from: this is what puts the
         // case into that queue, by way of its column reading Decided.
         refreshCurrentReferralState(deedPollId);
+        refreshPublicationDirection(deedPollId);
         return saved;
     }
 
@@ -838,6 +844,7 @@ public class ReferralService {
                          new CreateNoteInput(ReferralNotes.directionRevised(saved)),
                          caller.noteAuthor());
         refreshCurrentReferralState(deedPollId);
+        refreshPublicationDirection(deedPollId);
         refreshAwaitingConfirmation(deedPollId);
         return saved;
     }
@@ -918,6 +925,7 @@ public class ReferralService {
         audit(AuditAction.REFERRAL_DIRECTION_WITHDRAWN, caller, deedPollId, saved, fromState, values);
         notes.createNote(deedPollId, new CreateNoteInput(note), caller.noteAuthor());
         refreshCurrentReferralState(deedPollId);
+        refreshPublicationDirection(deedPollId);
         refreshAwaitingConfirmation(deedPollId);
         return saved;
     }
@@ -986,6 +994,7 @@ public class ReferralService {
         // Setting the column to Closed here is the specific mistake CurrentReferralState is written against: it
         // would leave every actioned case in that queue for good.
         refreshCurrentReferralState(deedPollId);
+        refreshPublicationDirection(deedPollId);
         return saved;
     }
 
@@ -1184,6 +1193,23 @@ public class ReferralService {
         deedPolls.writeCurrentReferralState(
             deedPollId,
             CurrentReferralState.of(referrals.findStatesByDeedPollId(deedPollId)).orElse(null));
+    }
+
+    /**
+     * Recomputes one case's {@code publicationChangesDirected} from the referral table: the third read-model
+     * beside the current state and the confirmation wait, written only through
+     * {@link DeedPollRepository#writePublicationChangesDirected}. It is called wherever
+     * {@code refreshCurrentReferralState} is, so a new transition cannot forget one of the two. The bulk
+     * unassign in {@code unassignOverdue} touches only {@code Claimed} referrals with no direction, so it cannot
+     * change the answer and has no bulk write. The rule is {@link PublicationDirection}.
+     */
+    private void refreshPublicationDirection(String deedPollId) {
+        deedPolls.writePublicationChangesDirected(
+            deedPollId,
+            PublicationDirection.of(referrals.findPublicationDirectionInputsByDeedPollId(deedPollId).stream()
+                .map(row -> new PublicationDirection.Referral(
+                    (UUID) row[0], (ReferralState) row[1], (LocalDateTime) row[2], (Boolean) row[3]))
+                .toList()));
     }
 
     /**

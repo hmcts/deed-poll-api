@@ -1773,6 +1773,17 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
                 .isEqualTo("date-time");
         }
 
+        // The Master's publication direction is a boolean on every case schema, the summary included because the
+        // Gazette ready list returns summaries, and it says what it is not.
+        for (String caseSchema : List.of("CaseSummaryResponse", "CaseDetailResponse", "SavedCaseResponse")) {
+            JsonNode flag = spec.at("/components/schemas/" + caseSchema + "/properties/publicationChangesDirected");
+            assertThat(flag.isObject()).as("%s publishes the publication direction", caseSchema).isTrue();
+            assertThat(typesOf(flag)).as("%s types it as a boolean", caseSchema).contains("boolean");
+            assertThat(flag.at("/description").asText())
+                .as("%s says what it means", caseSchema)
+                .contains("directed live referral").contains("publishToLondonGazette");
+        }
+
         // And no judicial schema publishes any of it, asserted over the whole document: a judge decided the
         // non-publication request and has no part in what the applicant then chose.
         List<String> judicialSchemas =

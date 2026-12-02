@@ -307,6 +307,20 @@ public interface DeedPollRepository extends JpaRepository<DeedPoll, String>, Jpa
     int writeAwaitingConfirmationSince(@Param("id") String id, @Param("since") LocalDateTime since);
 
     /**
+     * Writes one case's denormalised publication direction -- the third recompute's write.
+     *
+     * <p>A single-column statement, for the reason {@link #writeCurrentReferralState} gives, and the column's only
+     * writer: the entity maps it read-only. The persistence context is deliberately not cleared.
+     *
+     * @param id      the case
+     * @param changed whether its latest directed live referral asked for changes to the standard publication
+     * @return 1 if the case exists, 0 if it does not
+     */
+    @Modifying(flushAutomatically = true)
+    @Query("update DeedPoll d set d.publicationChangesDirected = :changed where d.id = :id")
+    int writePublicationChangesDirected(@Param("id") String id, @Param("changed") boolean changed);
+
+    /**
      * Binds a CCD case reference to a record that has none -- the column's only writer.
      *
      * <p><strong>Conditional on the column still being NULL, so it never overwrites</strong> (plan 02, decision
