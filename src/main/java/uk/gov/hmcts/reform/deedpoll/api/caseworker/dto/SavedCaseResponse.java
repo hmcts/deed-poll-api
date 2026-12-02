@@ -1,5 +1,6 @@
 package uk.gov.hmcts.reform.deedpoll.api.caseworker.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.ComputedFields;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollFields;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollWithComputed;
@@ -150,6 +151,16 @@ public record SavedCaseResponse(
     // last made it, which is the point: it is a read-model, not an input.
     LocalDateTime awaitingConfirmationSince,
 
+    // --- Publication direction, denormalised ---
+    // True exactly when the case's latest directed live referral (Decided or Closed, greatest decisionDate) has
+    // changesToStandardPublication = true: the Master directed changes to the standard Gazette publication.
+    // A read-model of the referral table, recomputed on every referral write and never settable. It informs
+    // the reviewer and gates nothing; it is not the case's publishToLondonGazette, which is a different fact.
+    @Schema(description = "True when the case's latest directed live referral (Decided or Closed) asked for "
+        + "changes to the standard Gazette publication. It reflects the referral, not the case's "
+        + "publishToLondonGazette, and informs the reviewer without excluding or reordering any case.")
+    boolean publicationChangesDirected,
+
     // --- Return / refund ---
     String returnReason,
     BigDecimal refundAmount,
@@ -257,6 +268,8 @@ public record SavedCaseResponse(
             record.getCurrentReferralState(),
 
             record.getAwaitingConfirmationSince(),
+
+            record.isPublicationChangesDirected(),
 
             record.getReturnReason(),
             record.getRefundAmount(),

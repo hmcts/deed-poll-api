@@ -2,7 +2,7 @@
 
 ## Overview
 
-Status: not started.
+Status: complete.
 
 Admin #434 shows a Master's direction on the Enrolment tab and on the Gazette batch review for one case. The batch's
 **selection list** cannot show it, because the case summary carries nothing about referrals, and reading referrals
@@ -148,10 +148,10 @@ git diff --check
 
 ### Task 4: Publish and document
 
-- [ ] Declare it in the four places plus `CaseSummaryResponse`, with the OpenAPI description, and pin it in the tests.
+- [x] Declare it in the four places plus `CaseSummaryResponse`, with the OpenAPI description, and pin it in the tests.
   Include a test that the ready list (`filter=readyForPublication`) returns it.
-- [ ] Update `CLAUDE.md` (the read-model bullet names the third read-model).
-- [ ] Write the PR body: the admin follow-up, and the deploy note that the preview migrates AAT's database.
+- [x] Update `CLAUDE.md` (the read-model bullet names the third read-model).
+- [x] Write the PR body: the admin follow-up, and the deploy note that the preview migrates AAT's database. (`.ralphex/PR-BODY-gazette-direction-flag.md`)
 
 ## Success criteria
 

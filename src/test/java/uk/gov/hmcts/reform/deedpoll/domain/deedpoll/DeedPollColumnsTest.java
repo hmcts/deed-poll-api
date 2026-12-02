@@ -66,9 +66,6 @@ class DeedPollColumnsTest {
     private static Map<String, String> exemptions() {
         Map<String, String> exempt = new LinkedHashMap<>();
         CITIZEN_JOURNEY.forEach(name -> exempt.put(name, "the citizen journey's, not this API's"));
-        // Temporary: the column lands in V54 before its publication (plan 20261202-gazette-direction-flag, Task 4
-        // removes this line when the four places declare it).
-        exempt.put("publicationChangesDirected", "not yet published; plan Task 4");
         exempt.put(REFERENCE, "bound once by the linking operation; never patched, queried or published");
         return exempt;
     }

@@ -773,7 +773,9 @@ chain) and its OpenAPI security scheme, both in the endpoints' plan. See `docs/p
   only, and neither id is published in a DTO, a note or a log. A null owner id belongs to nobody — no fallback
   to the name, or a namesake regains access exactly where identity is uncertain.
 - **A case column that mirrors the referral table is recomputed from truth, never pushed.**
-  `currentReferralState` (V9) and `awaitingConfirmationSince` (V17) are read-models on `deedpoll_deedpoll`,
+  `currentReferralState` (V9), `awaitingConfirmationSince` (V17) and `publicationChangesDirected` (V54: true when the latest
+  directed live referral asked for changes to the standard Gazette publication, `PublicationDirection`; published on
+  every case summary, detail and saved-case response, informs the Gazette reviewer and gates nothing) are read-models on `deedpoll_deedpoll`,
   because the case list can only filter, sort and render columns of that one entity. Every write that could
   change the answer calls the single recompute — `ReferralService.refreshCurrentReferralState` /
   `refreshAwaitingConfirmation`, the second public only because `CaseEmailService.send` is in another package —
