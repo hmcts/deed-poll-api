@@ -41,13 +41,15 @@ import java.util.Optional;
  *     {@code changesToStandardPublication} is true, because then it is the only place that says what changes
  * @param changesToStandardPublication the Master's answer to "Are there any changes to the standard publications
  *     in the Gazette?": true for do not publish, or publish only as the direction text says (the last name only,
- *     for example), false for publish as standard. <strong>Required, and the judge's to decide</strong> -- never
- *     derived from a caseworker's {@code NonPublication} referral reason or from any other field. A primitive
- *     rather than an {@link Optional} because a direction that did not answer it is not a direction; the column is
- *     nullable for the referrals that have no direction at all
+ *     for example), false for publish as standard. <strong>Required on {@code Approved}, and the judge's to decide;
+ *     null on {@code Rejected}</strong>, where any answer sent is discarded
+ *     because the applicant is first asked whether to proceed -- never
+ *     derived from a caseworker's {@code NonPublication} referral reason or from any other field. A nullable
+ *     {@link Boolean} rather than an {@link Optional}: null is only ever a rejection, never an unanswered
+ *     approval; the column is nullable for those and for the referrals that have no direction at all
  */
 public record DirectionInput(
     MasterDecision decision,
     Optional<String> directionsText,
-    boolean changesToStandardPublication) {
+    Boolean changesToStandardPublication) {
 }

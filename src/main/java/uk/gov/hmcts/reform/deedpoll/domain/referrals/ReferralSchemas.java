@@ -298,8 +298,11 @@ public final class ReferralSchemas {
     /**
      * Validates a judge's direction.
      *
-     * <p>{@link #DECISION} and {@link #CHANGES_TO_STANDARD_PUBLICATION} are both required of their own accord, and
-     * neither has a default. A direction with no decision is not a direction, and the Gazette answer is a decision
+     * <p>{@link #DECISION} is always required. {@link #CHANGES_TO_STANDARD_PUBLICATION} is required when the decision
+     * is {@code Approved}; on {@code Rejected} it is not read, any value sent is discarded and the result carries
+     * null (the applicant is contacted first, so the question is not asked). If the decision is missing or invalid
+     * the answer is still checked. Neither has a default. A direction with no decision is not a direction, and the
+     * Gazette answer is a decision
      * the judge makes rather than a preference with an obvious answer -- <strong>defaulting it either way
      * would silently make the choice on their behalf</strong>, in one direction publishing a change that was
      * to stay private and in the other withholding one the public notice depends on. Neither is derived from
@@ -321,7 +324,10 @@ public final class ReferralSchemas {
 
         Optional<MasterDecision> decision = decision(raw, errors);
         Optional<String> directionsText = boundedText(raw, DIRECTIONS_TEXT, MAX_DIRECTIONS_LENGTH, errors);
-        Optional<Boolean> changes = gazette(raw, errors);
+        // A rejection takes no Gazette answer: the applicant is first asked whether to proceed, so a publication
+        // answer means nothing. Without a valid decision we cannot know it is not needed, so it is still checked.
+        boolean rejected = decision.filter(d -> d == MasterDecision.Rejected).isPresent();
+        Optional<Boolean> changes = rejected ? Optional.empty() : gazette(raw, errors);
         boolean directionsRefused = errors.stream().anyMatch(error -> DIRECTIONS_TEXT.equals(error.field()));
         if (changes.orElse(false) && directionsText.isEmpty() && !directionsRefused) {
             errors.add(new FieldError(DIRECTIONS_TEXT, DIRECTIONS_TEXT
@@ -333,7 +339,8 @@ public final class ReferralSchemas {
         // Both are present once nothing was refused, so the gets cannot throw -- and reading them here rather
         // than defaulting them is what makes that true: an absent required field is an error above, not a
         // value invented below.
-        return new DirectionInput(decision.orElseThrow(), directionsText, changes.orElseThrow());
+        // On a rejection any answer sent was discarded above and the stored answer is null.
+        return new DirectionInput(decision.orElseThrow(), directionsText, rejected ? null : changes.orElseThrow());
     }
 
     /**

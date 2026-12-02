@@ -1,5 +1,11 @@
 # Resume state — where the next session picks up
 
+**Plan 20261202-rejected-direction-gazette, 2026-12-02:** on `plan/rejected-direction-gazette`. A `Rejected` direction
+takes no `changesToStandardPublication`: it is neither required nor validated, and it is stored as null. `Approved` is
+unchanged. The OpenAPI body requires `decision` only and describes the field as conditional; a rejection's notes omit
+the Gazette sentence. No migration. Next: review and merge, then admin's form change and a spec refresh. See the
+[plan](plans/20261202-rejected-direction-gazette.md).
+
 **Plan 20261201-reference-serial-range, 2026-12-01:** on `plan/reference-serial-range`. `REFERENCE_SERIAL_FLOOR`
 (`deedpoll.cases.reference-serial-floor`, 1–99999, default and chart value 50001) gives this service's serials a range
 above the Power App's, which allocates from 00001 each year. Allocation is one upsert, `GREATEST(lastSerial + 1, floor)`,

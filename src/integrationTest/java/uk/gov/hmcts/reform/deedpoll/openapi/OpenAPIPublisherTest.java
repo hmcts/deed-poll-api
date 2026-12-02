@@ -1496,7 +1496,7 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
             .toList();
         assertThat(publishedDecisions)
             .containsExactlyElementsOf(Arrays.stream(MasterDecision.values()).map(Enum::name).toList());
-        // A boolean and required, which is the pair that matters: publication puts the applicant's former and new
+        // A boolean, which is the half that matters: publication puts the applicant's former and new
         // names in a public notice, so a document calling this a string would have clients sending "false" -- the
         // one value a truthy read gets wrong, and a disclosure that cannot be taken back.
         assertThat(typesOf(spec.at(direction + "changesToStandardPublication"))).contains("boolean");
@@ -1506,13 +1506,16 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
             .isTrue();
         assertThat(spec.at("/components/schemas/JudicialReferralDetail/properties/publishToGazette").isMissingNode())
             .isTrue();
-        assertThat(spec.at("/components/schemas/JudicialDirectionRequest/required").size()).isEqualTo(2);
+        assertThat(spec.at("/components/schemas/JudicialDirectionRequest/required").size()).isEqualTo(1);
         assertThat(StreamSupport
                        .stream(spec.at("/components/schemas/JudicialDirectionRequest/required").spliterator(),
                                false)
                        .map(JsonNode::asText)
                        .toList())
-            .containsExactlyInAnyOrder("decision", "changesToStandardPublication");
+            .containsExactly("decision");
+        // Required only on Approved, so it is described rather than listed.
+        assertThat(spec.at(direction + "changesToStandardPublication/description").asText())
+            .contains("Required when decision is Approved");
         // Nothing nullable anywhere on it: a direction is recorded once and complete, so there is no field to
         // clear and no patch that could clear one.
         assertThat(typesOf(spec.at(direction + "decision")))

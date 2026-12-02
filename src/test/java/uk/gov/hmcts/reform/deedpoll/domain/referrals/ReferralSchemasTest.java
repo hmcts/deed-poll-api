@@ -544,7 +544,7 @@ class ReferralSchemasTest {
         }
 
         @Test
-        @DisplayName("accepts a rejection with directions and publication")
+        @DisplayName("accepts a rejection with directions, discarding a publication answer sent with it")
         void acceptsARejection() {
             DirectionInput recorded = direction(payload(
                 "decision", "Rejected",
@@ -552,7 +552,47 @@ class ReferralSchemasTest {
                 "changesToStandardPublication", false));
 
             assertThat(recorded.decision()).isEqualTo(MasterDecision.Rejected);
-            assertThat(recorded.changesToStandardPublication()).isFalse();
+            assertThat(recorded.changesToStandardPublication()).isNull();
+        }
+
+        @Test
+        @DisplayName("takes no Gazette answer on a rejection, and stores null")
+        void rejectionNeedsNoGazetteAnswer() {
+            DirectionInput recorded = direction(payload("decision", "Rejected"));
+
+            assertThat(recorded.changesToStandardPublication()).isNull();
+            assertThat(recorded.directionsText()).isEmpty();
+        }
+
+        @Test
+        @DisplayName("discards any Gazette answer on a rejection, true or false, even an invalid one")
+        void rejectionDiscardsTheAnswer() {
+            assertThat(direction(payload("decision", "Rejected", "changesToStandardPublication", true))
+                .changesToStandardPublication()).isNull();
+            assertThat(direction(payload("decision", "Rejected", "changesToStandardPublication", false))
+                .changesToStandardPublication()).isNull();
+            assertThat(direction(payload("decision", "Rejected", "changesToStandardPublication", "maybe"))
+                .changesToStandardPublication()).isNull();
+        }
+
+        @Test
+        @DisplayName("does not require directions on a rejection that sent Yes, but still bounds them")
+        void rejectionBoundsDirections() {
+            assertThat(direction(payload("decision", "Rejected", "changesToStandardPublication", true))
+                .directionsText()).isEmpty();
+            assertThat(errorsFrom(() -> direction(payload(
+                "decision", "Rejected",
+                "directionsText", repeated(ReferralSchemas.MAX_DIRECTIONS_LENGTH + 1)))))
+                .extracting(FieldError::field)
+                .containsExactly("directionsText");
+        }
+
+        @Test
+        @DisplayName("still reports a missing Gazette answer where the decision is missing or invalid")
+        void invalidDecisionStillReportsTheAnswer() {
+            assertThat(errorsFrom(() -> direction(payload("decision", "rejected"))))
+                .extracting(FieldError::field)
+                .containsExactlyInAnyOrder("decision", "changesToStandardPublication");
         }
 
         @Test
@@ -722,7 +762,7 @@ class ReferralSchemasTest {
         @DisplayName("no longer reads the pre-2026-10-27 publishToGazette, so a body sending only it is refused")
         void noLongerReadsTheOldGazetteName() {
             // Stripped as any unknown key is: the answer it carried is not there, and has no default.
-            assertThat(errorsFrom(() -> direction(payload("decision", "Rejected", "publishToGazette", false))))
+            assertThat(errorsFrom(() -> direction(payload("decision", "Approved", "publishToGazette", false))))
                 .extracting(FieldError::field)
                 .containsExactly("changesToStandardPublication");
         }

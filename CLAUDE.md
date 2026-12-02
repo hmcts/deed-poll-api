@@ -643,7 +643,11 @@ chain) and its OpenAPI security scheme, both in the endpoints' plan. See `docs/p
   Yes means do not publish, or publish only as the direction text says (the last name only, for example). V41 renamed
   the referral's `publishToGazette` to `changesToStandardPublication` and **inverted** every stored answer; the audit
   trail's earlier rows and the case notes already written keep the old name and wording. `ReferralSchemas` requires
-  `directionsText` when the answer is Yes. **The one-release alias is gone:** `publishToGazette` was accepted inverted
+  `directionsText` when the answer is Yes. **On `Rejected` the answer is not asked** (Steve, 2026-12-02): the applicant is
+  first contacted with the decision and asked whether to proceed, so `parseDirection` reads the decision first and, for
+  `Rejected`, neither requires nor validates the answer and stores null (an answer sent is discarded; directions stay
+  optional). Null means unanswered and must never read as "No"; a rejection's note names no Gazette answer. A missing or
+  invalid decision still reports a missing answer. **The one-release alias is gone:** `publishToGazette` was accepted inverted
   and published deprecated while the admin beside this api still sent it, and the contract step removed both, so a
   body sending only it is now refused for want of the answer. Do not assume every stored Yes has directions: the old
   admin could record Yes with none during that release. The case's own `publishToLondonGazette` is a different fact

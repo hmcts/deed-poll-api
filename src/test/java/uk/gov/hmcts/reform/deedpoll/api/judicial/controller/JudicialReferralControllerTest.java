@@ -1167,6 +1167,29 @@ class JudicialReferralControllerTest extends AbstractPostgresContainerTest {
         }
 
         @Test
+        @DisplayName("records a rejection with no Gazette answer, and discards one that is sent")
+        void recordsARejectionWithNoGazetteAnswer() throws Exception {
+            for (String body : new String[] {
+                """
+                {"decision": "Rejected"}""",
+                """
+                {"decision": "Rejected", "directionsText": "Not eligible", "changesToStandardPublication": true}"""}) {
+                String mine = claimedBy(JUDGE_NAME);
+
+                authorised(post(POOL + "/" + mine + "/direction").contentType(APPLICATION_JSON).content(body))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.decision").value(MasterDecision.Rejected.name()))
+                    .andExpect(jsonPath("$.changesToStandardPublication").doesNotExist());
+
+                assertThat(stored(mine).getChangesToStandardPublication()).isNull();
+            }
+            assertThat(notes.findAll())
+                .filteredOn(note -> note.getNote().contains("Master’s direction recorded"))
+                .allSatisfy(note -> assertThat(note.getNote())
+                    .contains("Decision: Rejected").doesNotContain("Gazette"));
+        }
+
+        @Test
         @DisplayName("publishes the Gazette answer under its own name only, the one-release alias gone")
         void publishesOnlyTheNewGazetteName() throws Exception {
             String mine = claimedBy(JUDGE_NAME);
@@ -1185,7 +1208,7 @@ class JudicialReferralControllerTest extends AbstractPostgresContainerTest {
             String mine = claimedBy(JUDGE_NAME);
 
             authorised(post(POOL + "/" + mine + "/direction").contentType(APPLICATION_JSON).content("""
-                {"decision": "Rejected", "publishToGazette": false}"""))
+                {"decision": "Approved", "publishToGazette": false}"""))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("changesToStandardPublication"));
 
@@ -1214,7 +1237,7 @@ class JudicialReferralControllerTest extends AbstractPostgresContainerTest {
             authorised(post(POOL + "/" + mine + "/direction")
                            .contentType(APPLICATION_JSON)
                            .content("""
-                               {"decision": "Rejected", "directionsText": "Do not publish",
+                               {"decision": "Approved", "directionsText": "Do not publish",
                                 "changesToStandardPublication": true, "state": "Closed",
                                 "decidedBy": "Somebody Else", "decisionDate": "2020-01-01T00:00:00",
                                 "deedPollId": "forged"}"""))
@@ -1223,7 +1246,7 @@ class JudicialReferralControllerTest extends AbstractPostgresContainerTest {
                 // not close their own referral, and cannot sign one as anybody else.
                 .andExpect(jsonPath("$.state").value(ReferralState.Decided.name()))
                 .andExpect(jsonPath("$.decidedBy").value(JUDGE_NAME))
-                .andExpect(jsonPath("$.decision").value(MasterDecision.Rejected.name()))
+                .andExpect(jsonPath("$.decision").value(MasterDecision.Approved.name()))
                 .andExpect(jsonPath("$.changesToStandardPublication").value(true));
 
             assertThat(stored(mine).getState()).isEqualTo(ReferralState.Decided);
@@ -1345,8 +1368,40 @@ class JudicialReferralControllerTest extends AbstractPostgresContainerTest {
 
         /** A different answer from the one directedBy records, in every field. */
         private static final String REFUSAL = """
-            {"decision": "Rejected", "directionsText": "Refused on reflection",
+            {"decision": "Approved", "directionsText": "Refused on reflection",
              "changesToStandardPublication": true}""";
+
+        @Test
+        @DisplayName("revises to a rejection, clearing the Gazette answer, and back to an approval that needs one")
+        void revisesToARejectionAndBack() throws Exception {
+            String mine = directedBy(JUDGE_NAME);
+            authorised(put(POOL + "/" + mine + "/direction").contentType(APPLICATION_JSON).content(REFUSAL))
+                .andExpect(status().isOk());
+            assertThat(stored(mine).getChangesToStandardPublication()).isTrue();
+
+            authorised(put(POOL + "/" + mine + "/direction").contentType(APPLICATION_JSON)
+                           .content("""
+                               {"decision": "Rejected"}"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.decision").value(MasterDecision.Rejected.name()))
+                .andExpect(jsonPath("$.changesToStandardPublication").doesNotExist());
+            assertThat(stored(mine).getChangesToStandardPublication()).isNull();
+
+            authorised(put(POOL + "/" + mine + "/direction").contentType(APPLICATION_JSON)
+                           .content("""
+                               {"decision": "Approved"}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("changesToStandardPublication"));
+            assertThat(stored(mine).getDecision()).isEqualTo(MasterDecision.Rejected);
+
+            authorised(put(POOL + "/" + mine + "/direction").contentType(APPLICATION_JSON)
+                           .content("""
+                               {"decision": "Approved", "changesToStandardPublication": false}"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.decision").value(MasterDecision.Approved.name()))
+                .andExpect(jsonPath("$.changesToStandardPublication").value(false));
+            assertThat(stored(mine).getChangesToStandardPublication()).isFalse();
+        }
 
         @Test
         @DisplayName("replaces the direction this judge gave, keeps their signature and flags the change")
@@ -1357,14 +1412,14 @@ class JudicialReferralControllerTest extends AbstractPostgresContainerTest {
             authorised(put(POOL + "/" + mine + "/direction").contentType(APPLICATION_JSON).content(REFUSAL))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value(ReferralState.Decided.name()))
-                .andExpect(jsonPath("$.decision").value(MasterDecision.Rejected.name()))
+                .andExpect(jsonPath("$.decision").value(MasterDecision.Approved.name()))
                 .andExpect(jsonPath("$.directionsText").value("Refused on reflection"))
                 .andExpect(jsonPath("$.changesToStandardPublication").value(true))
                 .andExpect(jsonPath("$.decidedBy").value(JUDGE_NAME))
                 .andExpect(jsonPath("$.directionChangedAt").exists());
 
             Referral revised = stored(mine);
-            assertThat(revised.getDecision()).isEqualTo(MasterDecision.Rejected);
+            assertThat(revised.getDecision()).isEqualTo(MasterDecision.Approved);
             assertThat(revised.getDecisionDate()).isAfterOrEqualTo(first.getDecisionDate());
             assertThat(revised.getDirectionChangedAt()).isNotNull();
             assertThat(revised.getDecidedById()).isEqualTo(JUDGE_SUBJECT);
@@ -1376,7 +1431,7 @@ class JudicialReferralControllerTest extends AbstractPostgresContainerTest {
                 .singleElement()
                 .satisfies(note -> {
                     assertThat(note.getCreatedBy()).isEqualTo(JUDGE_NAME);
-                    assertThat(note.getNote()).contains("Decision: " + MasterDecision.Rejected.name(),
+                    assertThat(note.getNote()).contains("Decision: " + MasterDecision.Approved.name(),
                                                         "Changes to standard publication in the Gazette: Yes");
                     assertThat(note.getNote()).doesNotContain("Refused on reflection");
                 });
@@ -1470,7 +1525,7 @@ class JudicialReferralControllerTest extends AbstractPostgresContainerTest {
 
         /** A different answer from the one directedBy records, in every field. */
         private static final String REFUSAL = """
-            {"decision": "Rejected", "directionsText": "Refused on reflection",
+            {"decision": "Approved", "directionsText": "Refused on reflection",
              "changesToStandardPublication": true}""";
 
         private String withdraw(String referralId) {
@@ -1537,7 +1592,7 @@ class JudicialReferralControllerTest extends AbstractPostgresContainerTest {
             authorised(post(POOL + "/" + mine + "/direction").contentType(APPLICATION_JSON).content(REFUSAL))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value(ReferralState.Decided.name()))
-                .andExpect(jsonPath("$.decision").value(MasterDecision.Rejected.name()))
+                .andExpect(jsonPath("$.decision").value(MasterDecision.Approved.name()))
                 .andExpect(jsonPath("$.decidedBy").value(JUDGE_NAME))
                 .andExpect(jsonPath("$.directionChangedAt").exists());
 
