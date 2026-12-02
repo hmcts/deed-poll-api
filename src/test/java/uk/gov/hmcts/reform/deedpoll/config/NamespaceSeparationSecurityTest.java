@@ -108,23 +108,19 @@ class NamespaceSeparationSecurityTest {
     }
 
     /**
-     * The rules above pass trivially against a namespace that does not exist, so this asserts all six packages
-     * do. The caseworker side is filled; the judicial side is filled by the judicial-surface plan; the citizen
-     * side stays empty until a later plan.
-     *
-     * <p>Asserted against the source tree rather than the bytecode because a {@code package-info.java} carrying
-     * only documentation compiles to no class file at all -- so an empty package is a real, reviewable thing in
-     * the repository and nothing at runtime. Which also means a rule about an empty namespace is checking an
-     * empty set today and becomes load-bearing the moment a DTO is added; the point of writing them now is that
-     * nobody has to remember to.
+     * Require the documented controller and DTO locations for each namespace in the source tree. The citizen
+     * directories hold READMEs until the first endpoints arrive. The bytecode rules start checking those types
+     * as soon as they are added.
      */
     @Test
     @DisplayName("every namespace exists, so the rules are checking something")
     void everyNamespaceExists() {
-        for (String namespace : new String[] {CASEWORKER, CITIZEN, JUDICIAL, CALLER}) {
-            assertThat(documentedPackage(namespace + ".controller")).exists();
-            assertThat(documentedPackage(namespace + ".dto")).exists();
+        for (String namespace : new String[] {CASEWORKER, JUDICIAL, CALLER}) {
+            assertThat(sourcePackage(namespace + ".controller").resolve("package-info.java")).exists();
+            assertThat(sourcePackage(namespace + ".dto").resolve("package-info.java")).exists();
         }
+        assertThat(sourcePackage(CITIZEN + ".controller").resolve("README.md")).exists();
+        assertThat(sourcePackage(CITIZEN + ".dto").resolve("README.md")).exists();
     }
 
     /**
@@ -139,7 +135,7 @@ class NamespaceSeparationSecurityTest {
             .check(API_CLASSES);
     }
 
-    private static Path documentedPackage(String packageName) {
-        return Path.of("src/main/java", packageName.replace('.', '/'), "package-info.java");
+    private static Path sourcePackage(String packageName) {
+        return Path.of("src/main/java", packageName.replace('.', '/'));
     }
 }

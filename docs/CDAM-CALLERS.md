@@ -260,7 +260,7 @@ express staging progress; existing document storage states remain the remote aut
 attachment/read-back permits successful consumption and payload release. Unlinked promotion refuses;
 it never calls linking or changes payment/queue eligibility to manufacture a binding.
 
-The API's [citizen controller package](../src/main/java/uk/gov/hmcts/reform/deedpoll/api/citizen/controller/package-info.java)
+The API's [citizen controller package](../src/main/java/uk/gov/hmcts/reform/deedpoll/api/citizen/controller/README.md)
 contains no controller. [Fees & Pay](plans/fees-and-pay-1-ways-to-pay-card.md) owns draft authentication,
 submission and linking/queue admission. The read-only inspected [web submitJourney:26](../../deed-poll-web/src/submission/submit-application.ts#L26)
 sends answers and citizenship, not uploaded binary contents. Its draft ID alone does not establish this

@@ -5,8 +5,8 @@
  * entities are a map of the ported schema, so returning one would publish every column the migration happens
  * to carry -- including the ones a caseworker screen never shows.
  *
- * <p>Nothing here is shared with {@link uk.gov.hmcts.reform.deedpoll.api.citizen.dto}, which
- * {@code NamespaceSeparationSecurityTest} asserts. The one thing both namespaces do share is
+ * <p>The citizen surface has its own DTOs.
+ * {@code NamespaceSeparationSecurityTest} enforces the separation. The one thing both namespaces do share is
  * {@link uk.gov.hmcts.reform.deedpoll.api.ApiError}, which carries no case data and is one package up for
  * exactly that reason.
  *
