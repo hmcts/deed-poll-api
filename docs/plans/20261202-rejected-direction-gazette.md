@@ -2,7 +2,7 @@
 
 ## Overview
 
-Status: not started.
+Status: implemented.
 
 A Master's direction is a decision (`Approved` or `Rejected`), optional directions or reasons, and the answer to "Are
 there any changes to the standard publications in the Gazette?" (`changesToStandardPublication`).
@@ -102,9 +102,9 @@ The final gate forces the tests (`./gradlew test --rerun integration --rerun`) a
 
 ### Task 3: Contract and documentation
 
-- [ ] Update the OpenAPI description and required list, and pin them in the tests.
-- [ ] Update the `CLAUDE.md` bullet on "changes to the standard publication".
-- [ ] Write the PR body, noting the admin follow-up (the form's conditional reveal and a spec refresh).
+- [x] Update the OpenAPI description and required list, and pin them in the tests.
+- [x] Update the `CLAUDE.md` bullet on "changes to the standard publication".
+- [x] Write the PR body (skipped - no PR requested here; admin follow-up: the form's conditional reveal and a spec refresh).
 
 ## Success criteria
 
