@@ -50,6 +50,7 @@ import uk.gov.hmcts.reform.deedpoll.storage.DocumentStorageRule;
 
 import java.util.Arrays;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -887,14 +888,18 @@ public class OpenAPIWriteBodies {
                 + "comment is a real answer, and a rejection's reasons are optional too. Required when "
                 + "changesToStandardPublication is true, to say whether to publish nothing or what to publish. "
                 + "Trimmed, and a whitespace-only value counts as none."));
-        direction.addProperty(GAZETTE_FIELD, new BooleanSchema()
+        BooleanSchema gazette = new BooleanSchema();
+        // Nullable, because a Rejected direction may send null (or nothing), and its answer is discarded either way.
+        gazette.setTypes(new LinkedHashSet<>(List.of("boolean", "null")));
+        direction.addProperty(GAZETTE_FIELD, gazette
             .description("The Master's answer to \"Are there any changes to the standard publications in the "
                 + "Gazette?\": true for do not publish, or publish only as directionsText says; false for publish "
                 + "as standard. The judge's decision, never derived from a caseworker's referral reasons. A JSON "
                 + "boolean -- the string \"false\" is refused rather than coerced, because publication cannot be "
                 + "taken back. Required when decision is Approved. When decision is Rejected it is ignored and "
                 + "stored as null, because the applicant is asked whether to proceed and a publication answer "
-                + "means nothing; it is not a required property of the schema for that reason."));
+                + "means nothing; it is not a required property of the schema, and null is accepted, for that "
+                + "reason."));
         direction.addRequiredItem(DECISION_FIELD);
         direction.setAdditionalProperties(true);
         direction.setDescription("A judge's direction on a referral, always complete -- there is no draft and "

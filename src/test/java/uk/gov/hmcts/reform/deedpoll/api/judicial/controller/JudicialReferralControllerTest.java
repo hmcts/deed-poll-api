@@ -1393,6 +1393,14 @@ class JudicialReferralControllerTest extends AbstractPostgresContainerTest {
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("changesToStandardPublication"));
             assertThat(stored(mine).getDecision()).isEqualTo(MasterDecision.Rejected);
+
+            authorised(put(POOL + "/" + mine + "/direction").contentType(APPLICATION_JSON)
+                           .content("""
+                               {"decision": "Approved", "changesToStandardPublication": false}"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.decision").value(MasterDecision.Approved.name()))
+                .andExpect(jsonPath("$.changesToStandardPublication").value(false));
+            assertThat(stored(mine).getChangesToStandardPublication()).isFalse();
         }
 
         @Test
