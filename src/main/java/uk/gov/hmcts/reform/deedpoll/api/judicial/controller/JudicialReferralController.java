@@ -322,7 +322,8 @@ public class JudicialReferralController {
             + "undirected one) is 409, and a closed one is 404. Takes the direction POST's body and refuses "
             + "it in the same words (400). Replaces the decision, directionsText and "
             + "changesToStandardPublication, moves decisionDate to now, keeps decidedBy as first signed, and sets "
-            + "directionChangedAt. The original direction stays on the audit trail; the caseworker is told by a case "
+            + "directionChangedAt. Revising to Rejected clears the Gazette answer; revising a Rejected direction "
+            + "to Approved requires it. The original direction stays on the audit trail; the caseworker is told by a case "
             + "note and directionChangedAt.")
     @PutMapping("/{referralId}/direction")
     public JudicialReferralDetail reviseDirection(@PathVariable("referralId") String referralId,

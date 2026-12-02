@@ -77,7 +77,7 @@ import java.util.List;
  * @param changesToStandardPublication the Master's answer to "Are there any changes to the standard publications in
  *     the Gazette?": true for do not publish, or publish only as {@code directionsText} says; false for publish as
  *     standard. A boxed {@link Boolean} because absent and false are different answers: a referral with no
- *     direction has not been asked. Never derived from a {@code NonPublication} referral reason
+ *     direction has not been asked, and a {@code Rejected} direction takes no answer. Never derived from a {@code NonPublication} referral reason
  * @param decisionDate when the direction was recorded, or null
  * @param decidedBy the judge who recorded it, which is not necessarily {@code modifiedBy} -- the caseworker who
  *     closes the referral afterwards becomes that

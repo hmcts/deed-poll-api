@@ -104,7 +104,7 @@ The final gate forces the tests (`./gradlew test --rerun integration --rerun`) a
 
 - [x] Update the OpenAPI description and required list, and pin them in the tests.
 - [x] Update the `CLAUDE.md` bullet on "changes to the standard publication".
-- [x] Write the PR body (skipped - no PR requested here; admin follow-up: the form's conditional reveal and a spec refresh).
+- [ ] Write the PR body (skipped - no PR requested here; admin follow-up: the form's conditional reveal and a spec refresh).
 
 ## Success criteria
 

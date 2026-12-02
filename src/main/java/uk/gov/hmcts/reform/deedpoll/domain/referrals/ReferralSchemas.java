@@ -298,8 +298,10 @@ public final class ReferralSchemas {
     /**
      * Validates a judge's direction.
      *
-     * <p>{@link #DECISION} and {@link #CHANGES_TO_STANDARD_PUBLICATION} are both required of their own accord, and
-     * neither has a default. A direction with no decision is not a direction, and the Gazette answer is a decision
+     * <p>{@link #DECISION} is always required. {@link #CHANGES_TO_STANDARD_PUBLICATION} is required when the decision
+     * is {@code Approved}; on {@code Rejected} it is not read, any value sent is discarded and the result carries
+     * null (the applicant is contacted first, so the question is not asked). If the decision is missing or invalid
+     * the answer is still checked. Neither has a default. A direction with no decision is not a direction, and the Gazette answer is a decision
      * the judge makes rather than a preference with an obvious answer -- <strong>defaulting it either way
      * would silently make the choice on their behalf</strong>, in one direction publishing a change that was
      * to stay private and in the other withholding one the public notice depends on. Neither is derived from

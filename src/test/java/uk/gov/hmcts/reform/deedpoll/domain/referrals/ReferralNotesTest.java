@@ -218,16 +218,15 @@ class ReferralNotesTest {
     void directionReportsEitherDecisionAndEitherGazetteAnswer() {
         // An approval's answer either way. A rejection takes no Gazette answer (Steve, 2026-12-02), so its note
         // is covered separately and says nothing about it.
-        for (MasterDecision decision : new MasterDecision[] {MasterDecision.Approved}) {
-            for (boolean gazette : new boolean[] {true, false}) {
-                String text = ReferralNotes.directionRecorded(decided(
-                    List.of("Minor"), LocalDateTime.parse("2026-09-01T09:30:00"), decision, gazette));
+        MasterDecision decision = MasterDecision.Approved;
+        for (boolean gazette : new boolean[] {true, false}) {
+            String text = ReferralNotes.directionRecorded(decided(
+                List.of("Minor"), LocalDateTime.parse("2026-09-01T09:30:00"), decision, gazette));
 
-                assertThat(text)
-                    .as("%s, gazette %s", decision, gazette)
-                    .contains("Decision: " + decision.name() + ".")
-                    .contains("Changes to standard publication in the Gazette: " + (gazette ? "Yes" : "No") + ".");
-            }
+            assertThat(text)
+                .as("%s, gazette %s", decision, gazette)
+                .contains("Decision: " + decision.name() + ".")
+                .contains("Changes to standard publication in the Gazette: " + (gazette ? "Yes" : "No") + ".");
         }
     }
 
