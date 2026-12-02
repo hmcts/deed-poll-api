@@ -95,10 +95,10 @@ The final gate forces the tests (`./gradlew test --rerun integration --rerun`) a
 
 ### Task 2: Direct, revise, notes and audit
 
-- [ ] Store null on a rejection for both direct and revise, with correct audit old and new values.
-- [ ] Revising Rejected to Approved needs an answer. Revising Approved Yes to Rejected clears it.
-- [ ] The note for a rejection names no Gazette answer.
-- [ ] Controller tests through the full context for `POST` and `PUT …/direction`.
+- [x] Store null on a rejection for both direct and revise, with correct audit old and new values.
+- [x] Revising Rejected to Approved needs an answer. Revising Approved Yes to Rejected clears it.
+- [x] The note for a rejection names no Gazette answer.
+- [x] Controller tests through the full context for `POST` and `PUT …/direction`.
 
 ### Task 3: Contract and documentation
 

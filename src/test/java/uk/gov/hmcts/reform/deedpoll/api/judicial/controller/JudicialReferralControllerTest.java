@@ -1167,6 +1167,29 @@ class JudicialReferralControllerTest extends AbstractPostgresContainerTest {
         }
 
         @Test
+        @DisplayName("records a rejection with no Gazette answer, and discards one that is sent")
+        void recordsARejectionWithNoGazetteAnswer() throws Exception {
+            for (String body : new String[] {
+                """
+                {"decision": "Rejected"}""",
+                """
+                {"decision": "Rejected", "directionsText": "Not eligible", "changesToStandardPublication": true}"""}) {
+                String mine = claimedBy(JUDGE_NAME);
+
+                authorised(post(POOL + "/" + mine + "/direction").contentType(APPLICATION_JSON).content(body))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.decision").value(MasterDecision.Rejected.name()))
+                    .andExpect(jsonPath("$.changesToStandardPublication").doesNotExist());
+
+                assertThat(stored(mine).getChangesToStandardPublication()).isNull();
+            }
+            assertThat(notes.findAll())
+                .filteredOn(note -> note.getNote().contains("Master’s direction recorded"))
+                .allSatisfy(note -> assertThat(note.getNote())
+                    .contains("Decision: Rejected").doesNotContain("Gazette"));
+        }
+
+        @Test
         @DisplayName("publishes the Gazette answer under its own name only, the one-release alias gone")
         void publishesOnlyTheNewGazetteName() throws Exception {
             String mine = claimedBy(JUDGE_NAME);
@@ -1347,6 +1370,30 @@ class JudicialReferralControllerTest extends AbstractPostgresContainerTest {
         private static final String REFUSAL = """
             {"decision": "Approved", "directionsText": "Refused on reflection",
              "changesToStandardPublication": true}""";
+
+        @Test
+        @DisplayName("revises to a rejection, clearing the Gazette answer, and back to an approval that needs one")
+        void revisesToARejectionAndBack() throws Exception {
+            String mine = directedBy(JUDGE_NAME);
+            authorised(put(POOL + "/" + mine + "/direction").contentType(APPLICATION_JSON).content(REFUSAL))
+                .andExpect(status().isOk());
+            assertThat(stored(mine).getChangesToStandardPublication()).isTrue();
+
+            authorised(put(POOL + "/" + mine + "/direction").contentType(APPLICATION_JSON)
+                           .content("""
+                               {"decision": "Rejected"}"""))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.decision").value(MasterDecision.Rejected.name()))
+                .andExpect(jsonPath("$.changesToStandardPublication").doesNotExist());
+            assertThat(stored(mine).getChangesToStandardPublication()).isNull();
+
+            authorised(put(POOL + "/" + mine + "/direction").contentType(APPLICATION_JSON)
+                           .content("""
+                               {"decision": "Approved"}"""))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("changesToStandardPublication"));
+            assertThat(stored(mine).getDecision()).isEqualTo(MasterDecision.Rejected);
+        }
 
         @Test
         @DisplayName("replaces the direction this judge gave, keeps their signature and flags the change")

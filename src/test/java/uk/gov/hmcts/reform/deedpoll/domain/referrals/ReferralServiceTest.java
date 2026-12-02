@@ -1321,6 +1321,18 @@ class ReferralServiceTest {
     class Deciding {
 
         @Test
+        @DisplayName("stores no Gazette answer for a rejection, even one that was sent, and its note names none")
+        void storesNullForARejection() {
+            storedClaim(JUDGE, Duration.ofMinutes(20));
+
+            service.decide(CASE_ID, REFERRAL_ID.toString(), direction("Rejected", "Not eligible", true), JUDGE);
+
+            assertThat(saved().getDecision()).isEqualTo(MasterDecision.Rejected);
+            assertThat(saved().getChangesToStandardPublication()).isNull();
+            assertThat(noteWritten().text()).contains("Decision: Rejected.").doesNotContain("Gazette");
+        }
+
+        @Test
         @DisplayName("records the direction, moves Claimed to Decided and signs it with the judge's name")
         void recordsTheDirection() {
             Referral referral = storedClaim(JUDGE, Duration.ofMinutes(20));
@@ -1602,6 +1614,20 @@ class ReferralServiceTest {
             referral.setDecidedById(judge.userId());
             referral.setDecidedBy(judge.name());
             return referral;
+        }
+
+        @Test
+        @DisplayName("revising an Approved Yes direction to Rejected clears the Gazette answer")
+        void revisingToRejectedClearsTheAnswer() {
+            Referral referral = storedDirection(JUDGE);
+            referral.setChangesToStandardPublication(true);
+
+            service.reviseDirection(CASE_ID, REFERRAL_ID.toString(),
+                                    ReferralSchemas.parseDirection(Map.of("decision", "Rejected")), JUDGE);
+
+            assertThat(saved().getDecision()).isEqualTo(MasterDecision.Rejected);
+            assertThat(saved().getChangesToStandardPublication()).isNull();
+            assertThat(noteWritten().text()).contains("Decision: Rejected.").doesNotContain("Gazette");
         }
 
         @Test
