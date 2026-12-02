@@ -63,7 +63,7 @@ final class CaseResponseFields {
     }
 
     /** A case populated for one response type, and what each of that type's fields should then answer. */
-    record Populated(DeedPoll record, Map<String, Object> expected) {
+    record Populated(DeedPoll deedPoll, Map<String, Object> expected) {
     }
 
     /** The component names a response record declares, in declaration order. */
@@ -87,7 +87,7 @@ final class CaseResponseFields {
             flags.addLast(flag);
         }
 
-        DeedPoll record = new DeedPoll();
+        DeedPoll deedPoll = new DeedPoll();
         Map<String, Object> expected = new LinkedHashMap<>();
 
         int ordinal = 0;
@@ -99,11 +99,11 @@ final class CaseResponseFields {
             ordinal++;
             Object value = valueFor(component, name, ordinal, flags);
             expected.put(name, value);
-            set(record, name, value);
+            set(deedPoll, name, value);
         }
 
         assertThat(flags).as("every flag vector element consumed by " + responseType.getSimpleName()).isEmpty();
-        return new Populated(record, expected);
+        return new Populated(deedPoll, expected);
     }
 
     /**
@@ -162,21 +162,21 @@ final class CaseResponseFields {
      * <p>Through {@link DeedPollFields} wherever a caller could, so the coercion a real request goes through
      * is exercised too, and by the setter only for the fields the registry deliberately does not expose.
      */
-    private static void set(DeedPoll record, String name, Object value) {
+    private static void set(DeedPoll deedPoll, String name, Object value) {
         if (DeedPollFields.isWritable(name)) {
-            DeedPollFields.write(record, name, value);
+            DeedPollFields.write(deedPoll, name, value);
             return;
         }
         switch (name) {
-            case "id" -> record.setId((String) value);
-            case "referencenumber" -> record.setReferencenumber((Integer) value);
-            case "displayReference" -> record.setDisplayReference((String) value);
-            case "createdOn" -> record.setCreatedOn((LocalDateTime) value);
-            case "modifiedOn" -> record.setModifiedOn((LocalDateTime) value);
-            case "createdBy" -> record.setCreatedBy((String) value);
-            case "modifiedBy" -> record.setModifiedBy((String) value);
-            case "currentReferralState" -> record.setCurrentReferralState((ReferralState) value);
-            case "awaitingConfirmationSince" -> record.setAwaitingConfirmationSince((LocalDateTime) value);
+            case "id" -> deedPoll.setId((String) value);
+            case "referencenumber" -> deedPoll.setReferencenumber((Integer) value);
+            case "displayReference" -> deedPoll.setDisplayReference((String) value);
+            case "createdOn" -> deedPoll.setCreatedOn((LocalDateTime) value);
+            case "modifiedOn" -> deedPoll.setModifiedOn((LocalDateTime) value);
+            case "createdBy" -> deedPoll.setCreatedBy((String) value);
+            case "modifiedBy" -> deedPoll.setModifiedBy((String) value);
+            case "currentReferralState" -> deedPoll.setCurrentReferralState((ReferralState) value);
+            case "awaitingConfirmationSince" -> deedPoll.setAwaitingConfirmationSince((LocalDateTime) value);
             default -> fail(name + " is neither writable through DeedPollFields nor set here");
         }
     }

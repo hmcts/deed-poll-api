@@ -99,7 +99,7 @@ class CaseDetailResponseFieldsTest {
 
         LocalDateTime lastChanged = LocalDateTime.of(2031, 7, 9, 8, 7, 6);
         CaseDetailResponse published = CaseDetailResponse.from(
-            new DeedPollWithComputed(populated.record(), new ComputedFields(11, 22)), lastChanged);
+            new DeedPollWithComputed(populated.deedPoll(), new ComputedFields(11, 22)), lastChanged);
 
         CaseResponseFields.assertCarriesItsOwnValue(
             CaseDetailResponse.class, published, populated.expected());

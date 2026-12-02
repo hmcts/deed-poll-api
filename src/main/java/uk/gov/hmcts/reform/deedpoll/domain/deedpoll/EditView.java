@@ -121,8 +121,8 @@ public record EditView(
     }
 
     /** The view for a tab that is being rendered fresh, from stored values only. */
-    public static EditView buildEditView(Map<String, Object> record, TabDef tab, EditContext ctx) {
-        return buildEditView(record, tab, ctx, null);
+    public static EditView buildEditView(Map<String, Object> caseFields, TabDef tab, EditContext ctx) {
+        return buildEditView(caseFields, tab, ctx, null);
     }
 
     /**
@@ -135,7 +135,7 @@ public record EditView(
      * from the replay: they were never editable, so the body has nothing to say about them and the stored
      * value is the truth.
      */
-    public static EditView buildEditView(Map<String, Object> record,
+    public static EditView buildEditView(Map<String, Object> caseFields,
                                          TabDef tab,
                                          EditContext ctx,
                                          Map<String, Object> submitted) {
@@ -144,39 +144,39 @@ public record EditView(
         // null means "impose nothing" to getFieldRules -- an Adult case rendering the four minor fields
         // with nothing marked required, and no error anywhere. DeedPollFields.asType is the one coercion
         // every reader of a loosely-typed record goes through, for exactly this.
-        DeedPollType type = DeedPollFields.asType(DeedPollType.class, record.get("type"));
+        DeedPollType type = DeedPollFields.asType(DeedPollType.class, caseFields.get("type"));
         Map<String, FieldRule> rules = DeedPollValidation.getFieldRules(
             type,
-            Boolean.TRUE.equals(DeedPollFields.asType(Boolean.class, record.get("migratedRecord"))),
-            !Boolean.FALSE.equals(DeedPollFields.asType(Boolean.class, record.get("publishToLondonGazette"))));
+            Boolean.TRUE.equals(DeedPollFields.asType(Boolean.class, caseFields.get("migratedRecord"))),
+            !Boolean.FALSE.equals(DeedPollFields.asType(Boolean.class, caseFields.get("publishToLondonGazette"))));
         boolean canEditPrivacy = FormPresentation.privacyEditable(type, new PresentationContext(ctx.isAdmin(), false));
 
         List<EditSection> sections = tab.sections().stream()
             .map(section -> new EditSection(section.label(), section.fields().stream()
-                .map(field -> decorate(field, record, rules, canEditPrivacy, submitted))
+                .map(field -> decorate(field, caseFields, rules, canEditPrivacy, submitted))
                 .toList()))
             .toList();
 
         return new EditView(
-            record,
+            caseFields,
             new TabRef(tab.id(), tab.label(), tab.subgrid()),
             sections,
             FormFields.FORM_TABS.stream().map(t -> new TabRef(t.id(), t.label(), t.subgrid())).toList());
     }
 
     private static EditField decorate(FieldDef field,
-                                      Map<String, Object> record,
+                                      Map<String, Object> caseFields,
                                       Map<String, FieldRule> rules,
                                       boolean canEditPrivacy,
                                       Map<String, Object> submitted) {
         boolean replaying = submitted != null && !field.readOnly();
-        Object value = replaying ? submitted.get(field.name()) : record.get(field.name());
+        Object value = replaying ? submitted.get(field.name()) : caseFields.get(field.name());
 
         DateParts dateParts = null;
         if (field.kind() == FieldKind.DATE) {
             dateParts = replaying
                 ? DateParts.submittedDateParts(field.name(), submitted)
-                : DateParts.splitDateParts(record.get(field.name()));
+                : DateParts.splitDateParts(caseFields.get(field.name()));
         }
 
         FieldRule rule = rules.getOrDefault(field.name(), new FieldRule(true, false));

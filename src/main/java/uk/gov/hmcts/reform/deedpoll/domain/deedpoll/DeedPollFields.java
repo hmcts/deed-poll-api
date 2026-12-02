@@ -68,8 +68,7 @@ public final class DeedPollFields {
      * refuse exactly the fields a caseworker reaches for first.
      *
      * <p>It is {@link #READERS} and not {@link FormFields#FIELD_BY_NAME} because the form has two fields
-     * that are not columns -- the computed day counts, which {@link #displayValues} adds on top of
-     * {@link #readAll}. A query names a column or it names nothing.
+     * that are not columns, the computed day counts. A query names a column or it names nothing.
      */
     public static Set<String> readableFields() {
         return READERS.keySet();
@@ -86,12 +85,12 @@ public final class DeedPollFields {
      * @throws IllegalArgumentException if the name is not writable, which a caller reaching here has
      *     already had the chance to check with {@link #isWritable}
      */
-    public static void write(DeedPoll record, String field, Object value) {
+    public static void write(DeedPoll deedPoll, String field, Object value) {
         BiConsumer<DeedPoll, Object> writer = WRITERS.get(field);
         if (writer == null) {
             throw new IllegalArgumentException("Not a writable DeedPoll field: " + field);
         }
-        writer.accept(record, value);
+        writer.accept(deedPoll, value);
     }
 
     /**
@@ -101,27 +100,9 @@ public final class DeedPollFields {
      * child collections are deliberately absent -- reading them would trigger a lazy load for a caller
      * that only wants to know whether {@code parents} is populated.
      */
-    public static Map<String, Object> readAll(DeedPoll record) {
+    public static Map<String, Object> readAll(DeedPoll deedPoll) {
         Map<String, Object> values = new LinkedHashMap<>();
-        READERS.forEach((field, reader) -> values.put(field, reader.apply(record)));
-        return values;
-    }
-
-    /**
-     * Every field the detail and edit pages render: the stored ones, the derived day counts and the
-     * three child collections.
-     *
-     * <p>Reading the collections DOES trigger their fetch, which is what a page showing them wants and
-     * why this is separate from {@link #readAll}.
-     */
-    public static Map<String, Object> displayValues(DeedPollWithComputed withComputed) {
-        DeedPoll record = withComputed.deedPoll();
-        Map<String, Object> values = readAll(record);
-        values.put("daysReceivedToEnroled", withComputed.computed().daysReceivedToEnroled());
-        values.put("daysReceivedToReturned", withComputed.computed().daysReceivedToReturned());
-        values.put("notes", record.getNotes());
-        values.put("witnesses", record.getWitnesses());
-        values.put("documents", record.getDocuments());
+        READERS.forEach((field, reader) -> values.put(field, reader.apply(deedPoll)));
         return values;
     }
 
