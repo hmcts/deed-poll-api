@@ -73,7 +73,9 @@ class SavedCaseResponseFieldsTest {
     }
 
     @ParameterizedTest(name = "flags {0} {1} {2} {3} {4}")
-    @CsvSource({"true,true,false,false,true", "true,false,true,false,false"})
+    // Three vectors so the five flags' columns are pairwise distinct (110, 101, 011, 100, 010): with two, the fifth
+    // repeated the second's values, and a mapping that read one for the other passed.
+    @CsvSource({"true,true,false,true,false", "true,false,true,false,true", "false,true,true,false,false"})
     @DisplayName("maps every field to its own value, so no two are transposed")
     void mapsEveryFieldToItsOwnValue(boolean first, boolean second, boolean third, boolean fourth, boolean fifth)
         throws Exception {

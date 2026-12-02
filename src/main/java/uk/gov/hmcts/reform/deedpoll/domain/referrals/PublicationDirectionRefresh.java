@@ -27,6 +27,8 @@ public class PublicationDirectionRefresh {
     }
 
     /**
+     * Recomputes and writes one case's flag, inside the caller's transaction.
+     *
      * @param deedPollId the case, which must not be fenced when this is called
      */
     @Transactional(propagation = Propagation.MANDATORY)
