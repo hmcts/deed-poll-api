@@ -53,8 +53,8 @@ public final class Computed {
     }
 
     /** Computes the derived columns for one case. Never mutates the input. */
-    public static ComputedFields computedFor(DeedPoll record) {
-        return computedFor(record.getDateReceived(), record.getDateEnroled(), record.getDateReturned());
+    public static ComputedFields computedFor(DeedPoll deedPoll) {
+        return computedFor(deedPoll.getDateReceived(), deedPoll.getDateEnroled(), deedPoll.getDateReturned());
     }
 
     /**
@@ -73,8 +73,8 @@ public final class Computed {
     }
 
     /** Pairs a case with its derived columns, leaving the case itself untouched. */
-    public static DeedPollWithComputed withComputed(DeedPoll record) {
-        return new DeedPollWithComputed(record, computedFor(record));
+    public static DeedPollWithComputed withComputed(DeedPoll deedPoll) {
+        return new DeedPollWithComputed(deedPoll, computedFor(deedPoll));
     }
 
     /** Pairs every case in a list with its derived columns, preserving order. */

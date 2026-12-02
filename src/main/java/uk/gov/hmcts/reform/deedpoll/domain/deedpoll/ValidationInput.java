@@ -48,8 +48,8 @@ public record ValidationInput(Map<String, Object> values) {
      * applied -- which is what every gate's javadoc means by "the merged type". A managed entity is
      * that merge, so there is nothing to overlay.
      */
-    public static ValidationInput from(DeedPoll record) {
-        return new ValidationInput(DeedPollFields.readAll(record));
+    public static ValidationInput from(DeedPoll deedPoll) {
+        return new ValidationInput(DeedPollFields.readAll(deedPoll));
     }
 
     /**

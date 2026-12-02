@@ -77,8 +77,8 @@ public record CaseSummaryResponse(
     Integer daysAwaitingConfirmation) {
 
     /** One case as a list row, counting any wait as at this moment. */
-    public static CaseSummaryResponse from(DeedPoll record) {
-        return from(record, AuditClock.now());
+    public static CaseSummaryResponse from(DeedPoll deedPoll) {
+        return from(deedPoll, AuditClock.now());
     }
 
     /**
@@ -88,18 +88,18 @@ public record CaseSummaryResponse(
      * the clock: two rows counted a tick apart either side of midnight would report waits a day different for
      * cases asked at the same moment.
      */
-    private static CaseSummaryResponse from(DeedPoll record, LocalDateTime now) {
+    private static CaseSummaryResponse from(DeedPoll deedPoll, LocalDateTime now) {
         return new CaseSummaryResponse(
-            record.getId(),
-            record.getDisplayReference(),
-            record.getPrivacy(),
-            record.getDateReceived(),
-            record.getType(),
-            record.getState(),
-            record.getNewForename(),
-            record.getNewSurname(),
-            record.getCurrentReferralState(),
-            ConfirmationWait.daysWaiting(record.getAwaitingConfirmationSince(), now));
+            deedPoll.getId(),
+            deedPoll.getDisplayReference(),
+            deedPoll.getPrivacy(),
+            deedPoll.getDateReceived(),
+            deedPoll.getType(),
+            deedPoll.getState(),
+            deedPoll.getNewForename(),
+            deedPoll.getNewSurname(),
+            deedPoll.getCurrentReferralState(),
+            ConfirmationWait.daysWaiting(deedPoll.getAwaitingConfirmationSince(), now));
     }
 
     /** The list, preserving the order the domain returned it in. */

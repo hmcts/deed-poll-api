@@ -23,12 +23,12 @@ public record PresentationInput(
     DeedPollState state) {
 
     /** The presentation-relevant fields of a persisted case. */
-    public static PresentationInput from(DeedPoll record) {
+    public static PresentationInput from(DeedPoll deedPoll) {
         return builder()
-            .type(record.getType())
-            .privacy(record.getPrivacy())
-            .referToMasterChoice(record.getReferToMasterChoice())
-            .state(record.getState())
+            .type(deedPoll.getType())
+            .privacy(deedPoll.getPrivacy())
+            .referToMasterChoice(deedPoll.getReferToMasterChoice())
+            .state(deedPoll.getState())
             .build();
     }
 }

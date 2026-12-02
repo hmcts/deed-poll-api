@@ -59,16 +59,16 @@ public record CaseStateInput(
      * overlaying to do here: a patch is applied to the managed entity before the state is derived, so
      * the entity <em>is</em> the merged record the reference has to assemble by hand.
      */
-    public static CaseStateInput from(DeedPoll record) {
+    public static CaseStateInput from(DeedPoll deedPoll) {
         return builder()
-            .dateReturned(record.getDateReturned())
-            .dateEnroled(record.getDateEnroled())
-            .signatureReceivedDate(record.getSignatureReceivedDate())
-            .signatureRequestedDate(record.getSignatureRequestedDate())
-            .dateReferred(record.getDateReferred())
-            .dateReadyForMaster(record.getDateReadyForMaster())
-            .awaitingFurtherDocsInfo(record.getAwaitingFurtherDocsInfo())
-            .dateReceived(record.getDateReceived())
+            .dateReturned(deedPoll.getDateReturned())
+            .dateEnroled(deedPoll.getDateEnroled())
+            .signatureReceivedDate(deedPoll.getSignatureReceivedDate())
+            .signatureRequestedDate(deedPoll.getSignatureRequestedDate())
+            .dateReferred(deedPoll.getDateReferred())
+            .dateReadyForMaster(deedPoll.getDateReadyForMaster())
+            .awaitingFurtherDocsInfo(deedPoll.getAwaitingFurtherDocsInfo())
+            .dateReceived(deedPoll.getDateReceived())
             .build();
     }
 

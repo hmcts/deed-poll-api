@@ -63,13 +63,13 @@ public class DeedPollCaseView implements CaseView<DeedPollCaseData, DeedPollCase
      */
     @Override
     public DeedPollCaseData getCase(CaseViewRequest<DeedPollCaseState> request) {
-        CcdCaseProjection record = CcdCaseReference.of(request.caseRef())
+        CcdCaseProjection caseProjection = CcdCaseReference.of(request.caseRef())
             .flatMap(deedPolls::findCcdCaseProjection)
             .orElseThrow(() -> new IllegalStateException("A CCD case has no deed poll record bound to it"));
         DeedPollCaseData data = new DeedPollCaseData();
-        data.setDeedPollId(record.deedPollId());
-        data.setDeedPollReference(record.displayReference());
-        List<ListValue<Document>> attached = documents.findCcdDocumentProjections(record.deedPollId()).stream()
+        data.setDeedPollId(caseProjection.deedPollId());
+        data.setDeedPollReference(caseProjection.displayReference());
+        List<ListValue<Document>> attached = documents.findCcdDocumentProjections(caseProjection.deedPollId()).stream()
             .map(this::item)
             .toList();
         // Absent rather than empty for a case with none, so a record with no CDAM documents reads exactly as it did.
