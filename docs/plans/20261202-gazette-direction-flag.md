@@ -125,7 +125,7 @@ git diff --check
 
 ### Task 1: The rule
 
-- [ ] Write the pure rule and its unit tests, as above.
+- [x] Write the pure rule and its unit tests, as above.
 
 ### Task 2: Column, migration and backfill
 
