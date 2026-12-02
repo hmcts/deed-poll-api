@@ -31,9 +31,19 @@ final class PublicationDirection {
 
     private static final Comparator<Referral> LATEST = Comparator
         .comparing(Referral::decisionDate, Comparator.nullsFirst(Comparator.<LocalDateTime>naturalOrder()))
-        .thenComparing(Referral::id, Comparator.nullsFirst(Comparator.<UUID>naturalOrder()));
+        .thenComparing(Referral::id, Comparator.nullsFirst(PublicationDirection::compareUnsigned));
 
     private PublicationDirection() {
+    }
+
+    /**
+     * Orders ids as Postgres orders a {@code uuid} (unsigned, byte by byte), which {@link UUID#compareTo} does
+     * not: it compares the two halves as signed longs. V54's backfill picks a tie's winner in SQL, so the two
+     * must agree.
+     */
+    private static int compareUnsigned(UUID a, UUID b) {
+        int high = Long.compareUnsigned(a.getMostSignificantBits(), b.getMostSignificantBits());
+        return high != 0 ? high : Long.compareUnsigned(a.getLeastSignificantBits(), b.getLeastSignificantBits());
     }
 
     /**

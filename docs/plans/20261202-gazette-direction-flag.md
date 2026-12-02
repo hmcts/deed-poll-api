@@ -129,8 +129,8 @@ git diff --check
 
 ### Task 2: Column, migration and backfill
 
-- [ ] Add the migration (next free V), the entity mapping and the repository write.
-- [ ] Postgres tests:
+- [x] Add the migration (next free V), the entity mapping and the repository write. (V54; `DeedPollColumnsTest` carries a temporary exemption that Task 4 removes.)
+- [x] Postgres tests:
   - the backfill matches the Java rule over a seeded set of cases;
   - a fenced case does not block the migration;
   - the migration-order and schema tests pass.

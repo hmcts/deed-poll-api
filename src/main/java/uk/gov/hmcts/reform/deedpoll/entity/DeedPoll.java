@@ -374,6 +374,15 @@ public class DeedPoll {
     @Column(name = "awaitingConfirmationSince")
     private LocalDateTime awaitingConfirmationSince;
 
+    // --- Publication direction, denormalised ---
+    // The third read-model of "deedpoll_referral": true exactly when the case's latest directed live referral
+    // has "changesToStandardPublication" = true (PublicationDirection holds the rule). Recomputed from the
+    // referral table in every transaction that writes a referral and written only through
+    // DeedPollRepository.writePublicationChangesDirected, so a save of the loaded case cannot overwrite it.
+    // See V54__case_publication_changes_directed.sql.
+    @Column(name = "publicationChangesDirected", nullable = false, insertable = false, updatable = false)
+    private boolean publicationChangesDirected;
+
     // --- The linked CCD case ---
     // NOT part of the ported block, and not a field of the case in any sense a caller sees: it is the reference
     // of the one CCD case linked to this record (plan 02, decision 7), sixteen digits held as a string, null
