@@ -541,7 +541,7 @@ public class DeedPollService {
         deedPolls.delete(requireDeedPoll(id));
         // The service account's, as the other short forms are: no route deletes a case, so no caller can be named.
         // No values: the case's value rows are disposed with it, so the event says only that it went.
-        audit.record(AuditEntry.of(AuditAction.CASE_DELETED, AuditActor.system(), AuditEntities.CASE, id, id),
+        audit.recordWrite(AuditEntry.of(AuditAction.CASE_DELETED, AuditActor.system(), AuditEntities.CASE, id, id),
                      List.of());
     }
 
@@ -632,7 +632,7 @@ public class DeedPollService {
             }
             entry = entry.withDetail("toState", saved.getState().name());
         }
-        audit.record(entry, changed.stream()
+        audit.recordWrite(entry, changed.stream()
             .map(field -> AuditValue.of(field, before.get(field), after.get(field)))
             .toList());
     }

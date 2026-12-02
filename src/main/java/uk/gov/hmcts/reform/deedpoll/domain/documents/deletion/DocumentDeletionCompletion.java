@@ -87,7 +87,7 @@ public class DocumentDeletionCompletion {
         if (document.documentTypeId() != null) {
             deleted = deleted.withDetail("documentTypeId", document.documentTypeId());
         }
-        audit.record(deleted, values);
+        audit.recordWrite(deleted, values);
         notes.createNote(request.caseId(), new CreateNoteInput(noteText(request, reason)),
                          NoteAuthor.user(request.requestedByName(), request.requestedBySubject()));
         if (!requests.complete(request.id(), now)) {

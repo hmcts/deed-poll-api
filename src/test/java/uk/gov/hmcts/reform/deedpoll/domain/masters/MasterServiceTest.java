@@ -127,7 +127,7 @@ class MasterServiceTest {
             assertThat(created.revision()).isZero();
             verify(repository).insert(eq(UUID.fromString(created.id())), eq("Master Sullivan"), eq(ADDRESS),
                 eq(true), any(), eq("dm-subject"), eq("A Delivery Manager"));
-            verify(audit).record(AuditEntry.of(AuditAction.MASTER_ADDED, AuditActor.of(DELIVERY_MANAGER),
+            verify(audit).recordWrite(AuditEntry.of(AuditAction.MASTER_ADDED, AuditActor.of(DELIVERY_MANAGER),
                     AuditEntities.MASTER, created.id(), null).withFields(List.of("name", "email", "available")),
                 List.of());
         }
@@ -255,7 +255,7 @@ class MasterServiceTest {
             assertThat(changed).isEqualTo(new Master(ID.toString(), "Master Sullivan", ADDRESS, false, false, 4));
             verify(repository).update(eq(ID), eq("Master Sullivan"), eq(ADDRESS), eq(false), eq(false), eq(4), any(),
                 eq("dm-subject"), eq("A Delivery Manager"));
-            verify(audit).record(AuditEntry.of(AuditAction.MASTER_CHANGED, AuditActor.of(DELIVERY_MANAGER),
+            verify(audit).recordWrite(AuditEntry.of(AuditAction.MASTER_CHANGED, AuditActor.of(DELIVERY_MANAGER),
                 AuditEntities.MASTER, ID.toString(), null).withFields(List.of("available")), List.of());
         }
 
@@ -272,7 +272,7 @@ class MasterServiceTest {
             assertThat(changed.linked()).isFalse();
             verify(repository).update(eq(ID), eq("Master Sullivan"), eq("new@judiciary.example"), eq(true),
                 eq(true), eq(4), any(), any(), any());
-            verify(audit).record(AuditEntry.of(AuditAction.MASTER_CHANGED, AuditActor.of(DELIVERY_MANAGER),
+            verify(audit).recordWrite(AuditEntry.of(AuditAction.MASTER_CHANGED, AuditActor.of(DELIVERY_MANAGER),
                 AuditEntities.MASTER, ID.toString(), null).withFields(List.of("email", "linked")), List.of());
         }
 
@@ -377,7 +377,8 @@ class MasterServiceTest {
 
             service.linkIfListed(JUDGE);
 
-            verify(audit).record(AuditEntry.of(AuditAction.MASTER_LINKED, AuditActor.system(), AuditEntities.MASTER,
+            verify(audit).recordWrite(AuditEntry.of(AuditAction.MASTER_LINKED, AuditActor.system(),
+                AuditEntities.MASTER,
                 ID.toString(), null).withFields(List.of("linked")), List.of());
         }
 

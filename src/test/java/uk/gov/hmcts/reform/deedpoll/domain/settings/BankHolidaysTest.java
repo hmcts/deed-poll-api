@@ -119,7 +119,7 @@ class BankHolidaysTest {
         BankHoliday added = holidays.add(DELIVERY_MANAGER, Map.of("date", "2029-01-01", "name", "  New Year's Day "));
 
         assertThat(added).isEqualTo(new BankHoliday(NEW_YEAR, "New Year's Day"));
-        verify(audit).record(AuditEntry.of(AuditAction.BANK_HOLIDAY_ADDED, AuditActor.of(DELIVERY_MANAGER),
+        verify(audit).recordWrite(AuditEntry.of(AuditAction.BANK_HOLIDAY_ADDED, AuditActor.of(DELIVERY_MANAGER),
                                            AuditEntities.BANK_HOLIDAY, "2029-01-01", null)
                                  .withFields(List.of("date", "name")), List.of());
     }
@@ -172,7 +172,7 @@ class BankHolidaysTest {
 
         holidays.remove(DELIVERY_MANAGER, "2029-01-01");
 
-        verify(audit).record(AuditEntry.of(AuditAction.BANK_HOLIDAY_REMOVED, AuditActor.of(DELIVERY_MANAGER),
+        verify(audit).recordWrite(AuditEntry.of(AuditAction.BANK_HOLIDAY_REMOVED, AuditActor.of(DELIVERY_MANAGER),
                                            AuditEntities.BANK_HOLIDAY, "2029-01-01", null)
                                  .withFields(List.of("date", "name")), List.of());
     }

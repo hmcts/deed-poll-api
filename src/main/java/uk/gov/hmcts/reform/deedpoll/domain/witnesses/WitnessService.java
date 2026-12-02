@@ -230,7 +230,7 @@ public class WitnessService {
 
     private void record(AuditAction action, AuditActor actor, DeedPollWitness witness, List<String> fields,
                         Map<String, Object> before, Map<String, Object> after) {
-        audit.record(
+        audit.recordWrite(
             AuditEntry.of(action, actor, AuditEntities.WITNESS, witness.getId(), witness.getDeedPoll().getId())
                 .withFields(fields),
             FIELDS.stream().map(field -> AuditValue.of(field, before.get(field), after.get(field))).toList());

@@ -579,7 +579,7 @@ class DeletionFinalisationTest extends AbstractPostgresContainerTest {
                 "submissionMayHaveReached", "provenNothingCreated")
             VALUES (?, ?, ?, 'Pending'::"CcdCreationAttemptStatus", now(), false, false)
             """, UUID.randomUUID(), id, UUID.randomUUID());
-        new TransactionTemplate(transactions).executeWithoutResult(status -> audit.record(
+        new TransactionTemplate(transactions).executeWithoutResult(status -> audit.recordWrite(
             AuditEntry.of(AuditAction.CASE_UPDATED, AuditActor.of(DELIVERY_MANAGER), AuditEntities.CASE, id, id)
                 .withFields(List.of("newForename")),
             List.of(AuditValue.of("newForename", "Old", "New"))));

@@ -107,7 +107,7 @@ public class DeletionFinalisation {
 
         finalisation.deleteCase(caseId);
         finalisation.disposeAuditValues(caseId);
-        audit.record(AuditEntry.of(AuditAction.CASE_DELETED,
+        audit.recordWrite(AuditEntry.of(AuditAction.CASE_DELETED,
                                    new AuditActor(request.requestedBySubject(), request.requestedByName(), false),
                                    AuditEntities.CASE, caseId, caseId)
                          .withDetail(AuditEntry.DELETION_REASON, request.reason().name())

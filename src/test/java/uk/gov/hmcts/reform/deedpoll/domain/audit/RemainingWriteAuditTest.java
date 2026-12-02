@@ -376,8 +376,9 @@ class RemainingWriteAuditTest extends AbstractPostgresContainerTest {
         UUID second = needingRepair(retried);
 
         repairs.reconcileAgain(first.toString(), TEAM_LEADER);
-        repairs.retryFromScratch(second.toString(), TEAM_LEADER);
-        assertThatThrownBy(() -> repairs.retryFromScratch(second.toString(), TEAM_LEADER))
+        String attemptId = second.toString();
+        repairs.retryFromScratch(attemptId, TEAM_LEADER);
+        assertThatThrownBy(() -> repairs.retryFromScratch(attemptId, TEAM_LEADER))
             .isInstanceOf(ConflictError.class);
 
         assertThat(events("case_id = ? AND entity_type = 'CcdCreationAttempt'", reconciled))

@@ -1168,7 +1168,7 @@ public class ReferralService {
         if (outcome != null) {
             entry = entry.withDetail("outcome", outcome);
         }
-        audit.record(entry, values);
+        audit.recordWrite(entry, values);
     }
 
     /**

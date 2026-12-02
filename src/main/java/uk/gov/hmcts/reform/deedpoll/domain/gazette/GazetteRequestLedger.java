@@ -240,7 +240,7 @@ public class GazetteRequestLedger {
             requests.sentEvidence(row, now);
             for (String id : requests.members(row.id())) {
                 note(id, row, "Notice of publication sent to the London Gazette.");
-                audit.record(AuditEntry.of(AuditAction.GAZETTE_NOTICE_SENT,
+                audit.recordWrite(AuditEntry.of(AuditAction.GAZETTE_NOTICE_SENT,
                                            new AuditActor(row.submittedById(), row.submittedByName(), false),
                                            AuditEntities.GAZETTE_REQUEST, row.id().toString(), id)
                                  .withDetail("batchId", row.id().toString()),

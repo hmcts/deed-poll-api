@@ -101,7 +101,7 @@ public class GazetteSettingsService {
         GazetteSettings next = new GazetteSettings(
             email, Math.incrementExact(revision), AuditClock.now(), caller.name());
         repository.change(previous, next, subject);
-        audit.record(AuditEntry.of(AuditAction.GAZETTE_SETTINGS_CHANGED, AuditActor.of(caller),
+        audit.recordWrite(AuditEntry.of(AuditAction.GAZETTE_SETTINGS_CHANGED, AuditActor.of(caller),
                                    AuditEntities.GAZETTE_SETTINGS, SETTINGS_ID, null)
                          .withFields(List.of("recipientEmail")),
                      List.of());

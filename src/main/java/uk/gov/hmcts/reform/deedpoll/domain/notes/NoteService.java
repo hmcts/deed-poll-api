@@ -192,7 +192,7 @@ public class NoteService {
     /** A note has one field: an event names it when the write did, and carries its before and after. */
     private void record(AuditAction action, AuditActor actor, DeedPollNote note, List<String> fields,
                         String before, String after) {
-        audit.record(AuditEntry.of(action, actor, AuditEntities.NOTE, note.getId(), note.getDeedPoll().getId())
+        audit.recordWrite(AuditEntry.of(action, actor, AuditEntities.NOTE, note.getId(), note.getDeedPoll().getId())
                          .withFields(fields),
                      List.of(AuditValue.of(NOTE, before, after)));
     }

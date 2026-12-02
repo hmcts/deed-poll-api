@@ -82,7 +82,7 @@ public class DocumentUploadAudit {
     private void record(AuditAction action, AuditActor actor, DeedPollSupportingDocument row,
                         Collection<String> fields, List<AuditValue> values) {
         String typeId = row.getDocumentType().getId();
-        audit.record(AuditEntry.of(action, actor, AuditEntities.DOCUMENT, row.getId(), row.getDeedPoll().getId())
+        audit.recordWrite(AuditEntry.of(action, actor, AuditEntities.DOCUMENT, row.getId(), row.getDeedPoll().getId())
                          .withFields(fields)
                          .withDetail("documentTypeId", typeId),
                      values);

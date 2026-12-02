@@ -152,7 +152,7 @@ public class ApplicationDeletionService {
             return replay(requests.findByCase(caseId).orElseThrow(), body);
         }
         inventory(row.id(), target);
-        audit.record(AuditEntry.of(AuditAction.CASE_DELETION_REQUESTED, AuditActor.of(caller), AuditEntities.CASE,
+        audit.recordWrite(AuditEntry.of(AuditAction.CASE_DELETION_REQUESTED, AuditActor.of(caller), AuditEntities.CASE,
                                    caseId, caseId)
                          .withDeletion(body.reason(), body.note(), row.id()),
                      List.of());
@@ -217,7 +217,7 @@ public class ApplicationDeletionService {
             // Unreachable while the request's lock is held and the rule has just admitted it; refused, not assumed.
             throw new IllegalStateException("A restorable deletion request was not deleted");
         }
-        audit.record(AuditEntry.of(AuditAction.CASE_DELETION_RESTORED, AuditActor.of(caller), AuditEntities.CASE,
+        audit.recordWrite(AuditEntry.of(AuditAction.CASE_DELETION_RESTORED, AuditActor.of(caller), AuditEntities.CASE,
                                    locked.caseId(), locked.caseId())
                          .withRestoration(locked.reason(), locked.id()),
                      List.of());

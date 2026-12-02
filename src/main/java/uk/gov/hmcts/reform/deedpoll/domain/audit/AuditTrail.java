@@ -61,7 +61,7 @@ public class AuditTrail {
      * @throws IllegalArgumentException for a read action, or for values on an entity no case owns
      */
     @Transactional(propagation = Propagation.MANDATORY)
-    public void record(AuditEntry entry, Collection<AuditValue> values) {
+    public void recordWrite(AuditEntry entry, Collection<AuditValue> values) {
         if (entry.action().isRead()) {
             throw new IllegalArgumentException(entry.action() + " is a read; record it with recordRead");
         }
@@ -82,7 +82,7 @@ public class AuditTrail {
     @Transactional(propagation = Propagation.REQUIRES_NEW)
     public void recordRead(AuditEntry entry) {
         if (!entry.action().isRead()) {
-            throw new IllegalArgumentException(entry.action() + " is a write; record it with record");
+            throw new IllegalArgumentException(entry.action() + " is a write; record it with recordWrite");
         }
         write(entry, List.of());
     }
