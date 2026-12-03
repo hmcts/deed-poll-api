@@ -137,8 +137,8 @@ git diff --check
   and leaves the batch NotSent; an out-of-range retention refuses to start.
 
 ### Task 2: Delete the files after the retention period
-- [ ] The bounded sweep (decision 2), in `P/domain/gazette/`, with its properties.
-- [ ] Tests: it deletes only expired rows; two concurrent runs never delete one row twice; it runs with `GAZETTE_ENABLED`
+- [x] The bounded sweep (decision 2), in `P/domain/gazette/`, with its properties.
+- [x] Tests: it deletes only expired rows; two concurrent runs never delete one row twice; it runs with `GAZETTE_ENABLED`
   false; it is on by default and off when switched off; reads refuse an expired row the sweep has not reached.
 
 ### Task 3: The resend record and its admission

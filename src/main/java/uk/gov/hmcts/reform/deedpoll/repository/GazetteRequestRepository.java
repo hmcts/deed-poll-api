@@ -125,6 +125,16 @@ public class GazetteRequestRepository {
             (row, index) -> row.getBytes("content"), batch, kind, now).stream().findFirst();
     }
 
+    /**
+     * Deletes up to {@code limit} stored workbooks whose period has ended, oldest first. The rows are chosen
+     * {@code FOR UPDATE SKIP LOCKED}, so two concurrent runs never take the same row. Must run in a transaction.
+     */
+    public int deleteExpiredContent(LocalDateTime now, int limit) {
+        return jdbc.update("DELETE FROM deedpoll_gazette_request_file_content WHERE (batch_id, kind) IN ("
+            + "SELECT batch_id, kind FROM deedpoll_gazette_request_file_content WHERE expires_at <= ? "
+            + "ORDER BY expires_at, batch_id, kind LIMIT ? FOR UPDATE SKIP LOCKED)", now, limit);
+    }
+
     public void start(UUID batch, LocalDateTime now) {
         jdbc.update("UPDATE deedpoll_gazette_request SET state = 'Sending', send_started_at = ? WHERE id = ?",
             now, batch);
