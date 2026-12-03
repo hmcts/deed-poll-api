@@ -575,8 +575,19 @@ chain) and its OpenAPI security scheme, both in the endpoints' plan. See `docs/p
   encoding/authentication/parser through dedicated non-replaying, bounded HTTP, because the SDK transport has
   no public timeout/retry controls. Do not replace it with `NotificationClient.sendEmail` without equivalent
   evidence. Recovery runs every minute, at most 25 rows, independently of `GAZETTE_ENABLED` (default false).
-  Never expose ledger projections, claims, file values or provider responses as HTTP DTOs. See
-  `docs/GAZETTE-RECOVERY.md` before investigating an uncertain request.
+  Never expose ledger projections, claims, file values or provider responses as HTTP DTOs. **The prepared workbooks are
+  kept** (`deedpoll_gazette_request_file_content`, one row per batch and kind): `startSend` writes the bytes in the
+  transaction that commits Sending, so a batch that cannot store them never sends, and a NotSent batch holds none. A
+  row's checksum equals the file evidence's SHA-256 and `expires_at` is the send time plus
+  `GAZETTE_FILE_RETENTION_DAYS` (90, 1 to 365, start-up fails otherwise); a resend never moves it. `GazetteFileExpiry`'s
+  sweep (`SKIP LOCKED`, on by default, `GAZETTE_FILE_EXPIRY_*`, independent of `GAZETTE_ENABLED`) deletes expired rows
+  and reads refuse an expired row first. **A resend is its own record** (`deedpoll_gazette_resend`, `GazetteResends`,
+  `POST /caseworker/gazette-notices/{batchId}/resends`, `ACCESS_GAZETTE`): only a Sent batch, one live resend per batch,
+  recipient revision checked, its recipient, template, reply-to and retention frozen at its own admission, ADR-0007
+  rules for the one Notify call (only 400/403/429 are `NotSent`; everything else and any expired lease is `Uncertain`
+  and never retried), settled by `GazetteRecovery` too. **A resend never writes the batch's own row, its reservations,
+  V31 history or any case's `dateNoticeSentToLondonGazette`**; it writes its own row, one case note per case and
+  `GAZETTE_NOTICE_RESENT`. See `docs/GAZETTE-RECOVERY.md` before investigating an uncertain request.
 - **Flyway owns the schema; Hibernate validates against it** (`ddl-auto: validate`). Entities are
   checked against the migrations, never the other way round.
 - **A patch is three-state: absent / null / value.** Omitting a field leaves it alone; an explicit

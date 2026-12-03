@@ -64,7 +64,7 @@ recipient, template ID, reply-to ID and retention are frozen at admission.
 |---|---|---|
 | Preparing | Admitted; no send authority recorded | Wait/check the same request. After lease expiry recovery marks NotSent. |
 | Sending | Send authority committed; email may have been accepted | Wait/check status. Never create a replacement request. |
-| Sent | Provider acceptance and local case/history/notes committed | No resend. Delivery/publication are not established. |
+| Sent | Provider acceptance and local case/history/notes committed | Delivery/publication are not established. If the links expired, resend while the files are held (see Resending a Sent batch). |
 | NotSent | Preparation failed, pre-send lease expired, or explicit 400/403/429 refusal committed | Correct the cause, then start a fresh preview/confirmation with a new key. The original key remains terminal. |
 | Uncertain | Acceptance cannot be safely settled or excluded | Investigate; case reservations remain held. No automatic resend or repair endpoint exists. |
 
@@ -99,6 +99,56 @@ the request to Sent. Expiry alone does not stop the original process.
 4. Until that recovery is approved and performed, keep the request stopped. Never
    include applicant details, spreadsheets, Notify file values or keys in logs/tickets.
 
-The ledger stores file names, counts, byte sizes and SHA-256, not workbook bytes or
-full field snapshots. Frozen references support audit, not historical regeneration.
-There is no file archive/export or automatic provider-lookup facility in this slice.
+The ledger stores file names, counts, byte sizes and SHA-256 with the workbook bytes
+(see the next section), not full field snapshots. Frozen references support audit, not
+historical regeneration. There is no file export or automatic provider-lookup facility.
+
+## Stored files and their period
+
+When a batch commits Sending, `GazetteRequestLedger.startSend` writes each prepared
+workbook's bytes in the same transaction (`deedpoll_gazette_request_file_content`, one row per
+batch and kind, checksum held equal to the file evidence's SHA-256). A batch that cannot
+store its files never sends; a NotSent or Preparing batch holds none. Each row expires
+`GAZETTE_FILE_RETENTION_DAYS` (default 90, 1 to 365, otherwise start-up fails) after the
+batch was sent. A resend never moves `expires_at`.
+
+A bounded sweep deletes expired rows (`FOR UPDATE SKIP LOCKED`): on by default, off only
+with `GAZETTE_FILE_EXPIRY_ENABLED=false`, `GAZETTE_FILE_EXPIRY_BATCH_SIZE` (50) and
+`GAZETTE_FILE_EXPIRY_INTERVAL` (`PT1H`). It runs whether or not `GAZETTE_ENABLED` is
+true and logs counts only. Reads refuse an expired row whether or not the sweep has
+reached it. Batches sent before this change have no stored files.
+
+## Resending a Sent batch
+
+`POST /caseworker/gazette-notices/{batchId}/resends` (Team leader or Delivery Manager,
+`ACCESS_GAZETTE`) with `recipientRevision` and an `Idempotency-Key` sends a new email with
+fresh download links to the same stored files, to the Gazette recipient currently saved.
+`GET …/resends` lists a batch's resends and `GET …/resends/{resendId}` reads one.
+
+Refusals (all 409 unless stated): `BATCH_NOT_SENT` (only Sent is resendable; NotSent starts
+again with a fresh review, Uncertain is investigated first), `FILES_UNAVAILABLE` (expired,
+deleted, or sent before the files were stored), `RESEND_IN_PROGRESS` (one live resend per
+batch), `RECIPIENT_CHANGED` (the saved recipient's revision differs from the one the caller
+saw), `REQUEST_KEY_REUSED` (same key, different content). 503 `GAZETTE_UNAVAILABLE` when
+Gazette is not enabled or provisioned. The same key with the same content answers the
+existing resend's status and sends nothing.
+
+A resend is its own record (`deedpoll_gazette_resend`). Its recipient, revision, template
+id, reply-to id and retention are frozen at its admission from the current settings, with
+the variant chosen from the batch's adult and minor counts. It never writes the batch's
+own row, its reservations, the V31 history or any case's date notice sent.
+
+| Resend state | Meaning | Action |
+|---|---|---|
+| Preparing | Admitted; no send authority | Wait. After lease expiry recovery marks it Uncertain. |
+| Sending | Send authority committed; the email may have been accepted | Wait. Never retried automatically. |
+| Sent | Notify accepted the email; one note on each case | None. |
+| NotSent | Explicit 400/403/429 refusal committed | Correct the cause and resend with a new key. |
+| Uncertain | Outcome cannot be settled | Investigate as above before any further resend. |
+
+Only 400, 403 and 429 prove a refusal; anything else, and any expired lease, settles
+Uncertain and is never retried. `GazetteRecovery` settles expired resends too and never
+calls a sender. Each resend is audited as `GAZETTE_NOTICE_RESENT` and noted on every case.
+
+An expired link while the files are still held is therefore a resend. After the files
+are deleted, the only route is outside the service.

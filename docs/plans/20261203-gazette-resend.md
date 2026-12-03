@@ -166,12 +166,15 @@ git diff --check
 - [x] `WriteEndpointAuditCoverageTest` and `NamespaceSeparationSecurityTest` stay green.
 
 ### Task 6: Documentation and final measurement
-- [ ] `docs/GAZETTE-RECOVERY.md`: the resend, the stored files and their period, what each state of a resend means, the
+- [x] `docs/GAZETTE-RECOVERY.md`: the resend, the stored files and their period, what each state of a resend means, the
   new settings, and that an expired link before the files are deleted is now a resend, after that it goes outside the
   service.
-- [ ] `CLAUDE.md`: the Gazette request evidence paragraph, the file storage and expiry, the resend record, and the rule that
+- [x] `CLAUDE.md`: the Gazette request evidence paragraph, the file storage and expiry, the resend record, and the rule that
   a resend never writes the batch's own row, reservations, history or any case date.
-- [ ] Record the final `./gradlew build` results against the baseline in this file.
+- [x] Record the final `./gradlew build` results against the baseline in this file.
+  Final (2026-12-03): `./gradlew build` BUILD SUCCESSFUL (unit and integration green); `checkstyle.sh .` OK;
+  `git diff --check` clean. Baseline master `301e57f1` was green. The only fix in this task was
+  `OpenAPIPublisherTest`, whose Gazette status fields and path list needed the Task 5 additions.
 
 ## Success criteria
 
