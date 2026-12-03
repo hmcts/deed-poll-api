@@ -10,6 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import uk.gov.hmcts.reform.deedpoll.domain.FieldError;
 import uk.gov.hmcts.reform.deedpoll.domain.InvalidInputError;
 import uk.gov.hmcts.reform.deedpoll.domain.NotFoundError;
+import uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettingsService;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository.Draft;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository.Summary;
@@ -32,15 +33,15 @@ public class CitizenDraftService {
     /** A draft is kept at most this long from its creation, however often it is saved. */
     public static final int MAX_LIFETIME_DAYS = 90;
 
-    /** The retention until the Delivery Manager's setting is read (plan task 3). */
-    static final int DEFAULT_RETENTION_DAYS = 30;
-
     private final CitizenApplicationRepository drafts;
     private final ObjectMapper json;
+    private final ProcessSettingsService settings;
 
-    public CitizenDraftService(CitizenApplicationRepository drafts, ObjectMapper json) {
+    public CitizenDraftService(CitizenApplicationRepository drafts, ObjectMapper json,
+                               ProcessSettingsService settings) {
         this.drafts = drafts;
         this.json = json;
+        this.settings = settings;
     }
 
     /** A draft as read: its JSON columns parsed. */
@@ -112,8 +113,9 @@ public class CitizenDraftService {
         }
     }
 
+    /** The Delivery Manager's setting as it is at this save; the repository caps the expiry at the lifetime. */
     int retentionDays() {
-        return Math.min(DEFAULT_RETENTION_DAYS, MAX_LIFETIME_DAYS);
+        return Math.toIntExact(settings.draftRetention().toDays());
     }
 
     private static void checkCitizenship(JsonNode citizenship) {

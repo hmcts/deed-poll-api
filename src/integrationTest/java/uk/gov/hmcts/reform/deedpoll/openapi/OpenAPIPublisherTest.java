@@ -334,7 +334,7 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
         assertThat(spec.at("/components/schemas/ProcessSettingsResponse/properties").fieldNames()).toIterable()
             .containsExactlyInAnyOrder("referralClaimExpiryMinutes", "reminderIntervalHours", "windowCap",
                 "morningWindowStart", "morningWindowEnd", "afternoonWindowStart", "afternoonWindowEnd",
-                "deletionGraceDays", "revision", "updatedAt", "updatedBy");
+                "deletionGraceDays", "draftRetentionDays", "revision", "updatedAt", "updatedBy");
         JsonNode body = spec.at("/components/schemas/UpdateProcessSettingsRequest");
         assertThat(body.get("required")).extracting(JsonNode::asText)
             .containsExactlyInAnyOrder("referralClaimExpiryMinutes", "revision");

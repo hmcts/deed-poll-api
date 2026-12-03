@@ -239,4 +239,40 @@ class CitizenApplicationControllerTest extends AbstractPostgresContainerTest {
         mvc.perform(as(get(PATH))).andExpect(jsonPath("$.length()").value(1));
         mvc.perform(as(get(PATH + "/" + mine))).andExpect(status().isOk());
     }
+
+    @Test
+    @DisplayName("expiry follows the setting at each save; a later change moves no existing draft; 90 days is the cap")
+    void retention() throws Exception {
+        try {
+            jdbc.update("UPDATE deedpoll_process_settings SET draft_retention_days = 10 WHERE id = 1");
+            String id = create(FIRST);
+            assertThat(days(id)).isBetween(9.99, 10.0);
+
+            jdbc.update("UPDATE deedpoll_process_settings SET draft_retention_days = 60 WHERE id = 1");
+            assertThat(days(id)).as("a later change moves nothing").isBetween(9.99, 10.0);
+
+            mvc.perform(as(patch(PATH + "/" + id)).content("{\"revision\":1,\"answers\":{\"a\":\"b\"}}"))
+                .andExpect(status().isOk());
+            assertThat(days(id)).as("the next save reads the setting then").isBetween(59.99, 60.0);
+
+            jdbc.update("UPDATE deedpoll_citizen_application SET created_at = now() - interval '50 days' "
+                + "WHERE id = ?::uuid", id);
+            mvc.perform(as(patch(PATH + "/" + id)).content("{\"revision\":2,\"answers\":{\"a\":\"c\"}}"))
+                .andExpect(status().isOk());
+            assertThat(days(id)).as("never past created_at + 90 days").isBetween(39.99, 40.0);
+            jdbc.update("UPDATE deedpoll_process_settings SET draft_retention_days = 90 WHERE id = 1");
+            for (int revision = 3; revision < 6; revision++) {
+                mvc.perform(as(patch(PATH + "/" + id)).content(
+                    "{\"revision\":" + revision + ",\"answers\":{\"a\":\"d\"}}")).andExpect(status().isOk());
+            }
+            assertThat(days(id)).as("the cap holds after many saves").isBetween(39.99, 40.0);
+        } finally {
+            jdbc.update("UPDATE deedpoll_process_settings SET draft_retention_days = 30 WHERE id = 1");
+        }
+    }
+
+    private double days(String id) {
+        return jdbc.queryForObject("SELECT extract(epoch FROM (expires_at - now())) / 86400 "
+            + "FROM deedpoll_citizen_application WHERE id = ?::uuid", Double.class, id);
+    }
 }

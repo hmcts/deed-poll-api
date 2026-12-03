@@ -100,6 +100,30 @@ public class CitizenApplicationRepository {
             """, answers, progress, citizenship, retentionDays, maxDays, id, ownerUid);
     }
 
+    /**
+     * Deletes up to {@code batchSize} drafts whose expiry has passed, {@code FOR UPDATE SKIP LOCKED} so concurrent
+     * runs never take one row twice.
+     *
+     * @return how many were deleted
+     */
+    public int deleteExpired(int batchSize) {
+        return jdbc.update("""
+            DELETE FROM deedpoll_citizen_application WHERE id IN (
+                SELECT id FROM deedpoll_citizen_application WHERE expires_at <= now()
+                 ORDER BY expires_at, id LIMIT ? FOR UPDATE SKIP LOCKED)
+            """, batchSize);
+    }
+
+    /**
+     * How many drafts are more than {@code hours} hours past their expiry and still stored.
+     */
+    public int countOverdue(int hours) {
+        Integer count = jdbc.queryForObject(
+            "SELECT count(*) FROM deedpoll_citizen_application WHERE expires_at <= now() - make_interval(hours => ?)",
+            Integer.class, hours);
+        return count == null ? 0 : count;
+    }
+
     public boolean delete(UUID id, String ownerUid) {
         return jdbc.update("DELETE FROM deedpoll_citizen_application WHERE id = ? AND owner_uid = ? "
             + "AND expires_at > now()", id, ownerUid) > 0;

@@ -308,6 +308,13 @@ case_document_am:
 deedpoll:
   # Empty is local only when CLUSTER_NAME is absent. Deployed filesystem storage uses a strict allowlist.
   environment-name: ${ENVIRONMENT_NAME:}
+  citizen:
+    # Deletes citizens' drafts past their expires_at (CitizenDraftExpiry, plan 20261202-citizen-2a-api-drafts). On by
+    # default: reads already refuse an expired draft, and this makes it permanent.
+    draft-expiry:
+      enabled: ${CITIZEN_DRAFT_EXPIRY_ENABLED:true}
+      interval: ${CITIZEN_DRAFT_EXPIRY_INTERVAL:PT15M}
+      batch-size: ${CITIZEN_DRAFT_EXPIRY_BATCH_SIZE:100}
   deletion:
     # The application deletion worker (DeletionCleanup, plan 20261118-dm-application-deletion): it removes a deleted
     # application's filesystem documents and follows its CCD case's disposal. Off until the rollout evidence is

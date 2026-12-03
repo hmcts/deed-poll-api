@@ -150,13 +150,13 @@ git diff --check
   expired draft and an unknown id. `NamespaceSeparationSecurityTest` stays green.
 
 ### Task 3: Retention and expiry
-- [ ] `draft_retention_days` (decision 6) through `ProcessSettings`, `ProcessSettingsService` (a `draftRetention()`
+- [x] `draft_retention_days` (decision 6) through `ProcessSettings`, `ProcessSettingsService` (a `draftRetention()`
   accessor), `ProcessSettingsRepository` and `CaseworkerProcessSettingsController`'s DTOs, optional on the PUT.
-- [ ] `expires_at` set at each save from the setting then, capped at `created_at` + 90 days. Tests: a later change to
+- [x] `expires_at` set at each save from the setting then, capped at `created_at` + 90 days. Tests: a later change to
   the setting does not move an existing draft's `expires_at`; the cap holds after many saves.
-- [ ] `CitizenDraftExpiry` (decision 7) in `P/domain/citizen/`. Tests: it deletes only expired drafts, two concurrent
+- [x] `CitizenDraftExpiry` (decision 7) in `P/domain/citizen/`. Tests: it deletes only expired drafts, two concurrent
   runs never delete one row twice, it is on by default and off when switched off.
-- [ ] `DeletionFinalisation` clears `deed_poll_id` (decision 3), with a test.
+- [x] `DeletionFinalisation` clears `deed_poll_id` (decision 3), with a test.
 
 ### Task 4: Draft documents (only with agreed staging budgets)
 - [ ] Before starting, check `docs/plans/` and `CLAUDE.md` for an agreed citizen staging budget. **If none is

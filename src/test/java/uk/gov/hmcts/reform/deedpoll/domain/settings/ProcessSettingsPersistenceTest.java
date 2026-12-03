@@ -86,7 +86,7 @@ class ProcessSettingsPersistenceTest extends AbstractPostgresContainerTest {
 
         assertThat(settings).isEqualTo(new ProcessSettings(Duration.ofDays(7), Duration.ofHours(48), 10,
             LocalTime.of(7, 0), LocalTime.of(10, 30), LocalTime.of(14, 0), LocalTime.of(14, 30), Duration.ofDays(14),
-            0, null, null));
+            Duration.ofDays(30), 0, null, null));
         assertThat(service.processingWindow()).isEqualTo(Duration.ofMinutes(10080));
         assertThat(service.reminderInterval()).isEqualTo(Duration.ofHours(48));
         assertThat(service.windowCap()).isEqualTo(10);
