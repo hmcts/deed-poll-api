@@ -189,7 +189,7 @@ class GazetteResendsTest extends AbstractPostgresContainerTest {
     }
 
     @Test
-    void aBatchKnownOnlyToV31HistoryHasNoFilesRatherThanNoExistence() {
+    void batchKnownOnlyToV31HistoryHasNoFilesRatherThanNoExistence() {
         UUID legacy = UUID.randomUUID();
         jdbc.update("INSERT INTO deedpoll_gazette_notice_batch VALUES (?, now(), ?, 'Legacy', ?, 0)",
             legacy, SUBJECT, UUID.randomUUID());
