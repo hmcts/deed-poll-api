@@ -396,6 +396,9 @@ deedpoll:
   gazette:
     # Enables provisioned previews and new confirmed sends. Recovery runs independently while disabled.
     enabled: ${GAZETTE_ENABLED:false}
+    # How many days a sent batch's spreadsheets are kept so it can be resent (ADR-0013), from the day it was sent.
+    # 1 to 365; start-up fails otherwise.
+    file-retention-days: ${GAZETTE_FILE_RETENTION_DAYS:90}
   ccd:
     # The CCD identifiers this service is waiting on, and deliberately not the real values: the case type,
     # jurisdiction and system role have not been onboarded, so anything else here would be a guess somebody

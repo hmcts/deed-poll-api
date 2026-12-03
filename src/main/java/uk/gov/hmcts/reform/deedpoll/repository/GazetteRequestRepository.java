@@ -113,6 +113,18 @@ public class GazetteRequestRepository {
             batch, file.kind(), file.filename(), file.caseCount(), file.byteSize(), file.sha256());
     }
 
+    public void fileContent(UUID batch, String kind, byte[] content, String sha256, LocalDateTime expiresAt) {
+        jdbc.update("INSERT INTO deedpoll_gazette_request_file_content (batch_id, kind, content, sha256, expires_at) "
+            + "VALUES (?, ?, ?, ?, ?)", batch, kind, content, sha256, expiresAt);
+    }
+
+    /** The stored workbook, or empty when it was never stored, has expired (swept or not) or the batch is unknown. */
+    public Optional<byte[]> storedContent(UUID batch, String kind, LocalDateTime now) {
+        return jdbc.query("SELECT content FROM deedpoll_gazette_request_file_content "
+            + "WHERE batch_id = ? AND kind = ? AND expires_at > ?",
+            (row, index) -> row.getBytes("content"), batch, kind, now).stream().findFirst();
+    }
+
     public void start(UUID batch, LocalDateTime now) {
         jdbc.update("UPDATE deedpoll_gazette_request SET state = 'Sending', send_started_at = ? WHERE id = ?",
             now, batch);

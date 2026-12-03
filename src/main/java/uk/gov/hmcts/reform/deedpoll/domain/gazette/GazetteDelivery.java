@@ -35,17 +35,23 @@ public class GazetteDelivery {
         GazetteRequest row = reservation.request();
         GazetteRequestLedger.Claim claim = reservation.claim();
         GazetteNotify.Prepared prepared;
+        List<GeneratedGazetteSpreadsheet> files;
         try {
-            prepared = notify.prepare(row, spreadsheets.generateInputs(reservation.inputs()));
+            files = spreadsheets.generateInputs(reservation.inputs());
+            prepared = notify.prepare(row, files);
         } catch (RuntimeException failed) {
             settle(row.id(), () -> ledger.preparationFailed(claim));
             return;
         }
         try {
-            if (!ledger.startSend(claim, prepared.evidence())) {
+            if (!ledger.startSend(claim, files)) {
                 settle(row.id(), () -> ledger.expire(row.id()));
                 return;
             }
+        } catch (GazetteRequestLedger.FilesNotStored unstored) {
+            // Rolled back: nothing was committed, so nothing is sent and the batch is released.
+            settle(row.id(), () -> ledger.preparationFailed(claim));
+            return;
         } catch (RuntimeException unknownCommit) {
             // Commit acknowledgement could have been lost. Never call Notify or erase possible send authority.
             log.warn("Gazette batch {} send authority was not confirmed; recovery required", row.id());

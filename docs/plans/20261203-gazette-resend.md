@@ -128,12 +128,12 @@ git diff --check
 ## Implementation Steps
 
 ### Task 1: Store the files when a batch is sent
-- [ ] The migration for the file-content table (decision 1) and its repository methods in `P/repository/GazetteRequestRepository.java`.
-- [ ] `GazetteRequestLedger.startSend` takes the prepared files and writes their bytes with the evidence in the same
+- [x] The migration for the file-content table (decision 1) and its repository methods in `P/repository/GazetteRequestRepository.java`.
+- [x] `GazetteRequestLedger.startSend` takes the prepared files and writes their bytes with the evidence in the same
   transaction; `GazetteDelivery.deliver` passes them. A failure to store prevents the send (nothing is sent).
-- [ ] `GAZETTE_FILE_RETENTION_DAYS` (decision 2) in `application.yaml`, read once and range-checked at start-up.
-- [ ] Update the `GazetteInput` javadoc, which says nothing is persisted, to say what is now true.
-- [ ] Tests: the bytes round-trip and match their `sha256`; a NotSent batch stores none; a storage failure sends nothing
+- [x] `GAZETTE_FILE_RETENTION_DAYS` (decision 2) in `application.yaml`, read once and range-checked at start-up.
+- [x] Update the `GazetteInput` javadoc, which says nothing is persisted, to say what is now true.
+- [x] Tests: the bytes round-trip and match their `sha256`; a NotSent batch stores none; a storage failure sends nothing
   and leaves the batch NotSent; an out-of-range retention refuses to start.
 
 ### Task 2: Delete the files after the retention period

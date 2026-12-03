@@ -60,6 +60,8 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
     @Autowired
     private JdbcTemplate jdbc;
     @Autowired
+    private uk.gov.hmcts.reform.deedpoll.repository.GazetteRequestRepository requestRepository;
+    @Autowired
     private DeedPollService cases;
     @Autowired
     private PlatformTransactionManager transactions;
@@ -89,6 +91,8 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
             jdbc.update("DELETE FROM deedpoll_gazette_notice_batch_case WHERE deed_poll_id = ?", id);
             jdbc.update("DELETE FROM deedpoll_gazette_request_case WHERE deed_poll_id = ?", id);
         }
+        jdbc.update("DELETE FROM deedpoll_gazette_request_file_content WHERE batch_id IN "
+            + "(SELECT id FROM deedpoll_gazette_request WHERE submitted_by_id = ?)", SUBJECT);
         jdbc.update("DELETE FROM deedpoll_gazette_request_file WHERE batch_id IN "
             + "(SELECT id FROM deedpoll_gazette_request WHERE submitted_by_id = ?)", SUBJECT);
         jdbc.update("DELETE FROM deedpoll_gazette_request WHERE submitted_by_id = ?", SUBJECT);
@@ -196,6 +200,59 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
         assertThat(ledger.read(DELIVERY_MANAGER, result.request().id()).state()).isEqualTo(GazetteRequestState.Sending);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_gazette_request_file WHERE batch_id = ?",
             Integer.class, result.request().id())).isEqualTo(2);
+    }
+
+    @Test
+    void sendAuthorityStoresTheBytesWithTheirHashAndAnExpiryFromTheSendDay() {
+        Reservation result = reserve(UUID.randomUUID(), ready("Adult"), ready("Minor"));
+        List<GeneratedGazetteSpreadsheet> sent = files(result);
+        assertThat(ledger.startSend(result.claim(), sent)).isTrue();
+        for (GeneratedGazetteSpreadsheet file : sent) {
+            String kind = GazetteFileEvidence.of(file).kind();
+            assertThat(requestRepository.storedContent(result.request().id(), kind, AuditClock.now()))
+                .hasValueSatisfying(bytes -> assertThat(bytes).isEqualTo(file.content()));
+            assertThat(jdbc.queryForObject("SELECT sha256 = (SELECT sha256 FROM deedpoll_gazette_request_file f "
+                + "WHERE f.batch_id = c.batch_id AND f.kind = c.kind) FROM deedpoll_gazette_request_file_content c "
+                + "WHERE batch_id = ? AND kind = ?", Boolean.class, result.request().id(), kind)).isTrue();
+        }
+        assertThat(jdbc.queryForObject("SELECT min(expires_at) > now() + interval '89 days' "
+            + "AND max(expires_at) < now() + interval '91 days' FROM deedpoll_gazette_request_file_content "
+            + "WHERE batch_id = ?", Boolean.class, result.request().id())).isTrue();
+    }
+
+    @Test
+    void notSentBatchStoresNoFiles() {
+        Reservation result = reserve(UUID.randomUUID(), ready("Adult"));
+        assertThat(ledger.preparationFailed(result.claim())).isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_gazette_request_file_content WHERE batch_id = ?",
+            Integer.class, result.request().id())).isZero();
+    }
+
+    @Test
+    void failureToStoreTheFilesGrantsNoSendAuthorityAndRollsBackEverything() {
+        Reservation result = reserve(UUID.randomUUID(), ready("Adult"));
+        jdbc.execute("ALTER TABLE deedpoll_gazette_request_file_content ADD CONSTRAINT gazette_test_refuse "
+            + "CHECK (false) NOT VALID");
+        try {
+            assertThatThrownBy(() -> ledger.startSend(result.claim(), files(result)))
+                .isInstanceOf(GazetteRequestLedger.FilesNotStored.class);
+        } finally {
+            jdbc.execute("ALTER TABLE deedpoll_gazette_request_file_content DROP CONSTRAINT gazette_test_refuse");
+        }
+        assertThat(state(result)).isEqualTo(GazetteRequestState.Preparing);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_gazette_request_file WHERE batch_id = ?",
+            Integer.class, result.request().id())).isZero();
+        assertThat(ledger.preparationFailed(result.claim())).isTrue();
+        assertThat(state(result)).isEqualTo(GazetteRequestState.NotSent);
+    }
+
+    @Test
+    void expiredRowIsNotReadEvenBeforeTheSweepReachesIt() {
+        Reservation result = reserve(UUID.randomUUID(), ready("Adult"));
+        assertThat(ledger.startSend(result.claim(), files(result))).isTrue();
+        jdbc.update("UPDATE deedpoll_gazette_request_file_content SET expires_at = now() - interval '1 second' "
+            + "WHERE batch_id = ?", result.request().id());
+        assertThat(requestRepository.storedContent(result.request().id(), "adult", AuditClock.now())).isEmpty();
     }
 
     @Test
@@ -570,12 +627,13 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
             Object.class, id);
     }
 
-    private static GazetteFileEvidence file(String kind, int count) {
-        return new GazetteFileEvidence(kind, count, 200, "0".repeat(64));
+    private static GeneratedGazetteSpreadsheet file(String kind, int count) {
+        return new GeneratedGazetteSpreadsheet("gazette-" + kind + ".xlsx", count,
+            ("workbook-" + kind + "-" + count).getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
-    private static List<GazetteFileEvidence> files(Reservation row) {
-        List<GazetteFileEvidence> result = new ArrayList<>();
+    private static List<GeneratedGazetteSpreadsheet> files(Reservation row) {
+        List<GeneratedGazetteSpreadsheet> result = new ArrayList<>();
         if (row.request().adultCount() > 0) {
             result.add(file("adult", row.request().adultCount()));
         }
