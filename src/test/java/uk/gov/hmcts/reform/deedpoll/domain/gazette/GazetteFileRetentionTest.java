@@ -18,8 +18,10 @@ class GazetteFileRetentionTest {
 
     @Test
     void theBoundsAreInclusiveAndCountedFromTheSendDay() {
-        assertThat(new GazetteFileRetention(1).days()).isEqualTo(1);
-        assertThat(new GazetteFileRetention(365).days()).isEqualTo(365);
+        assertThat(new GazetteFileRetention(1).expiryFrom(LocalDateTime.of(2026, 12, 3, 10, 0)))
+            .isEqualTo(LocalDateTime.of(2026, 12, 4, 10, 0));
+        assertThat(new GazetteFileRetention(365).expiryFrom(LocalDateTime.of(2026, 12, 3, 10, 0)))
+            .isEqualTo(LocalDateTime.of(2027, 12, 3, 10, 0));
         assertThat(new GazetteFileRetention(90).expiryFrom(LocalDateTime.of(2026, 12, 3, 10, 0)))
             .isEqualTo(LocalDateTime.of(2027, 3, 3, 10, 0));
     }

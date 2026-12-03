@@ -17,10 +17,6 @@ public class GazetteFileRetention {
         this.days = days;
     }
 
-    public int days() {
-        return days;
-    }
-
     /** The day the files are deleted, counted from the day the batch was sent. */
     public LocalDateTime expiryFrom(LocalDateTime sentAt) {
         return sentAt.plusDays(days);

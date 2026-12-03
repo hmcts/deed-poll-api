@@ -23,7 +23,7 @@ public class GazetteStatusRepository {
             adult_count + minor_count AS case_count, adult_count, minor_count,
             CASE WHEN state = 'Sent' THEN settled_at END AS sent_at, failure_code,
             (SELECT min(c.expires_at) FROM deedpoll_gazette_request_file_content c
-                WHERE c.batch_id = r.id AND c.expires_at > (now() AT TIME ZONE 'UTC')) AS files_until,
+                WHERE r.state = 'Sent' AND c.batch_id = r.id AND c.expires_at > (now() AT TIME ZONE 'UTC')) AS files_until,
             (SELECT count(*) FROM deedpoll_gazette_resend s WHERE s.batch_id = r.id) AS resend_count
         FROM deedpoll_gazette_request r
         """;

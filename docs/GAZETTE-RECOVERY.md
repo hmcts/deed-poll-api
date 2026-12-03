@@ -66,7 +66,7 @@ recipient, template ID, reply-to ID and retention are frozen at admission.
 | Sending | Send authority committed; email may have been accepted | Wait/check status. Never create a replacement request. |
 | Sent | Provider acceptance and local case/history/notes committed | Delivery/publication are not established. If the links expired, resend while the files are held (see Resending a Sent batch). |
 | NotSent | Preparation failed, pre-send lease expired, or explicit 400/403/429 refusal committed | Correct the cause, then start a fresh preview/confirmation with a new key. The original key remains terminal. |
-| Uncertain | Acceptance cannot be safely settled or excluded | Investigate; case reservations remain held. No automatic resend or repair endpoint exists. |
+| Uncertain | Acceptance cannot be safely settled or excluded | Investigate; case reservations remain held. No automatic resend or repair endpoint exists; the manual resend applies to `Sent` batches only. |
 
 The owner lease is five minutes. Every minute the recovery scanner selects at most
 25 expired Preparing/Sending rows, oldest lease then batch UUID, and settles each
@@ -92,7 +92,7 @@ the request to Sent. Expiry alone does not stop the original process.
    prerequisite. If a receipt could not be persisted, the correlation log contains
    only batch UUID, provider UUID and template version, without email content.
 3. Preserve the investigation reference and findings. Do not reset state, send-start,
-   owner, request key or reservations with SQL. No UI or scheduled resend is supplied.
+   owner, request key or reservations with SQL. No scheduled resend is supplied; a `Sent` batch can be resent by `POST /caseworker/gazette-notices/{batchId}/resends`.
    Proven acceptance may justify separately reviewed local reconciliation without
    sending; proven non-acceptance may justify separately reviewed reservation release.
    Fence/quiesce the original worker before either action.
