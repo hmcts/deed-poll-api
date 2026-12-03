@@ -28,7 +28,8 @@ public enum RateLimitBucket {
                           new Route(HttpMethod.POST, "/caseworker/gazette-notice-previews"))),
     EMAIL_SEND("email-send", 20, Duration.ofHours(1),
                List.of(new Route(HttpMethod.POST, "/caseworker/cases/{id}/emails/{template}"),
-                       new Route(HttpMethod.POST, "/caseworker/gazette-notices"))),
+                       new Route(HttpMethod.POST, "/caseworker/gazette-notices"),
+                       new Route(HttpMethod.POST, "/caseworker/gazette-notices/{batchId}/resends"))),
     UPLOAD("upload", 30, Duration.ofMinutes(10),
            List.of(new Route(HttpMethod.POST, "/caseworker/cases/{id}/documents")));
 

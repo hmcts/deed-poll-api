@@ -7,7 +7,7 @@ import java.util.UUID;
 public record GazetteBatchStatus(UUID batchId, GazetteRequestState state, LocalDateTime submittedAt,
                                  String submittedBy, String recipientEmail, Integer recipientRevision,
                                  int caseCount, Integer adultCount, Integer minorCount, LocalDateTime sentAt,
-                                 FailureCode failureCode) {
+                                 FailureCode failureCode, LocalDateTime filesAvailableUntil, int resendCount) {
     public enum FailureCode {
         PREPARATION_FAILED, CONFIGURATION_INVALID, PROVIDER_REFUSED, PRE_SEND_EXPIRED, SEND_OUTCOME_UNKNOWN
     }

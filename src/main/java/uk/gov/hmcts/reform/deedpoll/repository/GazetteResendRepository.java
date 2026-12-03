@@ -3,9 +3,11 @@ package uk.gov.hmcts.reform.deedpoll.repository;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
+import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteBatchStatus;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteDeliveryConfiguration;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteRequestState;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteResend;
+import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteResendStatus;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GeneratedGazetteSpreadsheet;
 
 import java.time.LocalDateTime;
@@ -53,6 +55,28 @@ public class GazetteResendRepository {
     public List<GazetteResend> forBatch(UUID batch) {
         return jdbc.query("SELECT * FROM deedpoll_gazette_resend WHERE batch_id = ? "
             + "ORDER BY submitted_at DESC, id", ROW, batch);
+    }
+
+    public boolean batchExists(UUID batch) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+            "SELECT EXISTS (SELECT 1 FROM deedpoll_gazette_request WHERE id = ?)", Boolean.class, batch));
+    }
+
+    /**
+     * Public facts of a batch's resends, newest first; one resend when {@code resend} is given.
+     */
+    public List<GazetteResendStatus> statuses(UUID batch, UUID resend) {
+        return jdbc.query("""
+            SELECT id, state, submitted_at, submitted_by_name, recipient_email,
+                CASE WHEN state = 'Sent' THEN settled_at END AS sent_at, failure_code
+            FROM deedpoll_gazette_resend
+            WHERE batch_id = ? AND (?::uuid IS NULL OR id = ?::uuid)
+            ORDER BY submitted_at DESC, id
+            """, (row, index) -> new GazetteResendStatus(row.getObject("id", UUID.class),
+            GazetteRequestState.valueOf(row.getString("state")), row.getObject("submitted_at", LocalDateTime.class),
+            row.getString("submitted_by_name"), row.getString("recipient_email"),
+            row.getObject("sent_at", LocalDateTime.class), row.getString("failure_code") == null ? null
+                : GazetteBatchStatus.FailureCode.valueOf(row.getString("failure_code"))), batch, resend, resend);
     }
 
     public boolean live(UUID batch) {

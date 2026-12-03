@@ -21,8 +21,11 @@ public class GazetteStatusRepository {
     private static final String REQUEST = """
         SELECT id, state, submitted_at, submitted_by_name, recipient_email, recipient_revision,
             adult_count + minor_count AS case_count, adult_count, minor_count,
-            CASE WHEN state = 'Sent' THEN settled_at END AS sent_at, failure_code
-        FROM deedpoll_gazette_request
+            CASE WHEN state = 'Sent' THEN settled_at END AS sent_at, failure_code,
+            (SELECT min(c.expires_at) FROM deedpoll_gazette_request_file_content c
+                WHERE c.batch_id = r.id AND c.expires_at > (now() AT TIME ZONE 'UTC')) AS files_until,
+            (SELECT count(*) FROM deedpoll_gazette_resend s WHERE s.batch_id = r.id) AS resend_count
+        FROM deedpoll_gazette_request r
         """;
     /*
       Each statement is a compile-time constant, one per variant, rather than SQL concatenated at runtime: the
@@ -32,7 +35,7 @@ public class GazetteStatusRepository {
     private static final String COUNT_ALL = "SELECT count(*) FROM deedpoll_gazette_request";
     private static final String COUNT_IN_STATE = COUNT_ALL + " WHERE state = ?";
     private static final String LIST_ALL = REQUEST + PAGE;
-    private static final String LIST_IN_STATE = REQUEST + " WHERE state = ?" + PAGE;
+    private static final String LIST_IN_STATE = REQUEST + " WHERE r.state = ?" + PAGE;
     private static final String REQUEST_MEMBER_COUNT =
         "SELECT count(*) FROM deedpoll_gazette_request_case WHERE batch_id = ?";
     private static final String REQUEST_MEMBERS = "SELECT deed_poll_id, reference_number "
@@ -49,7 +52,8 @@ public class GazetteStatusRepository {
         row.getString("recipient_email"), row.getObject("recipient_revision", Integer.class), row.getInt("case_count"),
         row.getObject("adult_count", Integer.class), row.getObject("minor_count", Integer.class),
         row.getObject("sent_at", LocalDateTime.class), row.getString("failure_code") == null ? null
-            : GazetteBatchStatus.FailureCode.valueOf(row.getString("failure_code")));
+            : GazetteBatchStatus.FailureCode.valueOf(row.getString("failure_code")),
+        row.getObject("files_until", LocalDateTime.class), row.getInt("resend_count"));
     private final JdbcTemplate jdbc;
 
     public GazetteStatusRepository(JdbcTemplate jdbc) {
@@ -66,14 +70,15 @@ public class GazetteStatusRepository {
     }
 
     public Optional<GazetteBatchStatus> detail(UUID id) {
-        Optional<GazetteBatchStatus> request = jdbc.query(REQUEST + " WHERE id = ?", ROW, id).stream().findFirst();
+        Optional<GazetteBatchStatus> request = jdbc.query(REQUEST + " WHERE r.id = ?", ROW, id).stream().findFirst();
         if (request.isPresent()) {
             return request;
         }
         return jdbc.query("""
             SELECT id, 'Sent' AS state, NULL::timestamp AS submitted_at, NULL::text AS submitted_by_name,
                 NULL::text AS recipient_email, NULL::integer AS recipient_revision, case_count,
-                NULL::integer AS adult_count, NULL::integer AS minor_count, sent_at, NULL::text AS failure_code
+                NULL::integer AS adult_count, NULL::integer AS minor_count, sent_at, NULL::text AS failure_code,
+                NULL::timestamp AS files_until, 0 AS resend_count
             FROM deedpoll_gazette_notice_batch WHERE id = ?
             """, ROW, id).stream().findFirst();
     }

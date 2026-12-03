@@ -158,12 +158,12 @@ git diff --check
   and is never retried; an expired lease settles as the original does; notes and audit are written exactly once.
 
 ### Task 5: The HTTP surface
-- [ ] The three operations and the `GazetteStatusResponse` fields (decision 10), the request and response DTOs, the new
+- [x] The three operations and the `GazetteStatusResponse` fields (decision 10), the request and response DTOs, the new
   `AuditAction` and `@AuditedAs`, the `RateLimitBucket` route and its test, and the OpenAPI classes so the refusals and
   the 403 and 429 are published and `openapi.json` is regenerated.
-- [ ] Security tests: Team leader and Delivery Manager allowed; caseworker, judge and legacy admin 403 before any read; no
+- [x] Security tests: Team leader and Delivery Manager allowed; caseworker, judge and legacy admin 403 before any read; no
   token 401; `GAZETTE_ENABLED=false` is 503 `GAZETTE_UNAVAILABLE`.
-- [ ] `WriteEndpointAuditCoverageTest` and `NamespaceSeparationSecurityTest` stay green.
+- [x] `WriteEndpointAuditCoverageTest` and `NamespaceSeparationSecurityTest` stay green.
 
 ### Task 6: Documentation and final measurement
 - [ ] `docs/GAZETTE-RECOVERY.md`: the resend, the stored files and their period, what each state of a resend means, the

@@ -18,8 +18,11 @@ import uk.gov.hmcts.reform.deedpoll.api.GazetteError;
 import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.GazetteMembersResponse;
 import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.GazettePreviewResponse;
 import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.GazetteRequestsResponse;
+import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.GazetteResendResponse;
+import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.GazetteResendsResponse;
 import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.GazetteStatusResponse;
 import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.PreviewGazetteRequest;
+import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.ResendGazetteRequest;
 import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.SubmitGazetteRequest;
 import uk.gov.hmcts.reform.deedpoll.auth.CurrentUsers;
 import uk.gov.hmcts.reform.deedpoll.domain.InvalidInputError;
@@ -29,6 +32,8 @@ import uk.gov.hmcts.reform.deedpoll.domain.auth.CurrentUser;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteBodies;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteDelivery;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazettePreviews;
+import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteResendDelivery;
+import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteResendStatuses;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteRequestState;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteStatuses;
 
@@ -42,9 +47,14 @@ public class CaseworkerGazetteRequestsController {
     private final GazettePreviews previews;
     private final GazetteDelivery delivery;
     private final GazetteStatuses statuses;
+    private final GazetteResendDelivery resendDelivery;
+    private final GazetteResendStatuses resendStatuses;
 
     public CaseworkerGazetteRequestsController(GazettePreviews previews, GazetteDelivery delivery,
-                                               GazetteStatuses statuses) {
+                                               GazetteStatuses statuses, GazetteResendDelivery resendDelivery,
+                                               GazetteResendStatuses resendStatuses) {
+        this.resendDelivery = resendDelivery;
+        this.resendStatuses = resendStatuses;
         this.previews = previews;
         this.delivery = delivery;
         this.statuses = statuses;
@@ -128,6 +138,54 @@ public class CaseworkerGazetteRequestsController {
     public GazetteMembersResponse members(@PathVariable UUID batchId, @RequestParam(required = false) String page,
                                           @RequestParam(required = false) String size) {
         return GazetteMembersResponse.from(statuses.members(CurrentUsers.required(), batchId, page, size));
+    }
+
+    @Operation(operationId = "resendGazetteNotice", summary = "Resend a sent Gazette batch",
+        description = "Requires caseworker-deedpoll-team-leader or caseworker-deedpoll-delivery-manager "
+            + "(ACCESS_GAZETTE). "
+            + "Emails the saved recipient fresh download links to the batch's stored files, while they are held. "
+            + "Refused with 409 BATCH_NOT_SENT, FILES_UNAVAILABLE, RESEND_IN_PROGRESS, RECIPIENT_CHANGED or "
+            + "REQUEST_KEY_REUSED. A resend never changes the batch, its reservations or any case date. "
+            + "202 means Preparing/Sending; 200 means terminal or a repeat. An uncertain resend is never retried "
+            + "automatically; never retry it with a new key.")
+    @ApiResponse(responseCode = "200",
+        content = @Content(schema = @Schema(implementation = GazetteResendResponse.class)))
+    @ApiResponse(responseCode = "202",
+        content = @Content(schema = @Schema(implementation = GazetteResendResponse.class)))
+    @ApiResponse(responseCode = "409", content = @Content(schema = @Schema(implementation = GazetteError.class)))
+    @ApiResponse(responseCode = "503", content = @Content(schema = @Schema(implementation = GazetteError.class)))
+    @AuditedAs(AuditAction.GAZETTE_NOTICE_RESENT)
+    @PostMapping("/gazette-notices/{batchId}/resends")
+    public ResponseEntity<GazetteResendResponse> resend(@PathVariable UUID batchId,
+                                                       @RequestBody ResendGazetteRequest body,
+                                                       @RequestHeader("Idempotency-Key") String header) {
+        CurrentUser caller = gazetteCaller();
+        UUID key = key(header);
+        if (body == null || body.recipientRevision() == null || body.recipientRevision() < 0) {
+            throw new InvalidInputError("recipientRevision must be a non-negative integer.");
+        }
+        UUID resend = resendDelivery.submit(caller, batchId, key, body.recipientRevision());
+        GazetteResendResponse status = GazetteResendResponse.from(resendStatuses.one(caller, batchId, resend));
+        boolean pending = status.state() == GazetteRequestState.Preparing
+            || status.state() == GazetteRequestState.Sending;
+        return ResponseEntity.status(pending ? 202 : 200).location(URI.create(
+            "/caseworker/gazette-notices/" + batchId + "/resends/" + resend)).body(status);
+    }
+
+    @Operation(operationId = "getGazetteNoticeResends", summary = "Read a Gazette batch's resends",
+        description = "Requires caseworker-deedpoll-team-leader or caseworker-deedpoll-delivery-manager "
+            + "(ACCESS_GAZETTE). Newest first.")
+    @GetMapping("/gazette-notices/{batchId}/resends")
+    public GazetteResendsResponse resends(@PathVariable UUID batchId) {
+        return GazetteResendsResponse.from(resendStatuses.list(CurrentUsers.required(), batchId));
+    }
+
+    @Operation(operationId = "getGazetteNoticeResend", summary = "Read one Gazette resend's status",
+        description = "Requires caseworker-deedpoll-team-leader or caseworker-deedpoll-delivery-manager "
+            + "(ACCESS_GAZETTE). Sent means accepted by Notify, not delivered.")
+    @GetMapping("/gazette-notices/{batchId}/resends/{resendId}")
+    public GazetteResendResponse resendDetail(@PathVariable UUID batchId, @PathVariable UUID resendId) {
+        return GazetteResendResponse.from(resendStatuses.one(CurrentUsers.required(), batchId, resendId));
     }
 
     private static CurrentUser gazetteCaller() {

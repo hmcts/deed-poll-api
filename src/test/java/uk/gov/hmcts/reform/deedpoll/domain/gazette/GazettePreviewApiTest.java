@@ -130,6 +130,7 @@ class GazettePreviewApiTest extends AbstractPostgresContainerTest {
             + "(SELECT id FROM deedpoll_gazette_request WHERE submitted_by_id IN (?, ?))", SUBJECT, StubIdam.SUBJECT);
         jdbc.update("DELETE FROM deedpoll_gazette_request_file WHERE batch_id IN "
             + "(SELECT id FROM deedpoll_gazette_request WHERE submitted_by_id IN (?, ?))", SUBJECT, StubIdam.SUBJECT);
+        jdbc.update("DELETE FROM deedpoll_gazette_resend WHERE submitted_by_id IN (?, ?)", SUBJECT, StubIdam.SUBJECT);
         jdbc.update("DELETE FROM deedpoll_gazette_request WHERE submitted_by_id IN (?, ?)", SUBJECT, StubIdam.SUBJECT);
         jdbc.update("DELETE FROM deedpoll_gazette_notice_batch WHERE sent_by_id = ?", SUBJECT);
         for (String id : ownCases) {
@@ -528,7 +529,7 @@ class GazettePreviewApiTest extends AbstractPostgresContainerTest {
         assertThat(json(terminal).fieldNames()).toIterable().containsExactlyInAnyOrder(
             "batchId", "state", "submittedAt",
             "submittedBy", "recipientEmail", "recipientRevision", "caseCount", "adultCount", "minorCount", "sentAt",
-            "failureCode");
+            "failureCode", "filesAvailableUntil", "resendCount");
         authorised(get(REQUESTS).param("state", "NotSent")).andExpect(status().isOk())
             .andExpect(jsonPath("$.requests[0].batchId").value(admitted.request().id().toString()));
     }
