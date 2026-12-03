@@ -130,12 +130,12 @@ git diff --check
 ## Implementation Steps
 
 ### Task 1: The citizen chain authenticates the citizen
-- [ ] `IDAM_CITIZEN_AUDIENCES` in `src/main/resources/application.yaml` and the chart's `values.yaml`
+- [x] `IDAM_CITIZEN_AUDIENCES` in `src/main/resources/application.yaml` and the chart's `values.yaml`
   (`deed-poll-web`), and a citizen `JwtDecoder` built as `IdamJwtDecoder` builds the staff one but with that list.
-- [ ] `citizenFilterChain` in `P/config/SecurityConfiguration.java`: S2S as now, then a resource server with the citizen
+- [x] `citizenFilterChain` in `P/config/SecurityConfiguration.java`: S2S as now, then a resource server with the citizen
   decoder and a converter that reads userinfo through `P/auth/IdamUserInfoClient.java`, takes `uid`, caches it
   (decision 1) and yields `CitizenCaller` (decision 2). Security events as decision 12.
-- [ ] Extend `T/config/CitizenSecurityTest.java`: both credentials pass; S2S alone, bearer alone, a deed-poll-admin
+- [x] Extend `T/config/CitizenSecurityTest.java`: both credentials pass; S2S alone, bearer alone, a deed-poll-admin
   bearer, an expired or wrongly signed bearer, and userinfo without `uid` are 401; another service is 403; IDAM
   unreachable is 5xx; a second request with the same token makes no second userinfo call. New test that a
   `deed-poll-web` bearer on `/caseworker/cases` and `/me` is 401 with no userinfo call (`StubIdam` counts calls).

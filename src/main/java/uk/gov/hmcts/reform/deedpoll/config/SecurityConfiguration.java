@@ -3,13 +3,13 @@ package uk.gov.hmcts.reform.deedpoll.config;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.annotation.Order;
 import org.springframework.core.env.Environment;
 import org.springframework.http.HttpMethod;
-import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -18,9 +18,7 @@ import org.springframework.security.oauth2.jwt.JwtDecoder;
 import org.springframework.security.oauth2.server.resource.web.BearerTokenAuthenticationEntryPoint;
 import org.springframework.security.oauth2.server.resource.web.access.BearerTokenAccessDeniedHandler;
 import org.springframework.security.oauth2.server.resource.web.authentication.BearerTokenAuthenticationFilter;
-import org.springframework.security.web.access.AccessDeniedHandlerImpl;
 import org.springframework.security.web.access.intercept.AuthorizationFilter;
-import org.springframework.security.web.authentication.HttpStatusEntryPoint;
 import org.springframework.security.web.AuthenticationEntryPoint;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher;
@@ -30,6 +28,7 @@ import uk.gov.hmcts.reform.authorisation.generators.AuthTokenGenerator;
 import uk.gov.hmcts.reform.authorisation.validators.ServiceAuthTokenValidator;
 import uk.gov.hmcts.reform.deedpoll.auth.AmRoleSource;
 import uk.gov.hmcts.reform.deedpoll.auth.IdamAuthenticationConverter;
+import uk.gov.hmcts.reform.deedpoll.auth.CitizenAuthenticationConverter;
 import uk.gov.hmcts.reform.deedpoll.auth.IdamDiscovery;
 import uk.gov.hmcts.reform.deedpoll.auth.IdamJwtDecoder;
 import uk.gov.hmcts.reform.deedpoll.auth.IdamProperties;
@@ -58,7 +57,7 @@ import java.util.List;
  * route added tomorrow is then protected by omission rather than protected when someone remembers, and the
  * failure mode of forgetting is silent. The allowlist is infrastructure only -- the Always-On root endpoint,
  * the probes and the published spec -- and every staff route is authenticated because it is not on it.
- * {@code /citizen/**} is not on it either; it is closed by its own chain, which wants a service, not a user.
+ * {@code /citizen/**} is not on it either; it is closed by its own chain, which wants a service and a citizen.
  *
  * <p>Every business route is also inside a {@link StaffArea}, with one named exception:
  * {@link #ANY_AUTHENTICATED_PATHS}, the caller's own {@code GET /me}, which any token may read.
@@ -66,10 +65,10 @@ import java.util.List;
  * <p><strong>Three chains, and the first two are narrow on purpose.</strong> {@code /ccd-persistence/**} is not
  * called by a person through a frontend. Data-store calls it, presenting its own S2S token and forwarding a
  * user's, so it has a chain of its own ({@link #ccdPersistenceFilterChain}) that requires both.
- * {@code /citizen/**} is called by {@code deed-poll-web} for a citizen this service never authenticates, so its
- * chain ({@link #citizenFilterChain}) requires {@code deed_poll_web}'s S2S token and no user: an IDAM bearer there
- * is never read, and on its own is a 401. Every other path, those two's siblings included, is in
- * {@link #securityFilterChain} and requires no S2S at all.
+ * {@code /citizen/**} is called by {@code deed-poll-web} for a citizen, so its
+ * chain ({@link #citizenFilterChain}) requires {@code deed_poll_web}'s S2S token and the citizen's own IDAM bearer,
+ * validated against its own audience list; either alone is a 401. Every other path, those two's siblings included,
+ * is in {@link #securityFilterChain} and requires no S2S at all.
  *
  * <p>A consequence worth knowing: an unknown path answers 401 rather than 404, because authorisation happens
  * before routing. That is the right way round -- which paths exist is not something an unauthenticated caller
@@ -287,13 +286,15 @@ public class SecurityConfiguration {
      *       {@code ServiceAuthorization} with 401, and a verified service outside {@link #CITIZEN_CALLERS} with 403,
      *       before the authorisation filter runs. Built here and never declared as a bean, for the reason
      *       {@link #ccdPersistenceFilterChain} gives.</li>
-     *   <li><strong>No user.</strong> The citizen is anonymous to this service, so there is no resource server: the
-     *       chain never reads {@code Authorization}. An IDAM token on its own is the 401 a missing S2S token gets, and
-     *       one sent beside {@code deed-poll-web}'s is ignored, never resolved into a caller.</li>
+     *   <li><strong>The citizen is the second gate.</strong> A resource server with its own decoder, which accepts
+     *       {@code idam.api.citizen-audiences} ({@code deed-poll-web}) and not the staff audiences, and a converter
+     *       that reads userinfo's {@code uid} (cached per token, five minutes at most). No bearer, a bearer for another
+     *       client or one userinfo gives no {@code uid} is a 401; no role is needed. The principal is a
+     *       {@code CitizenCaller}, never a {@code CurrentUser}.</li>
      * </ul>
      *
-     * <p>{@code RateLimitFilter} is not here: it keys on an IDAM {@code sub}, which this chain has none of. Citizen
-     * rate limiting belongs to the plan that adds the endpoints.
+     * <p>{@code RateLimitFilter} is not here: it keys on an IDAM {@code sub}. Citizen rate limiting belongs to the
+     * plan's later task.
      *
      * <p>The S2S filter's refusals answer before Spring's exception handling and are not logged by
      * {@code SecurityEvents}, as on {@code /ccd-persistence/**}; the library logs its own at INFO and WARN. The
@@ -303,25 +304,35 @@ public class SecurityConfiguration {
     @Bean
     @Order(2)
     @SuppressWarnings("PMD.SignatureDeclareThrowsException")
-    public SecurityFilterChain citizenFilterChain(HttpSecurity http, ServiceAuthorisationApi serviceAuthorisationApi)
+    public SecurityFilterChain citizenFilterChain(HttpSecurity http, ServiceAuthorisationApi serviceAuthorisationApi,
+                                                  IdamDiscovery discovery, IdamProperties idamProperties,
+                                                  IdamUserInfoClient userInfoClient,
+                                                  @Value("${idam.api.citizen-audiences:}")
+                                                  List<String> citizenAudiences)
         throws Exception {
 
         ServiceAuthFilter serviceAuthFilter = new ServiceAuthFilter(
             new ServiceAuthTokenValidator(serviceAuthorisationApi), CITIZEN_CALLERS);
+        AuthenticationEntryPoint citizenEntryPoint = loggingEntryPoint();
 
         return http
             // A path-pattern matcher stated outright, for the reason ccdPersistenceFilterChain gives.
             .securityMatcher(PathPatternRequestMatcher.withDefaults().matcher(CITIZEN_PATH))
-            .addFilterBefore(serviceAuthFilter, AuthorizationFilter.class)
+            .addFilterBefore(serviceAuthFilter, BearerTokenAuthenticationFilter.class)
             .authorizeHttpRequests(requests -> requests
-                // Not an open door: a request reaches this point only once serviceAuthFilter has verified its S2S
-                // token and found the service in CITIZEN_CALLERS. Everything else was answered 401 or 403 above.
                 .dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.ASYNC).permitAll()
-                .anyRequest().permitAll())
+                // The service half is the filter above; this is the citizen half. No role: any citizen the
+                // citizen decoder and userinfo resolved to a uid.
+                .anyRequest().authenticated())
             .exceptionHandling(errors -> errors
-                .authenticationEntryPoint(
-                    new LoggingAuthenticationEntryPoint(new HttpStatusEntryPoint(HttpStatus.UNAUTHORIZED)))
-                .accessDeniedHandler(new LoggingAccessDeniedHandler(new AccessDeniedHandlerImpl())))
+                .authenticationEntryPoint(citizenEntryPoint)
+                .accessDeniedHandler(new LoggingAccessDeniedHandler(new BearerTokenAccessDeniedHandler())))
+            .oauth2ResourceServer(resourceServer -> resourceServer
+                .authenticationEntryPoint(citizenEntryPoint)
+                .jwt(jwt -> jwt
+                    .decoder(new IdamJwtDecoder(discovery, idamProperties, citizenAudiences))
+                    .jwtAuthenticationConverter(
+                        new CitizenAuthenticationConverter(userInfoClient, Clock.systemUTC()))))
             .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
             .csrf(AbstractHttpConfigurer::disable)
             .httpBasic(AbstractHttpConfigurer::disable)
