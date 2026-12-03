@@ -6,6 +6,7 @@ import org.springframework.stereotype.Repository;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteDeliveryConfiguration;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteRequestState;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteResend;
+import uk.gov.hmcts.reform.deedpoll.domain.gazette.GeneratedGazetteSpreadsheet;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -76,5 +77,38 @@ public class GazetteResendRepository {
             row.submittedByName(), row.submittedAt(), row.recipientEmail(), row.recipientRevision(),
             row.configuration().templateId(), row.configuration().replyToId(), row.configuration().retentionWeeks(),
             row.owner(), row.leaseUntil());
+    }
+
+    /** The batch's stored workbooks (unexpired only, whether or not the sweep has reached them), adult first. */
+    public List<GeneratedGazetteSpreadsheet> storedFiles(UUID batch, LocalDateTime now) {
+        return jdbc.query("""
+            SELECT f.filename, f.case_count, c.content FROM deedpoll_gazette_request_file f
+            JOIN deedpoll_gazette_request_file_content c ON c.batch_id = f.batch_id AND c.kind = f.kind
+            WHERE f.batch_id = ? AND c.expires_at > ? ORDER BY f.kind
+            """, (row, index) -> new GeneratedGazetteSpreadsheet(row.getString("filename"), row.getInt("case_count"),
+            row.getBytes("content")), batch, now);
+    }
+
+    /** Candidate read only; expire locks and rechecks each row in its own short transaction. */
+    public List<UUID> expired(LocalDateTime now) {
+        return jdbc.queryForList("""
+            SELECT id FROM deedpoll_gazette_resend
+            WHERE state IN ('Preparing', 'Sending') AND lease_until <= ?
+            ORDER BY lease_until, id LIMIT 25
+            """, UUID.class, now);
+    }
+
+    public void start(UUID id, LocalDateTime now) {
+        jdbc.update("UPDATE deedpoll_gazette_resend SET state = 'Sending', send_started_at = ? WHERE id = ?", now, id);
+    }
+
+    public void finish(UUID id, GazetteRequestState state, String reason, LocalDateTime now) {
+        jdbc.update("UPDATE deedpoll_gazette_resend SET state = ?, failure_code = ?, settled_at = ? WHERE id = ?",
+            state.name(), reason, now, id);
+    }
+
+    public void receipt(UUID id, UUID providerId, Integer version) {
+        jdbc.update("UPDATE deedpoll_gazette_resend SET provider_notification_id = ?, template_version = ? "
+            + "WHERE id = ?", providerId, version, id);
     }
 }

@@ -149,11 +149,11 @@ git diff --check
   `RESEND_IN_PROGRESS`) and that the original batch's row, reservations, history and every case's date are unchanged.
 
 ### Task 4: Deliver, settle and recover a resend
-- [ ] `GazetteResends` delivery reusing `GazetteNotify.prepare`/`send` with the resend's frozen configuration (decision 7),
+- [x] `GazetteResends` delivery reusing `GazetteNotify.prepare`/`send` with the resend's frozen configuration (decision 7),
   the ledger-style commit-before-send, the unknown-outcome handling, and `GazetteRecovery` extended to settle expired
   resends.
-- [ ] The per-case notes and the audit event (decision 8).
-- [ ] Tests: a resend of an adult-only, a minor-only and a mixed batch each uses its own template; the email carries the
+- [x] The per-case notes and the audit event (decision 8).
+- [x] Tests: a resend of an adult-only, a minor-only and a mixed batch each uses its own template; the email carries the
   stored bytes (hash-compared against the original `sha256`); 400/403/429 give NotSent; a 5xx or timeout gives Uncertain
   and is never retried; an expired lease settles as the original does; notes and audit are written exactly once.
 

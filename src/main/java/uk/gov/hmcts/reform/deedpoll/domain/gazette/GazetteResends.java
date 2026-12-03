@@ -5,9 +5,18 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import uk.gov.hmcts.reform.deedpoll.domain.InvalidInputError;
+import uk.gov.hmcts.reform.deedpoll.domain.ConflictError;
 import uk.gov.hmcts.reform.deedpoll.domain.NotFoundError;
+import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditAction;
+import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditActor;
+import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditEntities;
+import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditEntry;
+import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditTrail;
 import uk.gov.hmcts.reform.deedpoll.domain.auth.Capability;
 import uk.gov.hmcts.reform.deedpoll.domain.auth.CurrentUser;
+import uk.gov.hmcts.reform.deedpoll.domain.notes.CreateNoteInput;
+import uk.gov.hmcts.reform.deedpoll.domain.notes.NoteAuthor;
+import uk.gov.hmcts.reform.deedpoll.domain.notes.NoteService;
 import uk.gov.hmcts.reform.deedpoll.entity.AuditClock;
 import uk.gov.hmcts.reform.deedpoll.repository.GazetteRequestRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.GazetteResendRepository;
@@ -18,6 +27,7 @@ import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
+import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -36,9 +46,14 @@ public class GazetteResends {
     private final GazetteResendRepository resends;
     private final GazetteConfiguration configuration;
     private final TransactionTemplate transaction;
+    private final NoteService notes;
+    private final AuditTrail audit;
 
     public GazetteResends(GazetteRequestRepository requests, GazetteResendRepository resends,
-                          GazetteConfiguration configuration, PlatformTransactionManager transactions) {
+                          GazetteConfiguration configuration, PlatformTransactionManager transactions,
+                          NoteService notes, AuditTrail audit) {
+        this.notes = notes;
+        this.audit = audit;
         this.requests = requests;
         this.resends = resends;
         this.configuration = configuration;
@@ -96,6 +111,144 @@ public class GazetteResends {
             resends.insert(row);
             return new Admission(row, new ResendClaim(row.id(), owner));
         });
+    }
+
+    /** Commits send authority once, after the stored files are loaded and encoded; false if the claim is not live. */
+    public boolean startSend(ResendClaim claim) {
+        return commit(() -> {
+            GazetteResend row = owned(claim);
+            if (!active(row, GazetteRequestState.Preparing)) {
+                return false;
+            }
+            resends.start(row.id(), AuditClock.now());
+            return true;
+        });
+    }
+
+    public boolean preparationFailed(ResendClaim claim) {
+        return commit(() -> {
+            GazetteResend row = owned(claim);
+            if (!active(row, GazetteRequestState.Preparing)) {
+                return false;
+            }
+            fail(row, GazetteRequestState.NotSent, "PREPARATION_FAILED");
+            return true;
+        });
+    }
+
+    /** Only the explicitly known refusal statuses prove a started send was not accepted. */
+    public boolean providerRefused(ResendClaim claim, int status) {
+        if (status != 400 && status != 403 && status != 429) {
+            throw new IllegalArgumentException("This status does not prove Notify refused the email");
+        }
+        return commit(() -> {
+            GazetteResend row = owned(claim);
+            if (!active(row, GazetteRequestState.Sending)) {
+                return false;
+            }
+            fail(row, GazetteRequestState.NotSent, "PROVIDER_REFUSED");
+            return true;
+        });
+    }
+
+    public boolean uncertain(ResendClaim claim) {
+        return commit(() -> {
+            GazetteResend row = owned(claim);
+            if (!active(row, GazetteRequestState.Sending)) {
+                return false;
+            }
+            fail(row, GazetteRequestState.Uncertain, "SEND_OUTCOME_UNKNOWN");
+            return true;
+        });
+    }
+
+    /**
+     * Local acceptance settlement; never invokes the provider. Writes one case note and one audit event per case in
+     * the batch, attributed to the resend's admitted submitter, in the settlement's own transaction. Never writes the
+     * batch's row, reservations, history or any case's date.
+     */
+    public boolean sent(ResendClaim claim, UUID providerId, Integer version) {
+        Objects.requireNonNull(providerId);
+        if (version != null && version < 1) {
+            throw new IllegalArgumentException("Invalid provider template version");
+        }
+        return commit(() -> {
+            GazetteResend row = owned(claim);
+            if (row == null) {
+                return false;
+            }
+            if (row.providerNotificationId() != null && (!providerId.equals(row.providerNotificationId())
+                || !Objects.equals(version, row.templateVersion()))) {
+                throw new ConflictError("Conflicting Gazette provider receipt; investigate before any resend.");
+            }
+            if (row.state() == GazetteRequestState.Sent) {
+                return true;
+            }
+            if (row.state() == GazetteRequestState.Sending && !row.leaseUntil().isAfter(AuditClock.now())) {
+                fail(row, GazetteRequestState.Uncertain, "SEND_OUTCOME_UNKNOWN");
+                resends.receipt(row.id(), providerId, version);
+                return false;
+            }
+            if (row.state() == GazetteRequestState.Uncertain) {
+                resends.receipt(row.id(), providerId, version);
+                return false;
+            }
+            if (!active(row, GazetteRequestState.Sending)) {
+                return false;
+            }
+            resends.receipt(row.id(), providerId, version);
+            for (String id : requests.members(row.batchId())) {
+                note(id, row, "London Gazette publication email resent.");
+                audit.record(AuditEntry.of(AuditAction.GAZETTE_NOTICE_RESENT,
+                                           new AuditActor(row.submittedById(), row.submittedByName(), false),
+                                           AuditEntities.GAZETTE_REQUEST, row.batchId().toString(), id)
+                                 .withDetail("batchId", row.batchId().toString()),
+                             List.of());
+            }
+            resends.finish(row.id(), GazetteRequestState.Sent, null, AuditClock.now());
+            return true;
+        });
+    }
+
+    /** One idempotent recovery transition, with the lease rechecked under a row lock. Never calls a sender. */
+    public boolean expire(UUID id) {
+        return commit(() -> {
+            GazetteResend row = resends.read(id, true).orElse(null);
+            if (row == null || row.leaseUntil().isAfter(AuditClock.now())) {
+                return false;
+            }
+            if (row.state() == GazetteRequestState.Preparing) {
+                fail(row, GazetteRequestState.NotSent, "PRE_SEND_EXPIRED");
+                return true;
+            }
+            if (row.state() == GazetteRequestState.Sending) {
+                fail(row, GazetteRequestState.Uncertain, "SEND_OUTCOME_UNKNOWN");
+                return true;
+            }
+            return false;
+        });
+    }
+
+    private GazetteResend owned(ResendClaim claim) {
+        GazetteResend row = resends.read(claim.resendId(), true).orElse(null);
+        return row != null && row.owner().equals(claim.owner()) ? row : null;
+    }
+
+    private static boolean active(GazetteResend row, GazetteRequestState expected) {
+        return row != null && row.state() == expected && row.leaseUntil().isAfter(AuditClock.now());
+    }
+
+    private void fail(GazetteResend row, GazetteRequestState state, String reason) {
+        resends.finish(row.id(), state, reason, AuditClock.now());
+        for (String id : requests.members(row.batchId())) {
+            note(id, row, state == GazetteRequestState.Uncertain
+                ? "London Gazette email outcome is uncertain. Investigate before any resend."
+                : "London Gazette publication request was not sent.");
+        }
+    }
+
+    private void note(String id, GazetteResend row, String text) {
+        notes.createNote(id, new CreateNoteInput(text), NoteAuthor.user(row.submittedByName(), row.submittedById()));
     }
 
     /** Only a fresh admission grants the calling operation a claim; a repeated key never does. */
