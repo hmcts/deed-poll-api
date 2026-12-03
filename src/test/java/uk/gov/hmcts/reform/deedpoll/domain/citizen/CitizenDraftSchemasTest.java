@@ -24,6 +24,8 @@ class CitizenDraftSchemasTest {
             .isInstanceOf(InvalidInputError.class);
         assertThatThrownBy(() -> CitizenDraftSchemas.checkFields("answers", parse("{\"a\":{\"k\":\"\\u0000\"}}"), false))
             .isInstanceOf(InvalidInputError.class);
+        assertThatThrownBy(() -> CitizenDraftSchemas.checkFields("answers", parse("{\"a\":{\"\\u0000\":\"x\"}}"), false))
+            .isInstanceOf(InvalidInputError.class);
         assertThatThrownBy(() -> CitizenDraftSchemas.checkProgress(parse("[\"p\\u0000\"]")))
             .isInstanceOf(InvalidInputError.class);
     }

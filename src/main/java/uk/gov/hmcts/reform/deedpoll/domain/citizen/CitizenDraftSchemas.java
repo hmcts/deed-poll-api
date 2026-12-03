@@ -108,8 +108,8 @@ public final class CitizenDraftSchemas {
             return true;
         }
         if (value.isObject()) {
-            for (JsonNode item : value) {
-                if (!item.isTextual() || !storable(item)) {
+            for (Map.Entry<String, JsonNode> item : value.properties()) {
+                if (item.getKey().indexOf('\u0000') >= 0 || !item.getValue().isTextual() || !storable(item.getValue())) {
                     return false;
                 }
             }
