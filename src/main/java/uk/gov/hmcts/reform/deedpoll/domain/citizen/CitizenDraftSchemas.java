@@ -64,7 +64,7 @@ public final class CitizenDraftSchemas {
         boolean valid = progress != null && progress.isArray() && progress.size() <= MAX_PROGRESS_ENTRIES;
         if (valid) {
             for (JsonNode page : progress) {
-                if (!page.isTextual() || page.asText().isBlank() || page.asText().length() > MAX_PROGRESS_LENGTH) {
+                if (!page.isTextual() || !storable(page) || page.asText().isBlank() || page.asText().length() > MAX_PROGRESS_LENGTH) {
                     valid = false;
                     break;
                 }
@@ -90,13 +90,18 @@ public final class CitizenDraftSchemas {
         return merged;
     }
 
+    /** Postgres jsonb cannot hold a NUL ({@code \u0000}); refuse it here rather than fail the write with a 500. */
+    private static boolean storable(JsonNode text) {
+        return text.asText().indexOf('\u0000') < 0;
+    }
+
     private static boolean validValue(JsonNode value) {
         if (value.isTextual()) {
-            return true;
+            return storable(value);
         }
         if (value.isArray()) {
             for (JsonNode item : value) {
-                if (!item.isTextual()) {
+                if (!item.isTextual() || !storable(item)) {
                     return false;
                 }
             }
@@ -104,7 +109,7 @@ public final class CitizenDraftSchemas {
         }
         if (value.isObject()) {
             for (JsonNode item : value) {
-                if (!item.isTextual()) {
+                if (!item.isTextual() || !storable(item)) {
                     return false;
                 }
             }

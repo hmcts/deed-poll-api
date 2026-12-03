@@ -691,7 +691,7 @@ alone or a bearer for another client is 401; another service is 403. No role is 
   of `masterWindowCap` with no alias: the most referrals sent in one window across every Master, 1–100, 10) and the morning and afternoon windows (`HH:mm` on the quarter hour, `Europe/London`, 07:00–10:30 and
   14:00–14:30, each start before its end and the morning end before the afternoon start), and V50's
   `deletionGraceDays` (1–90, default 14, optional on the PUT; read through `deletionGracePeriod()` at each deletion
-  admission and frozen onto the request, so a change affects only new requests). `ProcessSettingsService`
+  admission and frozen onto the request, so a change affects only new requests), and V58's `draftRetentionDays` (1–90, default 30, optional on the PUT; read through `draftRetention()` at each citizen draft save, which stores `expires_at`, so a change affects only later saves). `ProcessSettingsService`
   reads them through `processingWindow()`, `reminderInterval()`, `windowCap()` and `referralWindows()` with no
   capability check and no cache; `ReferralService` asks `processingWindow()` once per `unassignOverdue`, so a
   Delivery Manager's `PUT` applies at once. Never cache them or reintroduce a property default, and a missing row
