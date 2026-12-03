@@ -434,9 +434,11 @@ Team leader, Delivery Manager and the temporary legacy admin each grant that cap
 Every failure answers the same envelope — `{"error": "...", "errors": [{"field": "...", "message": "..."}]}`
 (`api/ApiError.java`), so a form can render a message against the input it belongs to.
 
-`/citizen/**` exists, is **empty**, and has its own controller and DTO packages. It is reserved for
-`deed-poll-web` and already sits behind an S2S-only gate (below); its first endpoint still needs its own rate
-limiting and OpenAPI security scheme. An ArchUnit rule (`NamespaceSeparationSecurityTest`) is what stops a later plan
+`/citizen/**` has its own controller and DTO packages and is called only by `deed-poll-web`, for a signed-in citizen
+(both credentials, below). Its five operations are the citizen's draft applications (`/citizen/applications`, owned by
+the citizen's IDAM `uid`, kept for the Delivery Manager's draft retention setting and then deleted). They are published
+under the `CitizenAuthorization` and `ServiceAuthorization` security schemes, rate limited per `uid`
+(`docs/RATE-LIMITS.md`) and audited as `CITIZEN_DRAFT_CREATED`, `_DELETED` and `_EXPIRED`, field names only. An ArchUnit rule (`NamespaceSeparationSecurityTest`) is what stops a later plan
 sharing a caseworker DTO into it.
 
 ## Authentication
@@ -500,7 +502,8 @@ Enabling it also needs the outbound S2S settings (`IDAM_S2S_AUTH_URL`, `DEED_POL
 admitting `deed_poll_api`. See `CLAUDE.md` for the activation order.
 
 `/citizen/**` is the second exception, also with a chain of its own: it admits only a verified `deed_poll_web` S2S
-token and never reads an IDAM bearer (a bearer alone is 401; another service's S2S token is 403).
+token **and** the citizen's own IDAM bearer for the `deed-poll-web` client (either alone is 401; another service's S2S
+token is 403).
 
 `/ccd-persistence/**` is the first exception, with a chain of its own: it is where CCD's data-store calls this
 service back, so it admits an S2S token verified as `ccd_data` and nobody else, plus an IDAM user whose role

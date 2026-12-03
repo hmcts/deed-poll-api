@@ -245,6 +245,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
 
     private static List<Matcher> matchers() {
         return Arrays.stream(RateLimitBucket.values())
+            .filter(bucket -> !bucket.citizen())
             .flatMap(bucket -> bucket.routes().stream().map(route -> new Matcher(bucket, route, route.parsed())))
             .toList();
     }

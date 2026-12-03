@@ -293,8 +293,9 @@ public class SecurityConfiguration {
      *       {@code CitizenCaller}, never a {@code CurrentUser}.</li>
      * </ul>
      *
-     * <p>{@code RateLimitFilter} is not here: it keys on an IDAM {@code sub}. Citizen rate limiting belongs to the
-     * plan's later task.
+     * <p>{@link CitizenRateLimitFilter} sits directly after authorisation, keyed on the citizen's {@code uid} (stored
+     * as its SHA-256), so only an admitted request spends. {@code RateLimitFilter} is not here: it keys on a staff
+     * {@code sub} and belongs to {@link #securityFilterChain} alone.
      *
      * <p>The S2S filter's refusals answer before Spring's exception handling and are not logged by
      * {@code SecurityEvents}, as on {@code /ccd-persistence/**}; the library logs its own at INFO and WARN. The
@@ -308,7 +309,10 @@ public class SecurityConfiguration {
                                                   IdamDiscovery discovery, IdamProperties idamProperties,
                                                   IdamUserInfoClient userInfoClient,
                                                   @Value("${idam.api.citizen-audiences:}")
-                                                  List<String> citizenAudiences)
+                                                  List<String> citizenAudiences,
+                                                  ObjectMapper objectMapper,
+                                                  RateLimitProperties rateLimits,
+                                                  RequestBudgetRepository requestBudget)
         throws Exception {
 
         ServiceAuthFilter serviceAuthFilter = new ServiceAuthFilter(
@@ -319,6 +323,8 @@ public class SecurityConfiguration {
             // A path-pattern matcher stated outright, for the reason ccdPersistenceFilterChain gives.
             .securityMatcher(PathPatternRequestMatcher.withDefaults().matcher(CITIZEN_PATH))
             .addFilterBefore(serviceAuthFilter, BearerTokenAuthenticationFilter.class)
+            .addFilterAfter(new CitizenRateLimitFilter(rateLimits, requestBudget, objectMapper, Clock.systemUTC()),
+                            AuthorizationFilter.class)
             .authorizeHttpRequests(requests -> requests
                 .dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.ASYNC).permitAll()
                 // The service half is the filter above; this is the citizen half. No role: any citizen the

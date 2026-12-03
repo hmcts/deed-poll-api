@@ -9,7 +9,14 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditActor;
+import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditAction;
+import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditEntry;
+import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditTrail;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository;
+
+import java.util.List;
+import java.util.UUID;
 
 /**
  * Deletes citizens' drafts whose {@code expires_at} has passed (plan decision 7). Expiry is a security control: reads
@@ -33,17 +40,30 @@ public class CitizenDraftExpiry {
     static final int OVERDUE_HOURS = 24;
 
     private final CitizenApplicationRepository drafts;
+    private final AuditTrail audit;
     private final TransactionTemplate transaction;
     private final int batchSize;
 
-    public CitizenDraftExpiry(CitizenApplicationRepository drafts, PlatformTransactionManager transactions,
+    public CitizenDraftExpiry(CitizenApplicationRepository drafts, AuditTrail audit,
+                              PlatformTransactionManager transactions,
                               @Value("${deedpoll.citizen.draft-expiry.batch-size:100}") int batchSize) {
         if (batchSize < 1) {
             throw new IllegalArgumentException("deedpoll.citizen.draft-expiry.batch-size must be at least 1");
         }
         this.drafts = drafts;
+        this.audit = audit;
         this.transaction = new TransactionTemplate(transactions);
         this.batchSize = batchSize;
+    }
+
+    /** One batch in the caller's transaction: the deletes and their audit events commit or roll back together. */
+    private int expireBatch() {
+        List<UUID> expired = drafts.deleteExpired(batchSize);
+        for (UUID id : expired) {
+            audit.record(AuditEntry.of(AuditAction.CITIZEN_DRAFT_EXPIRED, AuditActor.system(),
+                CitizenDraftService.AUDIT_ENTITY, id.toString(), null), List.of());
+        }
+        return expired.size();
     }
 
     /**
@@ -58,7 +78,7 @@ public class CitizenDraftExpiry {
         int deleted = 0;
         try {
             for (int batch = 0; batch < MAX_BATCHES_PER_RUN; batch++) {
-                Integer removed = transaction.execute(status -> drafts.deleteExpired(batchSize));
+                Integer removed = transaction.execute(status -> expireBatch());
                 int count = removed == null ? 0 : removed;
                 deleted += count;
                 if (count < batchSize) {

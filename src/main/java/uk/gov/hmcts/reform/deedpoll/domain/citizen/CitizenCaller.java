@@ -26,9 +26,17 @@ public record CitizenCaller(String uid) {
 
     /** A 12-hex-digit prefix of the uid's SHA-256: enough to correlate one citizen's events, not to find them. */
     public String logId() {
+        return digest().substring(0, LOG_ID_BYTES * 2);
+    }
+
+    /**
+     * The uid's whole SHA-256 in hex: what a store that must tell citizens apart keeps instead of the uid, such as
+     * the rate-limit counter.
+     */
+    public String digest() {
         try {
             byte[] digest = MessageDigest.getInstance("SHA-256").digest(uid.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(digest, 0, LOG_ID_BYTES);
+            return HexFormat.of().formatHex(digest);
         } catch (NoSuchAlgorithmException e) {
             throw new IllegalStateException("SHA-256 is always available", e);
         }

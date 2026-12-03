@@ -165,10 +165,10 @@ git diff --check
   following its draft's expiry, and deletion with the draft.
 
 ### Task 5: Rate limits, audit and the published contract
-- [ ] The citizen rate limiter (decision 10) with tests; `docs/RATE-LIMITS.md` updated.
-- [ ] The three `AuditAction`s (decision 11) recorded through `AuditTrail`, with tests that no answer value is written.
-- [ ] The OpenAPI document publishes the citizen operations under `CitizenAuthorization`; the OpenAPI tests updated.
-- [ ] `CLAUDE.md` ("`/citizen/**` has its own chain, and wants a service, not a user", the layout table) and
+- [x] The citizen rate limiter (decision 10) with tests; `docs/RATE-LIMITS.md` updated.
+- [x] The three `AuditAction`s (decision 11) recorded through `AuditTrail`, with tests that no answer value is written.
+- [x] The OpenAPI document publishes the citizen operations under `CitizenAuthorization`; the OpenAPI tests updated.
+- [x] `CLAUDE.md` ("`/citizen/**` has its own chain, and wants a service, not a user", the layout table) and
   `docs/` updated for the citizen surface.
 
 ## Success criteria

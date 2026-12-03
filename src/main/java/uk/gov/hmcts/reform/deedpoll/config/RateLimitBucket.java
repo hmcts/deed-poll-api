@@ -8,8 +8,8 @@ import java.time.Duration;
 import java.util.List;
 
 /**
- * The four budgets {@link RateLimitFilter} spends from, and the six routes that spend them (abuse-limits plan,
- * decision 1).
+ * The staff budgets {@link RateLimitFilter} spends from, and the six routes that spend them (abuse-limits plan,
+ * decision 1), then the two citizen buckets {@link CitizenRateLimitFilter} spends (citizen drafts plan, decision 10).
  *
  * <p>Each route is a method and the controller's own path pattern, written as the controller writes it, so
  * {@code RateLimitRoutesTest} can hold every one to a real handler mapping: a route renamed in a controller and
@@ -31,7 +31,18 @@ public enum RateLimitBucket {
                        new Route(HttpMethod.POST, "/caseworker/gazette-notices"),
                        new Route(HttpMethod.POST, "/caseworker/gazette-notices/{batchId}/resends"))),
     UPLOAD("upload", 30, Duration.ofMinutes(10),
-           List.of(new Route(HttpMethod.POST, "/caseworker/cases/{id}/documents")));
+           List.of(new Route(HttpMethod.POST, "/caseworker/cases/{id}/documents"))),
+    /**
+     * A citizen's draft reads; spent by {@link CitizenRateLimitFilter}, never by the staff filter.
+     */
+    CITIZEN_DRAFT_READ("citizen-draft-read", 300, Duration.ofMinutes(10),
+                       List.of(new Route(HttpMethod.GET, "/citizen/applications"),
+                               new Route(HttpMethod.GET, "/citizen/applications/{id}"))),
+    /** A citizen's draft writes: a page save is one PATCH, so a long journey stays well inside it. */
+    CITIZEN_DRAFT_WRITE("citizen-draft-write", 120, Duration.ofMinutes(10),
+                        List.of(new Route(HttpMethod.POST, "/citizen/applications"),
+                                new Route(HttpMethod.PATCH, "/citizen/applications/{id}"),
+                                new Route(HttpMethod.DELETE, "/citizen/applications/{id}")));
 
     private final String key;
     private final RateLimitProperties.Budget defaultBudget;
@@ -59,6 +70,14 @@ public enum RateLimitBucket {
 
     public List<Route> routes() {
         return routes;
+    }
+
+    /**
+     * Whether this bucket is a citizen's, spent on {@code /citizen/**} by {@link CitizenRateLimitFilter} and keyed on
+     * the citizen's {@code uid}; every other bucket is {@link RateLimitFilter}'s and keyed on a staff {@code sub}.
+     */
+    public boolean citizen() {
+        return routes.stream().allMatch(route -> route.pattern().startsWith("/citizen/"));
     }
 
     /**

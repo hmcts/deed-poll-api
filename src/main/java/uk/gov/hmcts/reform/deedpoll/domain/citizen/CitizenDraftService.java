@@ -8,6 +8,10 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import uk.gov.hmcts.reform.deedpoll.domain.FieldError;
+import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditAction;
+import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditActor;
+import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditEntry;
+import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditTrail;
 import uk.gov.hmcts.reform.deedpoll.domain.InvalidInputError;
 import uk.gov.hmcts.reform.deedpoll.domain.NotFoundError;
 import uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettingsService;
@@ -30,15 +34,20 @@ public class CitizenDraftService {
     /** The words of every missing draft, so none can be told from another. */
     public static final String NOT_FOUND = "Application not found";
 
+    /** The audit entity type of a draft; it has no case. */
+    public static final String AUDIT_ENTITY = "CitizenApplication";
+
     /** A draft is kept at most this long from its creation, however often it is saved. */
     public static final int MAX_LIFETIME_DAYS = 90;
 
     private final CitizenApplicationRepository drafts;
     private final ObjectMapper json;
     private final ProcessSettingsService settings;
+    private final AuditTrail audit;
 
     public CitizenDraftService(CitizenApplicationRepository drafts, ObjectMapper json,
-                               ProcessSettingsService settings) {
+                               ProcessSettingsService settings, AuditTrail audit) {
+        this.audit = audit;
         this.drafts = drafts;
         this.json = json;
         this.settings = settings;
@@ -62,6 +71,10 @@ public class CitizenDraftService {
         }
         UUID id = drafts.insert(caller.uid(), text(answers), text(progress), nullable(citizenship),
             retentionDays());
+        List<String> names = new java.util.ArrayList<>();
+        answers.fieldNames().forEachRemaining(names::add);
+        audit.record(AuditEntry.of(AuditAction.CITIZEN_DRAFT_CREATED, AuditActor.citizen(caller.uid()),
+            AUDIT_ENTITY, id.toString(), null).withFields(names), List.of());
         return view(drafts.find(id, caller.uid()).orElseThrow());
     }
 
@@ -111,6 +124,8 @@ public class CitizenDraftService {
         if (!drafts.delete(id, caller.uid())) {
             throw new NotFoundError(NOT_FOUND);
         }
+        audit.record(AuditEntry.of(AuditAction.CITIZEN_DRAFT_DELETED, AuditActor.citizen(caller.uid()),
+            AUDIT_ENTITY, id.toString(), null), List.of());
     }
 
     /** The Delivery Manager's setting as it is at this save; the repository caps the expiry at the lifetime. */

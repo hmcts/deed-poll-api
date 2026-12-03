@@ -275,4 +275,32 @@ class CitizenApplicationControllerTest extends AbstractPostgresContainerTest {
         return jdbc.queryForObject("SELECT extract(epoch FROM (expires_at - now())) / 86400 "
             + "FROM deedpoll_citizen_application WHERE id = ?::uuid", Double.class, id);
     }
+
+    @Test
+    @DisplayName("a create and a delete are audited under the citizen's uid with field names only; a save is not")
+    void audited() throws Exception {
+        jdbc.update("DELETE FROM deedpoll_audit_event_value WHERE event_id IN (SELECT id FROM deedpoll_audit_event "
+            + "WHERE entity_type = 'CitizenApplication')");
+        String id = create(FIRST);
+        mvc.perform(as(patch(PATH + "/" + id)).content("{\"revision\":1,\"answers\":{\"surname\":\"Smith\"}}"))
+            .andExpect(status().isOk());
+        mvc.perform(as(delete(PATH + "/" + id))).andExpect(status().isNoContent());
+
+        var events = jdbc.queryForList("SELECT action, actor_id, actor_name, fields::text AS fields, "
+            + "coalesce(detail::text, '') AS detail, case_id FROM deedpoll_audit_event "
+            + "WHERE entity_type = 'CitizenApplication' AND entity_id = ? ORDER BY id", id);
+
+        assertThat(events).extracting(e -> e.get("action"))
+            .containsExactly("CITIZEN_DRAFT_CREATED", "CITIZEN_DRAFT_DELETED");
+        assertThat(events).allSatisfy(e -> {
+            assertThat(e.get("actor_id")).isEqualTo(uid);
+            assertThat(e.get("actor_name")).isEqualTo("Citizen");
+            assertThat(e.get("case_id")).isNull();
+            String everything = e.toString();
+            assertThat(everything).doesNotContain("Ann", "High St", "Smith", "a, b");
+        });
+        assertThat((String) events.get(0).get("fields")).contains("forename", "aliases", "address");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_audit_event_value v JOIN deedpoll_audit_event e "
+            + "ON e.id = v.event_id WHERE e.entity_id = ?", Integer.class, id)).isZero();
+    }
 }

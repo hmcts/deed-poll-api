@@ -104,14 +104,15 @@ public class CitizenApplicationRepository {
      * Deletes up to {@code batchSize} drafts whose expiry has passed, {@code FOR UPDATE SKIP LOCKED} so concurrent
      * runs never take one row twice.
      *
-     * @return how many were deleted
+     * @return the ids of the drafts deleted
      */
-    public int deleteExpired(int batchSize) {
-        return jdbc.update("""
+    public List<UUID> deleteExpired(int batchSize) {
+        return jdbc.query("""
             DELETE FROM deedpoll_citizen_application WHERE id IN (
                 SELECT id FROM deedpoll_citizen_application WHERE expires_at <= now()
                  ORDER BY expires_at, id LIMIT ? FOR UPDATE SKIP LOCKED)
-            """, batchSize);
+            RETURNING id
+            """, (rs, i) -> rs.getObject("id", UUID.class), batchSize);
     }
 
     /**
