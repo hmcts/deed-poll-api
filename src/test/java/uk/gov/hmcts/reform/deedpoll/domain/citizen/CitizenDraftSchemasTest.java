@@ -22,9 +22,11 @@ class CitizenDraftSchemasTest {
             .isInstanceOf(InvalidInputError.class);
         assertThatThrownBy(() -> CitizenDraftSchemas.checkFields("answers", parse("{\"a\":[\"x\\u0000\"]}"), false))
             .isInstanceOf(InvalidInputError.class);
-        assertThatThrownBy(() -> CitizenDraftSchemas.checkFields("answers", parse("{\"a\":{\"k\":\"\\u0000\"}}"), false))
+        assertThatThrownBy(() -> CitizenDraftSchemas.checkFields(
+            "answers", parse("{\"a\":{\"k\":\"\\u0000\"}}"), false))
             .isInstanceOf(InvalidInputError.class);
-        assertThatThrownBy(() -> CitizenDraftSchemas.checkFields("answers", parse("{\"a\":{\"\\u0000\":\"x\"}}"), false))
+        assertThatThrownBy(() -> CitizenDraftSchemas.checkFields(
+            "answers", parse("{\"a\":{\"\\u0000\":\"x\"}}"), false))
             .isInstanceOf(InvalidInputError.class);
         assertThatThrownBy(() -> CitizenDraftSchemas.checkProgress(parse("[\"p\\u0000\"]")))
             .isInstanceOf(InvalidInputError.class);
@@ -65,14 +67,14 @@ class CitizenDraftSchemasTest {
 
     @Test
     void sizeCapCountsBytesNotCharacters() throws Exception {
-        String twoByte = "é".repeat(MAX_CHARS());
+        String twoByte = "é".repeat(fewCharsManyBytes());
         JsonNode over = parse("{\"a\":\"" + twoByte + "\"}");
         assertThatThrownBy(() -> CitizenDraftSchemas.checkSize("answers", over)).isInstanceOf(InvalidInputError.class);
         JsonNode under = parse("{\"a\":\"" + "x".repeat(1000) + "\"}");
         assertThatCode(() -> CitizenDraftSchemas.checkSize("answers", under)).doesNotThrowAnyException();
     }
 
-    private static int MAX_CHARS() {
+    private static int fewCharsManyBytes() {
         // fewer characters than the cap, more bytes than it
         return CitizenDraftSchemas.MAX_ANSWER_BYTES / 2 + 100;
     }
