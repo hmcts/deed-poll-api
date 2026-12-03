@@ -81,6 +81,7 @@ public class DeedPollSchema {
         "deedpoll_gazette_reservation",
         "deedpoll_gazette_request_file",
         "deedpoll_gazette_request_file_content",
+        "deedpoll_gazette_resend",
         "deedpoll_audit_event",
         "deedpoll_audit_event_value",
         "deedpoll_request_budget",

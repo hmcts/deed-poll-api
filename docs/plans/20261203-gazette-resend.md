@@ -142,10 +142,10 @@ git diff --check
   false; it is on by default and off when switched off; reads refuse an expired row the sweep has not reached.
 
 ### Task 3: The resend record and its admission
-- [ ] The migration for `deedpoll_gazette_resend` (decision 3), its repository methods and a `GazetteResend` record.
-- [ ] `P/domain/gazette/GazetteResends.java`: admission under the batch's lock, in its own committed transaction, applying
+- [x] The migration for `deedpoll_gazette_resend` (decision 3), its repository methods and a `GazetteResend` record.
+- [x] `P/domain/gazette/GazetteResends.java`: admission under the batch's lock, in its own committed transaction, applying
   decisions 4 to 6 in a fixed order with the refusal codes added to `GazetteRefusal.Code`. Idempotent repeats.
-- [ ] Tests for every refusal and for the repeat, including two concurrent admissions of one batch (one wins, the other is
+- [x] Tests for every refusal and for the repeat, including two concurrent admissions of one batch (one wins, the other is
   `RESEND_IN_PROGRESS`) and that the original batch's row, reservations, history and every case's date are unchanged.
 
 ### Task 4: Deliver, settle and recover a resend
