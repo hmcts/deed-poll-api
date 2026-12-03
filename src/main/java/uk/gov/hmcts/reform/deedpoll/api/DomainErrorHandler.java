@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
+import uk.gov.hmcts.reform.deedpoll.api.citizen.dto.DraftError;
 import uk.gov.hmcts.reform.deedpoll.auth.SecurityEvents;
 import uk.gov.hmcts.reform.deedpoll.domain.ConflictError;
 import uk.gov.hmcts.reform.deedpoll.domain.FieldError;
@@ -24,6 +25,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.InvalidInputError;
 import uk.gov.hmcts.reform.deedpoll.domain.NotFoundError;
 import uk.gov.hmcts.reform.deedpoll.domain.UnauthorizedError;
 import uk.gov.hmcts.reform.deedpoll.domain.UpstreamFailureError;
+import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenDraftConflictError;
 import uk.gov.hmcts.reform.deedpoll.domain.deletion.DeletionConflictError;
 import uk.gov.hmcts.reform.deedpoll.domain.deletion.DeletionFence;
 import uk.gov.hmcts.reform.deedpoll.domain.documents.UploadPolicy;
@@ -191,6 +193,13 @@ public class DomainErrorHandler {
             throw failure;
         }
         return notFound(new NotFoundError(DeletionFence.NOT_FOUND));
+    }
+
+    /** A draft write the draft's state forbids: fixed words and the code a client branches on. */
+    @ExceptionHandler(CitizenDraftConflictError.class)
+    public ResponseEntity<DraftError> draftConflict(CitizenDraftConflictError error) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).cacheControl(CacheControl.noStore())
+            .body(DraftError.from(error));
     }
 
     @ExceptionHandler(ConflictError.class)

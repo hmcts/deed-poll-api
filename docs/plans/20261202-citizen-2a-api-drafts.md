@@ -141,11 +141,11 @@ git diff --check
   `deed-poll-web` bearer on `/caseworker/cases` and `/me` is 401 with no userinfo call (`StubIdam` counts calls).
 
 ### Task 2: Drafts and their operations
-- [ ] The migration (decision 3), an entity or JdbcTemplate repository in `P/repository/`, and a service in
+- [x] The migration (decision 3), an entity or JdbcTemplate repository in `P/repository/`, and a service in
   `P/domain/citizen/` scoped by owner (decision 4).
-- [ ] The five operations (decision 5) in `P/api/citizen/controller/CitizenApplicationController.java` with DTOs in
+- [x] The five operations (decision 5) in `P/api/citizen/controller/CitizenApplicationController.java` with DTOs in
   `P/api/citizen/dto/`; replace the package-info "deliberately empty" text.
-- [ ] Tests against Postgres (`AbstractPostgresContainerTest`): create, read, save with a null removing a field,
+- [x] Tests against Postgres (`AbstractPostgresContainerTest`): create, read, save with a null removing a field,
   stale revision 409, delete, the eleventh draft 409, the size cap, and the same 404 for another citizen's id, an
   expired draft and an unknown id. `NamespaceSeparationSecurityTest` stays green.
 
