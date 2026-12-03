@@ -1,5 +1,6 @@
 package uk.gov.hmcts.reform.deedpoll.domain.gazette;
 
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -47,10 +48,12 @@ public class GazetteRequestLedger {
     private final GazetteConfiguration configuration;
     private final TransactionTemplate transaction;
     private final AuditTrail audit;
+    private final GazetteFileRetention retention;
 
     public GazetteRequestLedger(GazetteRequestRepository requests, DeedPollRepository cases, NoteService notes,
                                 PlatformTransactionManager transactions, GazetteConfiguration configuration,
-                                AuditTrail audit) {
+                                AuditTrail audit, GazetteFileRetention retention) {
+        this.retention = retention;
         this.requests = requests;
         this.cases = cases;
         this.notes = notes;
@@ -147,20 +150,41 @@ public class GazetteRequestLedger {
         return requests.read(id, false).orElseThrow(() -> new NotFoundError("Gazette request not found"));
     }
 
-    /** Commits send authority once, after every required file has been prepared. */
-    public boolean startSend(Claim claim, List<GazetteFileEvidence> files) {
+    /**
+     * Commits send authority once, after every required file has been prepared. The files' bytes are stored in the
+     * same transaction, so a batch that reaches Sending always has them and one that cannot store them never sends.
+     */
+    public boolean startSend(Claim claim, List<GeneratedGazetteSpreadsheet> files) {
+        if (files == null || files.stream().anyMatch(Objects::isNull)) {
+            throw new IllegalArgumentException("Missing Gazette files");
+        }
+        List<GazetteFileEvidence> evidence = files.stream().map(GazetteFileEvidence::of).toList();
         return commit(() -> {
             GazetteRequest row = owned(claim);
             if (!active(row, GazetteRequestState.Preparing)) {
                 return false;
             }
-            requireFiles(row, files);
-            for (GazetteFileEvidence file : files) {
-                requests.file(row.id(), file);
+            requireFiles(row, evidence);
+            LocalDateTime now = AuditClock.now();
+            try {
+                for (int index = 0; index < evidence.size(); index++) {
+                    requests.file(row.id(), evidence.get(index));
+                    requests.fileContent(row.id(), evidence.get(index).kind(), files.get(index).content(),
+                        evidence.get(index).sha256(), retention.expiryFrom(now));
+                }
+            } catch (DataAccessException unstorable) {
+                throw new FilesNotStored();
             }
-            requests.start(row.id(), AuditClock.now());
+            requests.start(row.id(), now);
             return true;
         });
+    }
+
+    /** The files could not be stored; the transaction rolled back, so nothing was sent and nothing can be. */
+    public static final class FilesNotStored extends RuntimeException {
+        FilesNotStored() {
+            super("Gazette files could not be stored");
+        }
     }
 
     public boolean preparationFailed(Claim claim) {

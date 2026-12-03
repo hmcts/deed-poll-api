@@ -9,6 +9,22 @@ public record GazetteFileEvidence(String kind, int caseCount, int byteSize, Stri
         }
     }
 
+    /** The evidence of one prepared workbook: its kind from its name, and its size and SHA-256 from its bytes. */
+    public static GazetteFileEvidence of(GeneratedGazetteSpreadsheet file) {
+        String kind = switch (file.filename()) {
+            case "gazette-adult.xlsx" -> "adult";
+            case "gazette-minor.xlsx" -> "minor";
+            default -> throw new IllegalArgumentException("Unexpected Gazette file");
+        };
+        byte[] bytes = file.content();
+        try {
+            return new GazetteFileEvidence(kind, file.caseCount(), bytes.length,
+                java.util.HexFormat.of().formatHex(java.security.MessageDigest.getInstance("SHA-256").digest(bytes)));
+        } catch (java.security.NoSuchAlgorithmException impossible) {
+            throw new IllegalStateException(impossible);
+        }
+    }
+
     public String filename() {
         return "gazette-" + kind + ".xlsx";
     }

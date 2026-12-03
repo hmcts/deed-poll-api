@@ -65,6 +65,12 @@ public class GazetteRequestRepository {
             "SELECT EXISTS (SELECT 1 FROM deedpoll_gazette_notice_batch WHERE request_id = ?)", Boolean.class, key));
     }
 
+    /** True when V31 history holds a batch with this id, whether or not a V34 request row does. */
+    public boolean legacyBatch(UUID batchId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+            "SELECT EXISTS (SELECT 1 FROM deedpoll_gazette_notice_batch WHERE id = ?)", Boolean.class, batchId));
+    }
+
     public GazetteSettings lockSettings() {
         return jdbc.queryForObject("SELECT * FROM deedpoll_gazette_settings WHERE id = 1 FOR SHARE",
             (row, index) -> new GazetteSettings(row.getString("recipient_email"), row.getInt("revision"),
@@ -111,6 +117,28 @@ public class GazetteRequestRepository {
     public void file(UUID batch, GazetteFileEvidence file) {
         jdbc.update("INSERT INTO deedpoll_gazette_request_file VALUES (?, ?, ?, ?, ?, ?)",
             batch, file.kind(), file.filename(), file.caseCount(), file.byteSize(), file.sha256());
+    }
+
+    public void fileContent(UUID batch, String kind, byte[] content, String sha256, LocalDateTime expiresAt) {
+        jdbc.update("INSERT INTO deedpoll_gazette_request_file_content (batch_id, kind, content, sha256, expires_at) "
+            + "VALUES (?, ?, ?, ?, ?)", batch, kind, content, sha256, expiresAt);
+    }
+
+    /** The stored workbook, or empty when it was never stored, has expired (swept or not) or the batch is unknown. */
+    public Optional<byte[]> storedContent(UUID batch, String kind, LocalDateTime now) {
+        return jdbc.query("SELECT content FROM deedpoll_gazette_request_file_content "
+            + "WHERE batch_id = ? AND kind = ? AND expires_at > ?",
+            (row, index) -> row.getBytes("content"), batch, kind, now).stream().findFirst();
+    }
+
+    /**
+     * Deletes up to {@code limit} stored workbooks whose period has ended, oldest first. The rows are chosen
+     * {@code FOR UPDATE SKIP LOCKED}, so two concurrent runs never take the same row. Must run in a transaction.
+     */
+    public int deleteExpiredContent(LocalDateTime now, int limit) {
+        return jdbc.update("DELETE FROM deedpoll_gazette_request_file_content WHERE (batch_id, kind) IN ("
+            + "SELECT batch_id, kind FROM deedpoll_gazette_request_file_content WHERE expires_at <= ? "
+            + "ORDER BY expires_at, batch_id, kind LIMIT ? FOR UPDATE SKIP LOCKED)", now, limit);
     }
 
     public void start(UUID batch, LocalDateTime now) {

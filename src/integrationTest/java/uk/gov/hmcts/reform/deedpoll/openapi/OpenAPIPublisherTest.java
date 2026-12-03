@@ -261,7 +261,8 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
             .containsExactlyInAnyOrder("caseIds", "selectionFingerprint", "recipientRevision");
         assertThat(spec.at("/components/schemas/GazetteStatusResponse/properties").fieldNames()).toIterable()
             .containsExactlyInAnyOrder("batchId", "state", "submittedAt", "submittedBy", "recipientEmail",
-                "recipientRevision", "caseCount", "adultCount", "minorCount", "sentAt", "failureCode");
+                "recipientRevision", "caseCount", "adultCount", "minorCount", "sentAt", "failureCode",
+                "filesAvailableUntil", "resendCount");
         assertThat(spec.at("/components/schemas/GazettePreviewResponse/properties").fieldNames()).toIterable()
             .containsExactlyInAnyOrder("recipientEmail", "recipientRevision", "caseCount", "adultCount", "minorCount",
                 "cases", "selectionFingerprint", "expiresAt");
@@ -947,6 +948,8 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
         known.add("/caseworker/gazette-notice-requests");
         known.add("/caseworker/gazette-notices/{batchId}");
         known.add("/caseworker/gazette-notices/{batchId}/cases");
+        known.add("/caseworker/gazette-notices/{batchId}/resends");
+        known.add("/caseworker/gazette-notices/{batchId}/resends/{resendId}");
         known.add("/");
         known.add("/me");
 

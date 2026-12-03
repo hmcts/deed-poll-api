@@ -7,6 +7,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import uk.gov.hmcts.reform.deedpoll.entity.AuditClock;
 import uk.gov.hmcts.reform.deedpoll.repository.GazetteRequestRepository;
+import uk.gov.hmcts.reform.deedpoll.repository.GazetteResendRepository;
 
 import java.util.UUID;
 
@@ -17,8 +18,13 @@ import java.util.UUID;
 public class GazetteRecovery {
     private final GazetteRequestRepository requests;
     private final GazetteRequestLedger ledger;
+    private final GazetteResendRepository resendRows;
+    private final GazetteResends resends;
 
-    public GazetteRecovery(GazetteRequestRepository requests, GazetteRequestLedger ledger) {
+    public GazetteRecovery(GazetteRequestRepository requests, GazetteRequestLedger ledger,
+                           GazetteResendRepository resendRows, GazetteResends resends) {
+        this.resendRows = resendRows;
+        this.resends = resends;
         this.requests = requests;
         this.ledger = ledger;
     }
@@ -33,6 +39,13 @@ public class GazetteRecovery {
                 ledger.expire(id);
             } catch (RuntimeException unavailable) {
                 log.warn("Gazette batch {} recovery unconfirmed; retained for a later scan", id);
+            }
+        }
+        for (UUID id : resendRows.expired(AuditClock.now())) {
+            try {
+                resends.expire(id);
+            } catch (RuntimeException unavailable) {
+                log.warn("Gazette resend {} recovery unconfirmed; retained for a later scan", id);
             }
         }
     }

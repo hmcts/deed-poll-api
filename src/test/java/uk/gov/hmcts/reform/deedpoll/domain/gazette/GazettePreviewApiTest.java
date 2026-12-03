@@ -126,8 +126,11 @@ class GazettePreviewApiTest extends AbstractPostgresContainerTest {
             jdbc.update("DELETE FROM deedpoll_gazette_notice_batch_case WHERE deed_poll_id = ?", id);
             jdbc.update("DELETE FROM deedpoll_gazette_request_case WHERE deed_poll_id = ?", id);
         }
+        jdbc.update("DELETE FROM deedpoll_gazette_request_file_content WHERE batch_id IN "
+            + "(SELECT id FROM deedpoll_gazette_request WHERE submitted_by_id IN (?, ?))", SUBJECT, StubIdam.SUBJECT);
         jdbc.update("DELETE FROM deedpoll_gazette_request_file WHERE batch_id IN "
             + "(SELECT id FROM deedpoll_gazette_request WHERE submitted_by_id IN (?, ?))", SUBJECT, StubIdam.SUBJECT);
+        jdbc.update("DELETE FROM deedpoll_gazette_resend WHERE submitted_by_id IN (?, ?)", SUBJECT, StubIdam.SUBJECT);
         jdbc.update("DELETE FROM deedpoll_gazette_request WHERE submitted_by_id IN (?, ?)", SUBJECT, StubIdam.SUBJECT);
         jdbc.update("DELETE FROM deedpoll_gazette_notice_batch WHERE sent_by_id = ?", SUBJECT);
         for (String id : ownCases) {
@@ -265,7 +268,8 @@ class GazettePreviewApiTest extends AbstractPostgresContainerTest {
     private Map<String, List<String>> evidence() {
         Map<String, List<String>> snapshot = new java.util.LinkedHashMap<>();
         for (String table : List.of("deedpoll_gazette_settings", "deedpoll_gazette_request",
-            "deedpoll_gazette_request_case", "deedpoll_gazette_request_file", "deedpoll_gazette_reservation",
+            "deedpoll_gazette_request_case", "deedpoll_gazette_request_file", "deedpoll_gazette_request_file_content",
+            "deedpoll_gazette_reservation",
             "deedpoll_gazette_notice_batch", "deedpoll_gazette_notice_batch_case", "deedpoll_notes",
             "deedpoll_supportingdocument", "deedpoll_notification", "deedpoll_deedpoll")) {
             snapshot.put(table,
@@ -525,7 +529,7 @@ class GazettePreviewApiTest extends AbstractPostgresContainerTest {
         assertThat(json(terminal).fieldNames()).toIterable().containsExactlyInAnyOrder(
             "batchId", "state", "submittedAt",
             "submittedBy", "recipientEmail", "recipientRevision", "caseCount", "adultCount", "minorCount", "sentAt",
-            "failureCode");
+            "failureCode", "filesAvailableUntil", "resendCount");
         authorised(get(REQUESTS).param("state", "NotSent")).andExpect(status().isOk())
             .andExpect(jsonPath("$.requests[0].batchId").value(admitted.request().id().toString()));
     }

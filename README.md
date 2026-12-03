@@ -32,8 +32,8 @@ endpoint (http://localhost:4550/prometheus). Those are the only actuator endpoin
 ## The API surface
 
 Thirty-five caseworker operations across twenty-two paths, plus eight judicial ones on a namespace of their
-own (below), three privileged CCD-attempt ones (see [Repairing attempts](#repairing-attempts)), eight
-Delivery Manager-only Gazette operations (see [Gazette publication foundation](#gazette-publication-foundation)),
+own (below), three privileged CCD-attempt ones (see [Repairing attempts](#repairing-attempts)), eleven
+Gazette operations (Team leader or Delivery Manager, the resend included) (see [Gazette publication foundation](#gazette-publication-foundation)),
 two Delivery Manager-only process-settings operations, three Masters-list and three bank-holiday operations whose
 reads any staff role may call and whose writes need `MANAGE_PROCESS_CONFIG` (see [Process settings](#process-settings)),
 two referral-queue operations that need `ALLOCATE_REFERRALS` (see [The referral queue](#the-referral-queue)),
@@ -474,7 +474,7 @@ to any other authenticated caller, a judge included, before any capability check
 since OWASP plan 01 Task 12 (2026-11-17), which removed report mode and `STAFF_GATE_MODE`.
 Domain capability gates then enforce independently.
 
-All eight Gazette HTTP operations and `GET /caseworker/cases?filter=readyForPublication`, including
+All eleven Gazette HTTP operations and `GET /caseworker/cases?filter=readyForPublication`, including
 its count and saved-query links, require `caseworker-deedpoll-delivery-manager`. Other authenticated
 roles receive 403 before reads, outbox drain or CCD sweep; unauthenticated callers receive 401.
 Ordinary case fields, conditions and visibility are unchanged. Background delivery uses durable
@@ -1168,8 +1168,11 @@ one email with download links. Known refusals (400/403/429) end `NotSent`; ambig
 responses or failed local acceptance settlement stop as `Uncertain`. No request is
 automatically sent again. Recovery runs independently every minute, settling at most
 25 expired requests per pass without calling Notify. It releases expired preparation
-reservations and retains every possible-send reservation. File bytes and upload values
-stay in memory; only file metadata/checksums and provider receipt evidence are stored.
+reservations and retains every possible-send reservation. The prepared workbooks are stored
+(`deedpoll_gazette_request_file_content`) for `GAZETTE_FILE_RETENTION_DAYS` (default 90, 1 to 365) after the send,
+then deleted by a sweep (`GAZETTE_FILE_EXPIRY_*`); `POST /caseworker/gazette-notices/{batchId}/resends` re-sends a
+`Sent` batch's stored files with fresh links to the current recipient, once at a time, never retried after an
+unknown outcome. Upload values stay in memory.
 
 Gazette uses a dedicated HTTP transport with connection retries and redirects disabled,
 a non-replayable body, 5-second connect, 30-second read/write and 60-second call timeouts.

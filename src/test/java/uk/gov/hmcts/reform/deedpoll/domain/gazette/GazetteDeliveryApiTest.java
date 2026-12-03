@@ -131,8 +131,11 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
             jdbc.update("DELETE FROM deedpoll_gazette_notice_batch_case WHERE deed_poll_id = ?", id);
             jdbc.update("DELETE FROM deedpoll_gazette_request_case WHERE deed_poll_id = ?", id);
         }
+        jdbc.update("DELETE FROM deedpoll_gazette_request_file_content WHERE batch_id IN "
+            + "(SELECT id FROM deedpoll_gazette_request WHERE submitted_by_id IN (?, ?))", SUBJECT, StubIdam.SUBJECT);
         jdbc.update("DELETE FROM deedpoll_gazette_request_file WHERE batch_id IN "
             + "(SELECT id FROM deedpoll_gazette_request WHERE submitted_by_id IN (?, ?))", SUBJECT, StubIdam.SUBJECT);
+        jdbc.update("DELETE FROM deedpoll_gazette_resend WHERE submitted_by_id IN (?, ?)", SUBJECT, StubIdam.SUBJECT);
         jdbc.update("DELETE FROM deedpoll_gazette_request WHERE submitted_by_id IN (?, ?)", SUBJECT, StubIdam.SUBJECT);
         jdbc.update("DELETE FROM deedpoll_gazette_notice_batch WHERE sent_by_id IN (?, ?)", SUBJECT, StubIdam.SUBJECT);
         for (String id : ownCases) {
@@ -187,7 +190,7 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
                 Integer.class, id)).isEqualTo(2);
             assertThat(cases.findById(id).orElseThrow().getDateNoticeSentToLondonGazette()).isNotNull();
         }
-        assertThat(result.toString()).doesNotContain("providerNotificationId", "owner", "payloadHash", "file");
+        assertThat(result.toString()).doesNotContain("providerNotificationId", "owner", "payloadHash", "\"file\"");
     }
 
     @ParameterizedTest
@@ -320,7 +323,8 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
             String id = ready("Adult");
             var row = admit(DELIVERY_MANAGER, UUID.randomUUID(), previews.preview(DELIVERY_MANAGER, List.of(id)), id);
             if (index % 2 == 0) {
-                ledger.startSend(row.claim(), List.of(new GazetteFileEvidence("adult", 1, 100, "0".repeat(64))));
+                ledger.startSend(row.claim(), List.of(new GeneratedGazetteSpreadsheet("gazette-adult.xlsx", 1,
+                    new byte[] {1, 2, 3})));
             }
             age(row.request().id());
             batches.add(row.request().id());
@@ -528,6 +532,82 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
 
     private static JsonNode json(ResultActions result) throws Exception {
         return JSON.readTree(result.andReturn().getResponse().getContentAsByteArray());
+    }
+
+    private UUID sentBatchOverHttp() throws Exception {
+        String id = ready("Adult");
+        GazettePreview preview = previews.preview(DELIVERY_MANAGER, List.of(id));
+        JsonNode sent = json(submit(UUID.randomUUID(), preview, id).andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("Sent")));
+        return UUID.fromString(sent.get("batchId").asText());
+    }
+
+    private ResultActions resend(UUID batch, UUID key, int revision) throws Exception {
+        return authorised(post(ROOT + "/" + batch + "/resends").header("Idempotency-Key", key)
+            .contentType("application/json").content("{\"recipientRevision\":" + revision + "}"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"caseworker-deedpoll-team-leader", "caseworker-deedpoll-delivery-manager"})
+    void teamLeaderAndDeliveryManagerResendASentBatchAndReadIt(String role) throws Exception {
+        UUID batch = sentBatchOverHttp();
+        IDAM.stubUserInfo(StubIdam.SUBJECT, "Resender", List.of(role));
+        UUID key = UUID.randomUUID();
+        JsonNode resent = json(resend(batch, key, 1).andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("Sent")).andExpect(jsonPath("$.recipientEmail")
+                .value("gazette@example.com")));
+        String id = resent.get("resendId").asText();
+        resend(batch, key, 1).andExpect(status().isOk()).andExpect(jsonPath("$.resendId").value(id));
+        assertThat(NOTIFY.emailRequests()).hasSize(2);
+        authorised(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(ROOT + "/" + batch
+            + "/resends")).andExpect(status().isOk()).andExpect(jsonPath("$.resends[0].resendId").value(id));
+        authorised(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(ROOT + "/" + batch
+            + "/resends/" + id)).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("Sent"));
+        authorised(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(ROOT + "/" + batch))
+            .andExpect(jsonPath("$.resendCount").value(1)).andExpect(jsonPath("$.filesAvailableUntil").exists());
+        assertThat(resent.toString()).doesNotContain("owner", "payloadHash", "providerNotificationId", "\"file\"");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"caseworker-deedpoll", "caseworker-deedpoll-judicial", "caseworker-deedpoll-admin"})
+    void otherRolesAreRefusedBeforeAnyRead(String role) throws Exception {
+        UUID batch = sentBatchOverHttp();
+        IDAM.stubUserInfo(StubIdam.SUBJECT, "Other", List.of(role));
+        int sends = NOTIFY.emailRequests().size();
+        resend(batch, UUID.randomUUID(), 1).andExpect(status().isForbidden());
+        resend(UUID.randomUUID(), UUID.randomUUID(), 1).andExpect(status().isForbidden());
+        authorised(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(ROOT + "/" + batch
+            + "/resends")).andExpect(status().isForbidden());
+        assertThat(NOTIFY.emailRequests()).hasSize(sends);
+    }
+
+    @Test
+    void resendWithoutATokenIsUnauthorised() throws Exception {
+        mvc.perform(post(ROOT + "/" + UUID.randomUUID() + "/resends").header("Idempotency-Key", UUID.randomUUID())
+            .contentType("application/json").content("{\"recipientRevision\":1}"))
+            .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void resendRefusalsArePublishedAsGazetteErrors() throws Exception {
+        UUID batch = sentBatchOverHttp();
+        resend(batch, UUID.randomUUID(), 7).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("RECIPIENT_CHANGED"));
+        resend(UUID.randomUUID(), UUID.randomUUID(), 1).andExpect(status().isNotFound());
+        org.mockito.Mockito.doThrow(new GazetteRefusal(GazetteRefusal.Code.GAZETTE_UNAVAILABLE))
+            .when(configuration).forGroups(org.mockito.ArgumentMatchers.anyInt(),
+                org.mockito.ArgumentMatchers.anyInt());
+        resend(batch, UUID.randomUUID(), 1).andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.code").value("GAZETTE_UNAVAILABLE"));
+    }
+
+    @Test
+    void resendNeedsTheRevisionAndAKey() throws Exception {
+        UUID batch = sentBatchOverHttp();
+        authorised(post(ROOT + "/" + batch + "/resends").header("Idempotency-Key", UUID.randomUUID())
+            .contentType("application/json").content("{}")).andExpect(status().isBadRequest());
+        authorised(post(ROOT + "/" + batch + "/resends").contentType("application/json")
+            .content("{\"recipientRevision\":1}")).andExpect(status().isBadRequest());
     }
 
     private String ready(String type) {

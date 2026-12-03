@@ -7,7 +7,11 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-/** Immutable mapped inputs, held only in the originating operation's memory, never persisted or returned by HTTP. */
+/**
+ * Immutable mapped inputs, held only in the originating operation's memory, never persisted or returned by HTTP.
+ * The workbooks built from them are kept (ADR-0013): {@code deedpoll_gazette_request_file_content} holds their bytes
+ * for {@code deedpoll.gazette.file-retention-days} so a Sent batch can be resent, but these inputs are not.
+ */
 public record GazetteInput(String caseId, String referenceNumber, String kind, LocalDateTime dateEnroled,
                            String state, boolean publish, LocalDateTime noticeSent, List<Object> values) {
     public GazetteInput {
