@@ -82,8 +82,14 @@ public class GazetteResends {
                 }
                 return new Admission(existing, null);
             }
-            GazetteRequest batch = requests.read(batchId, true)
-                .orElseThrow(() -> new NotFoundError("Gazette batch not found"));
+            GazetteRequest batch = requests.read(batchId, true).orElse(null);
+            if (batch == null) {
+                if (requests.legacyBatch(batchId)) {
+                    // Sent before the request ledger and file storage existed: no files were ever kept.
+                    throw new GazetteRefusal(GazetteRefusal.Code.FILES_UNAVAILABLE);
+                }
+                throw new NotFoundError("Gazette batch not found");
+            }
             if (batch.state() != GazetteRequestState.Sent) {
                 throw new GazetteRefusal(GazetteRefusal.Code.BATCH_NOT_SENT);
             }

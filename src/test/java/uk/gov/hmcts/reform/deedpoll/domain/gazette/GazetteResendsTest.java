@@ -189,6 +189,15 @@ class GazetteResendsTest extends AbstractPostgresContainerTest {
     }
 
     @Test
+    void aBatchKnownOnlyToV31HistoryHasNoFilesRatherThanNoExistence() {
+        UUID legacy = UUID.randomUUID();
+        jdbc.update("INSERT INTO deedpoll_gazette_notice_batch VALUES (?, now(), ?, 'Legacy', ?, 0)",
+            legacy, SUBJECT, UUID.randomUUID());
+        assertThat(refusal(() -> resends.admit(TEAM_LEADER, legacy, UUID.randomUUID(), 1)))
+            .isEqualTo(GazetteRefusal.Code.FILES_UNAVAILABLE);
+    }
+
+    @Test
     void refusesAChangedOrMissingRecipientAndSendsNothing() {
         UUID batch = sentBatch(1, 0);
         assertThat(refusal(() -> resends.admit(TEAM_LEADER, batch, UUID.randomUUID(), 2)))

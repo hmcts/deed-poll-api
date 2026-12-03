@@ -65,6 +65,12 @@ public class GazetteRequestRepository {
             "SELECT EXISTS (SELECT 1 FROM deedpoll_gazette_notice_batch WHERE request_id = ?)", Boolean.class, key));
     }
 
+    /** True when V31 history holds a batch with this id, whether or not a V34 request row does. */
+    public boolean legacyBatch(UUID batchId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+            "SELECT EXISTS (SELECT 1 FROM deedpoll_gazette_notice_batch WHERE id = ?)", Boolean.class, batchId));
+    }
+
     public GazetteSettings lockSettings() {
         return jdbc.queryForObject("SELECT * FROM deedpoll_gazette_settings WHERE id = 1 FOR SHARE",
             (row, index) -> new GazetteSettings(row.getString("recipient_email"), row.getInt("revision"),
