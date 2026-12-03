@@ -159,9 +159,9 @@ git diff --check
 - [x] `DeletionFinalisation` clears `deed_poll_id` (decision 3), with a test.
 
 ### Task 4: Draft documents (only with agreed staging budgets)
-- [ ] Before starting, check `docs/plans/` and `CLAUDE.md` for an agreed citizen staging budget. **If none is
+- [x] (skipped - no agreed citizen staging budget is recorded: CLAUDE.md and 03b say production quotas need release agreement) Before starting, check `docs/plans/` and `CLAUDE.md` for an agreed citizen staging budget. **If none is
   recorded, do not implement this task**: mark it skipped with that reason, and go on to Task 5.
-- [ ] Otherwise decision 8, reusing `OwnedStaging` and `StagingPolicy`, with tests for the caps, the budget, a file
+- [x] (skipped - see above) Otherwise decision 8, reusing `OwnedStaging` and `StagingPolicy`, with tests for the caps, the budget, a file
   following its draft's expiry, and deletion with the draft.
 
 ### Task 5: Rate limits, audit and the published contract
