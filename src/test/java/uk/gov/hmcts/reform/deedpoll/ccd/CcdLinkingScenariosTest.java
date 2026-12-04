@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.github.tomakehurst.wiremock.WireMockServer;
+import com.github.tomakehurst.wiremock.client.ResponseDefinitionBuilder;
 import com.github.tomakehurst.wiremock.extension.ResponseDefinitionTransformerV2;
 import com.github.tomakehurst.wiremock.http.Fault;
 import com.github.tomakehurst.wiremock.http.Request;
@@ -66,6 +67,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.awaitility.Awaitility.await;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
@@ -226,13 +228,13 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("success: one start, one submit, one case, and the attempt Linked -- as the system user, with S2S")
     void success() {
-        String record = record();
+        String caseId = createCaseWithAttempt();
 
-        assertThat(linking.link(record)).isEqualTo(Result.LINKED);
+        assertThat(linking.link(caseId)).isEqualTo(Result.LINKED);
 
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.Linked);
-        assertThat(boundReference(record)).isNotNull();
-        assertThat(submissionMayHaveReached(record)).isTrue();
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.Linked);
+        assertThat(boundReference(caseId)).isNotNull();
+        assertThat(submissionMayHaveReached(caseId)).isTrue();
         assertThat(cases()).isOne();
         assertThat(FAKE.starts.get()).isOne();
         assertThat(FAKE.submits.get()).isOne();
@@ -242,25 +244,25 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
             .withRequestBody(containing("username=" + SYSTEM_USERNAME)));
 
         // And again: nothing is sent for a record already linked.
-        assertThat(linking.link(record)).isEqualTo(Result.ALREADY_LINKED);
+        assertThat(linking.link(caseId)).isEqualTo(Result.ALREADY_LINKED);
         assertThat(FAKE.starts.get()).isOne();
     }
 
     @Test
     @DisplayName("a lost response after CCD committed is read, not retried: AwaitingConfirmation until CCD answers")
     void lostResponseAfterCommit() {
-        String record = record();
+        String caseId = createCaseWithAttempt();
         FAKE.loseSubmitResponse = true;
         FAKE.unreadable.set(1);
 
-        assertThat(linking.link(record)).isEqualTo(Result.CCD_UNANSWERED);
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.AwaitingConfirmation);
-        assertThat(boundReference(record)).isNotNull();
-        assertThat(submissionMayHaveReached(record)).isTrue();
+        assertThat(linking.link(caseId)).isEqualTo(Result.CCD_UNANSWERED);
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.AwaitingConfirmation);
+        assertThat(boundReference(caseId)).isNotNull();
+        assertThat(submissionMayHaveReached(caseId)).isTrue();
 
         // CCD can be read again; reconciliation confirms what the binding said, and nothing was started twice.
         assertThat(linking.reconcileOutstanding()).isOne();
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.Linked);
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.Linked);
         assertThat(cases()).isOne();
         assertThat(FAKE.starts.get()).isOne();
         assertThat(FAKE.submits.get()).isOne();
@@ -270,7 +272,7 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("a handler rollback leaves nothing bound; it waits out the settle window, then is a repair item")
     void handlerRollback() {
-        String record = record();
+        String caseId = createCaseWithAttempt();
         jdbc.execute("""
             CREATE FUNCTION refuse_case_event_for_test() RETURNS trigger LANGUAGE plpgsql AS $$
             BEGIN
@@ -282,24 +284,24 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
               FOR EACH ROW EXECUTE FUNCTION refuse_case_event_for_test()
             """);
         try {
-            assertThat(linking.link(record)).isEqualTo(Result.CCD_UNANSWERED);
+            assertThat(linking.link(caseId)).isEqualTo(Result.CCD_UNANSWERED);
         } finally {
             jdbc.execute("DROP TRIGGER refuse_case_event ON ccd.case_event");
             jdbc.execute("DROP FUNCTION refuse_case_event_for_test()");
         }
-        assertThat(boundReference(record)).isNull();
+        assertThat(boundReference(caseId)).isNull();
         assertThat(cases()).isZero();
 
         // Inside the window a reconciliation only reads again.
         assertThat(linking.reconcileOutstanding()).isOne();
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.AwaitingConfirmation);
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.AwaitingConfirmation);
 
-        ageAttempt(record);
+        ageAttempt(caseId);
         assertThat(linking.reconcileOutstanding()).isOne();
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.NeedsRepair);
-        assertThat(detail(record)).isEqualTo(
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.NeedsRepair);
+        assertThat(detail(caseId)).isEqualTo(
             "No CCD case reference was bound to the record within the settle window");
-        assertThat(linking.link(record)).isEqualTo(Result.NEEDS_REPAIR);
+        assertThat(linking.link(caseId)).isEqualTo(Result.NEEDS_REPAIR);
         assertThat(cases()).isZero();
         assertThat(FAKE.starts.get()).isOne();
         assertThat(FAKE.submits.get()).isOne();
@@ -308,62 +310,62 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("a conflicting existing link is confirmed, not replaced: the record keeps its first case")
     void conflictingExistingLink() {
-        String record = record();
+        String caseId = createCaseWithAttempt();
         long earlier = FAKE.references.incrementAndGet();
         // An earlier submission for the same record lands just before this one: CCD refuses the second with 422.
         FAKE.beforeSubmit = deedPollId -> FAKE.persist(earlier, deedPollId, "earlier-token", null);
 
-        assertThat(linking.link(record)).isEqualTo(Result.LINKED);
+        assertThat(linking.link(caseId)).isEqualTo(Result.LINKED);
 
-        assertThat(boundReference(record)).isEqualTo(String.valueOf(earlier));
+        assertThat(boundReference(caseId)).isEqualTo(String.valueOf(earlier));
         assertThat(cases()).isOne();
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.Linked);
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.Linked);
         assertThat(FAKE.refusals.get()).isOne();
     }
 
     @Test
     @DisplayName("a token refused between start and submit created nothing, so the next due claim starts again, once")
     void tokenExpiryBetweenStartAndSubmit() {
-        String record = record();
+        String caseId = createCaseWithAttempt();
         FAKE.expired.add("token-1");
 
-        assertThat(linking.link(record)).isEqualTo(Result.RETRY_LATER);
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.Pending);
-        assertThat(detail(record)).isEqualTo("Submission refused: CCD answered HTTP 403");
-        assertThat(boundReference(record)).isNull();
+        assertThat(linking.link(caseId)).isEqualTo(Result.RETRY_LATER);
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.Pending);
+        assertThat(detail(caseId)).isEqualTo("Submission refused: CCD answered HTTP 403");
+        assertThat(boundReference(caseId)).isNull();
         assertThat(cases()).isZero();
-        assertThat(submissionMayHaveReached(record)).isTrue();
+        assertThat(submissionMayHaveReached(caseId)).isTrue();
         assertThat(jdbc.queryForObject("""
             SELECT "notBefore" > now() AT TIME ZONE 'UTC' + interval '4 minutes'
               FROM "deedpoll_ccdcreationattempt" WHERE "deedPollId" = ?
-            """, Boolean.class, record)).isTrue();
+            """, Boolean.class, caseId)).isTrue();
 
         // Released with notBefore set: not claimed again, and nothing sent, until it is due.
-        assertThat(linking.link(record)).isEqualTo(Result.RETRY_LATER);
+        assertThat(linking.link(caseId)).isEqualTo(Result.RETRY_LATER);
         assertThat(FAKE.starts.get()).isOne();
 
-        makeDue(record);
-        assertThat(linking.link(record)).isEqualTo(Result.LINKED);
+        makeDue(caseId);
+        assertThat(linking.link(caseId)).isEqualTo(Result.LINKED);
         assertThat(FAKE.starts.get()).isEqualTo(2);
         assertThat(cases()).isOne();
-        assertThat(attempts.live(record)).isEmpty();
+        assertThat(attempts.live(caseId)).isEmpty();
         assertThat(jdbc.queryForObject("""
             SELECT attempts FROM "deedpoll_ccdcreationattempt" WHERE "deedPollId" = ?
-            """, Integer.class, record)).isEqualTo(2);
+            """, Integer.class, caseId)).isEqualTo(2);
     }
 
     @Test
     @DisplayName("an IDAM failure before submission is released, and never marks the attempt as possibly submitted")
     void idamFailureLeavesTheFlagFalse() {
-        String record = record();
+        String caseId = createCaseWithAttempt();
         IDAM.server().stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlPathEqualTo("/o/token"))
             .willReturn(aResponse().withStatus(500)));
 
-        assertThat(linking.link(record)).isEqualTo(Result.RETRY_LATER);
+        assertThat(linking.link(caseId)).isEqualTo(Result.RETRY_LATER);
 
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.Pending);
-        assertThat(detail(record)).startsWith("Failed before submission: ");
-        assertThat(submissionMayHaveReached(record)).isFalse();
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.Pending);
+        assertThat(detail(caseId)).startsWith("Failed before submission: ");
+        assertThat(submissionMayHaveReached(caseId)).isFalse();
         assertThat(FAKE.starts.get()).isZero();
         assertThat(FAKE.submits.get()).isZero();
     }
@@ -371,14 +373,14 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("a refused start is released, and never marks the attempt as possibly submitted")
     void startCaseFailureLeavesTheFlagFalse() {
-        String record = record();
+        String caseId = createCaseWithAttempt();
         FAKE.startStatus = 503;
 
-        assertThat(linking.link(record)).isEqualTo(Result.RETRY_LATER);
+        assertThat(linking.link(caseId)).isEqualTo(Result.RETRY_LATER);
 
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.Pending);
-        assertThat(detail(record)).isEqualTo("Failed before submission: CCD answered HTTP 503");
-        assertThat(submissionMayHaveReached(record)).isFalse();
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.Pending);
+        assertThat(detail(caseId)).isEqualTo("Failed before submission: CCD answered HTTP 503");
+        assertThat(submissionMayHaveReached(caseId)).isFalse();
         assertThat(FAKE.starts.get()).isOne();
         assertThat(FAKE.submits.get()).isZero();
     }
@@ -386,27 +388,27 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("a claim lost between the start and the flag write submits nothing, and leaves the flag false")
     void claimLostBeforeTheFlagSubmitsNothing() {
-        String record = record();
+        String caseId = createCaseWithAttempt();
         // What reconciliation does to a claim it reads as expired, done while the worker waits on startCase.
         FAKE.duringStart = () -> jdbc.update("""
             UPDATE "deedpoll_ccdcreationattempt"
                SET status = 'AwaitingConfirmation', "claimedBy" = NULL, "leaseExpiresAt" = NULL
              WHERE "deedPollId" = ?
-            """, record);
+            """, caseId);
 
-        assertThat(linking.link(record)).isEqualTo(Result.AWAITING_CONFIRMATION);
+        assertThat(linking.link(caseId)).isEqualTo(Result.AWAITING_CONFIRMATION);
 
         assertThat(FAKE.starts.get()).isOne();
         assertThat(FAKE.submits.get()).isZero();
-        assertThat(submissionMayHaveReached(record)).isFalse();
-        assertThat(boundReference(record)).isNull();
+        assertThat(submissionMayHaveReached(caseId)).isFalse();
+        assertThat(boundReference(caseId)).isNull();
         assertThat(cases()).isZero();
     }
 
     @Test
     @DisplayName("two workers racing on one record: one start, one case, one of them LINKED")
     void twoWorkersRace() throws Exception {
-        String record = record();
+        String caseId = createCaseWithAttempt();
         FAKE.startDelay = Duration.ofMillis(500);
         CountDownLatch go = new CountDownLatch(1);
         ExecutorService workers = Executors.newFixedThreadPool(2);
@@ -415,7 +417,7 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
             for (int i = 0; i < 2; i++) {
                 results.add(workers.submit(() -> {
                     go.await();
-                    return linking.link(record);
+                    return linking.link(caseId);
                 }));
             }
             go.countDown();
@@ -431,14 +433,14 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
         }
         assertThat(FAKE.starts.get()).isOne();
         assertThat(cases()).isOne();
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.Linked);
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.Linked);
     }
 
     @Test
     @DisplayName("an expired claim goes to reconciliation, which confirms a submission that did land and starts none")
     void expiredClaimIsReconciled() {
-        String record = record();
-        CcdCreationAttempt attempt = attempts.live(record).orElseThrow();
+        String caseId = createCaseWithAttempt();
+        CcdCreationAttempt attempt = attempts.live(caseId).orElseThrow();
         assertThat(attempts.claim(attempt.getId(), "a-worker-that-died", Duration.ofMinutes(5))).isPresent();
         jdbc.update("""
             UPDATE "deedpoll_ccdcreationattempt" SET "leaseExpiresAt" = "leaseExpiresAt" - interval '1 day'
@@ -446,12 +448,12 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
             """, attempt.getId());
 
         assertThat(linking.reconcileOutstanding()).isOne();
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.AwaitingConfirmation);
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.AwaitingConfirmation);
 
         // The dead worker's submission reaches this service after all.
-        FAKE.persist(FAKE.references.incrementAndGet(), record, "the-dead-workers-token", null);
+        FAKE.persist(FAKE.references.incrementAndGet(), caseId, "the-dead-workers-token", null);
         assertThat(linking.reconcileOutstanding()).isOne();
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.Linked);
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.Linked);
         assertThat(FAKE.starts.get()).isZero();
         assertThat(cases()).isOne();
     }
@@ -459,14 +461,14 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("a case CCD shows under another case type contradicts the binding: repair at once, no second case")
     void contradictedCaseTypeNeedsRepair() {
-        String record = record();
+        String caseId = createCaseWithAttempt();
         FAKE.loseSubmitResponse = true;
         FAKE.caseTypeShown = "SOME_OTHER_CASE_TYPE";
 
-        assertThat(linking.link(record)).isEqualTo(Result.NEEDS_REPAIR);
+        assertThat(linking.link(caseId)).isEqualTo(Result.NEEDS_REPAIR);
 
-        assertThat(detail(record)).isEqualTo("CCD's case does not match the record's binding");
-        assertThat(boundReference(record)).isNotNull();
+        assertThat(detail(caseId)).isEqualTo("CCD's case does not match the record's binding");
+        assertThat(boundReference(caseId)).isNotNull();
         assertThat(cases()).isOne();
         assertThat(FAKE.starts.get()).isOne();
     }
@@ -531,8 +533,8 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("sweep: a bound case CCD cannot read stops reconciliation after one read, and settles nothing")
     void sweepReconciliationStopsOnAnUnreadableCase() throws Exception {
-        String first = record();
-        final String second = record();
+        String first = createCaseWithAttempt();
+        final String second = createCaseWithAttempt();
         FAKE.loseSubmitResponse = true;
         FAKE.unreadable.set(Integer.MAX_VALUE);
         assertThat(linking.link(first)).isEqualTo(Result.CCD_UNANSWERED);
@@ -549,19 +551,19 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("an admin's reconciliation of a bound record is linked by the next list request, starting nothing")
     void reconcileAgainIsLinkedByTheNextListRequest() throws Exception {
-        String record = record();
+        String caseId = createCaseWithAttempt();
         FAKE.loseSubmitResponse = true;
         FAKE.unreadable.set(Integer.MAX_VALUE);
-        assertThat(linking.link(record)).isEqualTo(Result.CCD_UNANSWERED);
-        ageAttempt(record);
+        assertThat(linking.link(caseId)).isEqualTo(Result.CCD_UNANSWERED);
+        ageAttempt(caseId);
         assertThat(linking.reconcileOutstanding()).isOne();
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.NeedsRepair);
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.NeedsRepair);
 
         FAKE.unreadable.set(0);
-        repairs.reconcileAgain(attempts.live(record).orElseThrow().getId().toString(), ADMIN);
+        repairs.reconcileAgain(attempts.live(caseId).orElseThrow().getId().toString(), ADMIN);
         listCases();
 
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.Linked);
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.Linked);
         assertThat(FAKE.starts.get()).isOne();
         assertThat(cases()).isOne();
     }
@@ -569,43 +571,43 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("an admin's reconciliation restarts the settle window: an unbound record waits, not straight back")
     void reconcileAgainRestartsTheSettleWindow() {
-        String record = record();
+        String caseId = createCaseWithAttempt();
         jdbc.update("""
             UPDATE "deedpoll_ccdcreationattempt" SET "status" = 'NeedsRepair' WHERE "deedPollId" = ?
-            """, record);
-        ageAttempt(record);
+            """, caseId);
+        ageAttempt(caseId);
 
-        repairs.reconcileAgain(attempts.live(record).orElseThrow().getId().toString(), ADMIN);
+        repairs.reconcileAgain(attempts.live(caseId).orElseThrow().getId().toString(), ADMIN);
         assertThat(linking.reconcileOutstanding()).isOne();
 
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.AwaitingConfirmation);
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.AwaitingConfirmation);
         assertThat(FAKE.starts.get()).isZero();
     }
 
     @Test
     @DisplayName("an attempt out of tries on refusals can be reconciled, then retried from scratch, and links once")
     void exhaustedOnRefusalsIsRetriedFromScratch() {
-        String record = record();
-        UUID attempt = exhaustOnRefusals(record);
+        String caseId = createCaseWithAttempt();
+        UUID attempt = exhaustOnRefusals(caseId);
 
         // Reconciling first keeps the proof: it finds nothing bound, and gives the attempt back still retryable.
         repairs.reconcileAgain(attempt.toString(), ADMIN);
-        assertThat(provenNothingCreated(record)).isTrue();
-        ageAttempt(record);
+        assertThat(provenNothingCreated(caseId)).isTrue();
+        ageAttempt(caseId);
         assertThat(linking.reconcileOutstanding()).isOne();
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.NeedsRepair);
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.NeedsRepair);
         assertThat(summary(attempt).canRetryFromScratch()).isTrue();
 
         CcdAttemptSummary retried = repairs.retryFromScratch(attempt.toString(), ADMIN);
         assertThat(retried.status()).isEqualTo(CcdCreationAttemptStatus.Pending);
         assertThat(retried.tries()).isZero();
         assertThat(retried.canRetryFromScratch()).isFalse();
-        assertThat(submissionMayHaveReached(record)).as("the attempt's history").isTrue();
-        assertThat(provenNothingCreated(record)).as("the fresh run must earn its own").isFalse();
+        assertThat(submissionMayHaveReached(caseId)).as("the attempt's history").isTrue();
+        assertThat(provenNothingCreated(caseId)).as("the fresh run must earn its own").isFalse();
 
-        assertThat(linking.link(record)).isEqualTo(Result.LINKED);
+        assertThat(linking.link(caseId)).isEqualTo(Result.LINKED);
         assertThat(cases()).isOne();
-        assertThat(boundReference(record)).isNotNull();
+        assertThat(boundReference(caseId)).isNotNull();
         // Every refused try, then the one that linked.
         assertThat(FAKE.starts.get()).isEqualTo(linkingProperties.maxAttempts() + 1);
         assertThat(FAKE.submits.get()).isEqualTo(linkingProperties.maxAttempts() + 1);
@@ -614,8 +616,8 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("after a retry from scratch, an unknown outcome that ends in NeedsRepair is not retried again: a 409")
     void unknownOutcomeAfterARetryIsNotRetriedAgain() {
-        String record = record();
-        UUID attempt = exhaustOnRefusals(record);
+        String caseId = createCaseWithAttempt();
+        UUID attempt = exhaustOnRefusals(caseId);
         repairs.retryFromScratch(attempt.toString(), ADMIN);
 
         // The fresh run's submission gets no answer and binds nothing: nobody can say whether CCD kept a case.
@@ -630,21 +632,22 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
               FOR EACH ROW EXECUTE FUNCTION refuse_case_event_for_test()
             """);
         try {
-            assertThat(linking.link(record)).isEqualTo(Result.CCD_UNANSWERED);
+            assertThat(linking.link(caseId)).isEqualTo(Result.CCD_UNANSWERED);
         } finally {
             jdbc.execute("DROP TRIGGER refuse_case_event ON ccd.case_event");
             jdbc.execute("DROP FUNCTION refuse_case_event_for_test()");
         }
-        ageAttempt(record);
+        ageAttempt(caseId);
         assertThat(linking.reconcileOutstanding()).isOne();
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.NeedsRepair);
-        assertThat(provenNothingCreated(record)).isFalse();
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.NeedsRepair);
+        assertThat(provenNothingCreated(caseId)).isFalse();
         assertThat(summary(attempt).canRetryFromScratch()).isFalse();
 
-        assertThatThrownBy(() -> repairs.retryFromScratch(attempt.toString(), ADMIN))
+        String attemptId = attempt.toString();
+        assertThatThrownBy(() -> repairs.retryFromScratch(attemptId, ADMIN))
             .isInstanceOf(ConflictError.class)
             .hasMessage(CcdAttemptRepairs.MAY_HAVE_REACHED);
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.NeedsRepair);
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.NeedsRepair);
         assertThat(FAKE.starts.get()).isEqualTo(linkingProperties.maxAttempts() + 1);
         assertThat(cases()).isZero();
     }
@@ -653,25 +656,25 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
      * Spends every try of the record's attempt on a refused submission with nothing bound -- an expired event token,
      * which CCD answers 403 -- and checks it lands in NeedsRepair submitted but proven to have created nothing.
      */
-    private UUID exhaustOnRefusals(String record) {
+    private UUID exhaustOnRefusals(String caseId) {
         int tries = linkingProperties.maxAttempts();
         for (int n = 1; n <= tries; n++) {
             FAKE.expired.add("token-" + n);
         }
         for (int n = 1; n < tries; n++) {
-            assertThat(linking.link(record)).isEqualTo(Result.RETRY_LATER);
-            makeDue(record);
+            assertThat(linking.link(caseId)).isEqualTo(Result.RETRY_LATER);
+            makeDue(caseId);
         }
-        assertThat(linking.link(record)).isEqualTo(Result.NEEDS_REPAIR);
+        assertThat(linking.link(caseId)).isEqualTo(Result.NEEDS_REPAIR);
 
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.NeedsRepair);
-        assertThat(detail(record)).isEqualTo("Submission refused: CCD answered HTTP 403; no attempts left");
-        assertThat(submissionMayHaveReached(record)).isTrue();
-        assertThat(provenNothingCreated(record)).isTrue();
-        assertThat(boundReference(record)).isNull();
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.NeedsRepair);
+        assertThat(detail(caseId)).isEqualTo("Submission refused: CCD answered HTTP 403; no attempts left");
+        assertThat(submissionMayHaveReached(caseId)).isTrue();
+        assertThat(provenNothingCreated(caseId)).isTrue();
+        assertThat(boundReference(caseId)).isNull();
         assertThat(cases()).isZero();
         assertThat(FAKE.submits.get()).isEqualTo(tries);
-        UUID attempt = attempts.live(record).orElseThrow().getId();
+        UUID attempt = attempts.live(caseId).orElseThrow().getId();
         assertThat(summary(attempt).canRetryFromScratch()).isTrue();
         return attempt;
     }
@@ -717,12 +720,12 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("timer: one run links a due record with no list request at all")
     void timerLinksWithoutAListRequest() {
-        String record = unlinkedRecord(1);
+        String caseId = unlinkedRecord(1);
 
         timer.run();
 
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.Linked);
-        assertThat(boundReference(record)).isNotNull();
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.Linked);
+        assertThat(boundReference(caseId)).isNotNull();
         assertThat(cases()).isOne();
     }
 
@@ -826,10 +829,10 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("create: the new case is linked to its CCD case before the create answers, with no list request")
     void createLinksWithinTheRequest() throws Exception {
-        String record = createCase().path("id").asText();
+        String caseId = createCase().path("id").asText();
 
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.Linked);
-        assertThat(boundReference(record)).isNotNull();
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.Linked);
+        assertThat(boundReference(caseId)).isNotNull();
         assertThat(cases()).isOne();
         assertThat(FAKE.starts.get()).isOne();
     }
@@ -841,18 +844,18 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
         FAKE.startStatus = 503;
 
         final JsonNode down = createCase();
-        String record = down.path("id").asText();
+        String caseId = down.path("id").asText();
 
         assertThat(withoutIdentity(down)).isEqualTo(withoutIdentity(healthy));
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.Pending);
-        assertThat(tries(record)).isOne();
-        assertThat(boundReference(record)).isNull();
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.Pending);
+        assertThat(tries(caseId)).isOne();
+        assertThat(boundReference(caseId)).isNull();
 
         FAKE.startStatus = 0;
-        makeDue(record);
+        makeDue(caseId);
         timer.run();
 
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.Linked);
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.Linked);
         assertThat(cases()).isEqualTo(2);
     }
 
@@ -877,28 +880,53 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
     void createIsBoundedWhenCcdStalls() throws Exception {
         final Duration stall = CREATE_MAX_WAIT.multipliedBy(2);
         FAKE.startDelay = stall;
-        String record = null;
+        String caseId = null;
+        final long started = System.nanoTime();
+        Throwable failure = null;
         try {
-            long started = System.nanoTime();
-            record = createCase().path("id").asText();
+            caseId = createCase().path("id").asText();
             Duration took = Duration.ofNanos(System.nanoTime() - started);
 
             assertThat(took).isLessThan(stall);
-            assertThat(boundReference(record)).isNull();
+            assertThat(boundReference(caseId)).isNull();
+        } catch (Throwable thrown) {
+            failure = thrown;
+            throw thrown;
         } finally {
             // Carried on in the background: wait for it whatever the assertions above said, so a failure here
-            // cannot leave a link running into the next test's clean-up.
-            long deadline = System.nanoTime() + Duration.ofSeconds(20).toNanos();
-            while (record != null && status(record) != CcdCreationAttemptStatus.Linked
-                && System.nanoTime() < deadline) {
-                Thread.sleep(100);
+            // cannot leave a link running into the next test's clean-up. A wait that times out must not replace
+            // the failure that was already in flight, so it is attached to it instead.
+            try {
+                awaitBackgroundLink(caseId);
+            } catch (RuntimeException | Error waited) {
+                if (failure == null) {
+                    throw waited;
+                }
+                failure.addSuppressed(waited);
+            } finally {
+                FAKE.startDelay = Duration.ZERO;
             }
-            FAKE.startDelay = Duration.ZERO;
         }
+        // The link can only finish once the stalled start answers. If the fake stopped stalling, the bounded-create
+        // assertion above would pass for the wrong reason, so prove the stall happened.
+        assertThat(Duration.ofNanos(System.nanoTime() - started))
+            .as("the link finished only after CCD's stalled answer")
+            .isGreaterThanOrEqualTo(stall);
         // Linked once CCD answers, and once only.
-        assertThat(status(record)).isEqualTo(CcdCreationAttemptStatus.Linked);
+        assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.Linked);
         assertThat(cases()).isOne();
         assertThat(FAKE.starts.get()).isOne();
+    }
+
+    /** Waits for the record's background CCD link to finish; nothing to wait for when the create never returned. */
+    private void awaitBackgroundLink(String caseId) {
+        if (caseId == null) {
+            return;
+        }
+        await("the background CCD link to finish")
+            .pollInterval(Duration.ofMillis(100))
+            .atMost(Duration.ofSeconds(20))
+            .until(() -> status(caseId) == CcdCreationAttemptStatus.Linked);
     }
 
     /** POST /caseworker/cases as a caseworker, which must answer 201; its body. */
@@ -920,22 +948,22 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
     }
 
     /** The claims the record's latest attempt has had. */
-    private int tries(String record) {
+    private int tries(String caseId) {
         return jdbc.queryForObject("""
             SELECT "attempts" FROM "deedpoll_ccdcreationattempt" WHERE "deedPollId" = ?
              ORDER BY "createdOn" DESC LIMIT 1
-            """, Integer.class, record);
+            """, Integer.class, caseId);
     }
 
     /** A Delivery Manager's deletion request naming the record, which fences it. */
-    private void fence(String record) {
+    private void fence(String caseId) {
         jdbc.update("""
             INSERT INTO deedpoll_deletion_request (id, case_id, idempotency_key, reason, note, fingerprint,
                 expected_last_changed_on, requested_by_subject, requested_by_name, requested_at, restorable_until,
                 status)
             VALUES (?, ?, ?, 'DUPLICATE', 'Duplicate of an application made the same day', ?, now(), 'dm-subject',
                 'Dee Manager', now(), now() + interval '14 days', 'Pending')
-            """, UUID.randomUUID(), record, UUID.randomUUID(), "0".repeat(64));
+            """, UUID.randomUUID(), caseId, UUID.randomUUID(), "0".repeat(64));
     }
 
     /**
@@ -959,7 +987,7 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
         return id;
     }
 
-    private String record() {
+    private String createCaseWithAttempt() {
         String id = deedPolls.save(new DeedPoll()).getId();
         jdbc.update("UPDATE deedpoll_deedpoll SET \"displayReference\" = ? WHERE id = ?",
             "KBDP2026-%06d".formatted(DISPLAY_SERIALS.getAndIncrement()), id);
@@ -968,53 +996,53 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
     }
 
     /** The status of the record's latest attempt, live or not. */
-    private CcdCreationAttemptStatus status(String record) {
+    private CcdCreationAttemptStatus status(String caseId) {
         return CcdCreationAttemptStatus.valueOf(jdbc.queryForObject("""
             SELECT status::text FROM "deedpoll_ccdcreationattempt" WHERE "deedPollId" = ?
              ORDER BY "createdOn" DESC LIMIT 1
-            """, String.class, record));
+            """, String.class, caseId));
     }
 
-    private String detail(String record) {
+    private String detail(String caseId) {
         return jdbc.queryForObject("""
             SELECT "failureDetail" FROM "deedpoll_ccdcreationattempt" WHERE "deedPollId" = ?
              ORDER BY "createdOn" DESC LIMIT 1
-            """, String.class, record);
+            """, String.class, caseId);
     }
 
-    private boolean submissionMayHaveReached(String record) {
+    private boolean submissionMayHaveReached(String caseId) {
         return jdbc.queryForObject("""
             SELECT "submissionMayHaveReached" FROM "deedpoll_ccdcreationattempt" WHERE "deedPollId" = ?
              ORDER BY "createdOn" DESC LIMIT 1
-            """, Boolean.class, record);
+            """, Boolean.class, caseId);
     }
 
-    private boolean provenNothingCreated(String record) {
+    private boolean provenNothingCreated(String caseId) {
         return jdbc.queryForObject("""
             SELECT "provenNothingCreated" FROM "deedpoll_ccdcreationattempt" WHERE "deedPollId" = ?
              ORDER BY "createdOn" DESC LIMIT 1
-            """, Boolean.class, record);
+            """, Boolean.class, caseId);
     }
 
     /** Puts a released attempt's notBefore behind it, as waiting out retry-after would. */
-    private void makeDue(String record) {
+    private void makeDue(String caseId) {
         jdbc.update("""
             UPDATE "deedpoll_ccdcreationattempt" SET "notBefore" = "notBefore" - interval '1 day'
              WHERE "deedPollId" = ?
-            """, record);
+            """, caseId);
     }
 
     /** Puts the record's attempt a day past its last move, and so past the settle window. */
-    private void ageAttempt(String record) {
+    private void ageAttempt(String caseId) {
         jdbc.update("""
             UPDATE "deedpoll_ccdcreationattempt" SET "modifiedOn" = "modifiedOn" - interval '1 day'
              WHERE "deedPollId" = ?
-            """, record);
+            """, caseId);
     }
 
-    private String boundReference(String record) {
+    private String boundReference(String caseId) {
         return jdbc.queryForObject("SELECT \"ccdCaseReference\" FROM deedpoll_deedpoll WHERE id = ?", String.class,
-            record);
+            caseId);
     }
 
     private Integer cases() {
@@ -1109,18 +1137,18 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
             }
         }
 
-        private ResponseDefinition start(Request request) throws InterruptedException {
+        private ResponseDefinition start(Request request) {
             authorisation.set(request.getHeader("Authorization"));
             serviceAuthorisation.set(request.getHeader(ServiceAuthFilter.AUTHORISATION));
             final int n = starts.incrementAndGet();
-            Thread.sleep(startDelay.toMillis());
             duringStart.run();
-            if (startStatus != 0) {
-                return answer(startStatus, "{}");
-            }
-            return answer(200, """
+            int status = startStatus;
+            ResponseDefinition response = status == 0 ? answer(200, """
                 {"token": "token-%d", "event_id": "%s", "case_details": null}
-                """.formatted(n, DeedPollCaseType.LINK_DEED_POLL));
+                """.formatted(n, DeedPollCaseType.LINK_DEED_POLL)) : answer(status, "{}");
+            return ResponseDefinitionBuilder.like(response)
+                .withFixedDelay(Math.toIntExact(startDelay.toMillis()))
+                .build();
         }
 
         private ResponseDefinition submit(Request request) throws Exception {

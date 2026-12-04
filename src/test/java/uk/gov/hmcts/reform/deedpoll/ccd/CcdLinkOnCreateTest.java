@@ -154,7 +154,8 @@ class CcdLinkOnCreateTest {
             .hasMessageContaining("max-wait");
         assertThatThrownBy(() -> new CcdLinkOnCreateProperties(Duration.ZERO, 1))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new CcdLinkOnCreateProperties(Duration.ofSeconds(1), 0))
+        Duration maxWait = Duration.ofSeconds(1);
+        assertThatThrownBy(() -> new CcdLinkOnCreateProperties(maxWait, 0))
             .isInstanceOf(IllegalArgumentException.class);
     }
 }
