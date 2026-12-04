@@ -203,6 +203,19 @@ class DocumentSchemasTest {
         }
 
         @Test
+        @DisplayName("accepts an array of option values and refuses a scalar")
+        void requiresACollectionOrArrayOfOptions() {
+            Integer[] values = {1, 2};
+            CreateDocumentTypeInput parsed = DocumentSchemas.parseCreateDocumentType(
+                payload("name", "Passport", "applicableTypes", values));
+            Map<String, Object> scalar = payload("name", "Passport", "applicableTypes", 1);
+
+            assertThat(parsed.applicableTypes()).contains(List.of(1, 2));
+            assertThat(errorsFrom(() -> DocumentSchemas.parseCreateDocumentType(scalar)))
+                .containsExactly(new FieldError("applicableTypes", "applicableTypes must be a list of whole numbers"));
+        }
+
+        @Test
         @DisplayName("rejects non-integer option-set values")
         void rejectsNonIntegerOptionSetValues() {
             assertThatThrownBy(() -> DocumentSchemas.parseCreateDocumentType(

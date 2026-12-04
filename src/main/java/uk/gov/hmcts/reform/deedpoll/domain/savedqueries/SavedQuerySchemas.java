@@ -64,6 +64,8 @@ import java.util.Optional;
  */
 public final class SavedQuerySchemas {
 
+    private static final String MUST_BE_TEXT = " must be text";
+
     /**
      * {@code name}'s cap.
      *
@@ -186,7 +188,7 @@ public final class SavedQuerySchemas {
      */
     private static Optional<String> acceptedName(Object value, List<FieldError> errors) {
         if (!(value instanceof String text)) {
-            errors.add(new FieldError(NAME, NAME + " must be text"));
+            errors.add(new FieldError(NAME, NAME + MUST_BE_TEXT));
             return Optional.empty();
         }
         String trimmed = text.trim();
@@ -243,7 +245,7 @@ public final class SavedQuerySchemas {
         String field, Object value, int maxLength, List<FieldError> errors) {
 
         if (!(value instanceof String text)) {
-            errors.add(new FieldError(field, field + " must be text"));
+            errors.add(new FieldError(field, field + MUST_BE_TEXT));
             return Optional.empty();
         }
         String trimmed = text.trim();
@@ -315,7 +317,7 @@ public final class SavedQuerySchemas {
      */
     private static Optional<String> acceptedFilter(Object value, List<FieldError> errors) {
         if (!(value instanceof String key)) {
-            errors.add(new FieldError(FILTER, FILTER + " must be text"));
+            errors.add(new FieldError(FILTER, FILTER + MUST_BE_TEXT));
             return Optional.empty();
         }
         String trimmed = key.trim();
@@ -391,12 +393,12 @@ public final class SavedQuerySchemas {
      * round trip that makes a saved query a list URL again depends on there being one shape.
      */
     private static Optional<List<String>> wireStrings(Object value) {
-        Collection<?> raw;
-        if (value instanceof Collection<?> collection) {
-            raw = collection;
-        } else if (value instanceof Object[] array) {
-            raw = List.of(array);
-        } else {
+        Collection<?> raw = switch (value) {
+            case Collection<?> collection -> collection;
+            case Object[] array -> List.of(array);
+            case null, default -> null;
+        };
+        if (raw == null) {
             return Optional.empty();
         }
         List<String> strings = new ArrayList<>();
@@ -455,11 +457,11 @@ public final class SavedQuerySchemas {
      */
     private static Optional<CaseSort> acceptedSort(Object field, Object direction, List<FieldError> errors) {
         if (!(field instanceof String name)) {
-            errors.add(new FieldError(SORT_FIELD, SORT_FIELD + " must be text"));
+            errors.add(new FieldError(SORT_FIELD, SORT_FIELD + MUST_BE_TEXT));
             return Optional.empty();
         }
         if (direction != null && !(direction instanceof String)) {
-            errors.add(new FieldError(SORT_DIRECTION, SORT_DIRECTION + " must be text"));
+            errors.add(new FieldError(SORT_DIRECTION, SORT_DIRECTION + MUST_BE_TEXT));
             return Optional.empty();
         }
         String wire = direction == null ? name.trim() : name.trim() + ":" + ((String) direction).trim();
