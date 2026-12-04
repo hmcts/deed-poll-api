@@ -42,13 +42,15 @@ public final class UploadContentPolicy {
             }
             case "image/jpeg" -> requirePrefix(bytes, "jpeg", 255, 216, 255);
             case "image/png" -> requirePrefix(bytes, "png", 137, 80, 78, 71, 13, 10, 26, 10);
-            case "image/tiff" -> {
-                if (!startsWith(bytes, 73, 73, 42, 0) && !startsWith(bytes, 77, 77, 0, 42)) {
-                    refuse("tiff", MISMATCH);
-                }
-            }
+            case "image/tiff" -> verifyTiff(bytes);
             case "application/vnd.openxmlformats-officedocument.wordprocessingml.document" -> verifyWord(bytes);
             default -> refuse("unknown", MISMATCH);
+        }
+    }
+
+    private static void verifyTiff(byte[] bytes) {
+        if (!startsWith(bytes, 73, 73, 42, 0) && !startsWith(bytes, 77, 77, 0, 42)) {
+            refuse("tiff", MISMATCH);
         }
     }
 
@@ -72,36 +74,48 @@ public final class UploadContentPolicy {
         // A tripwire only: compressed object streams can hide names. Decode PDF name escapes, but do not
         // decompress or execute anything. Bounded token storage avoids copying the whole upload into a String.
         byte[] name = new byte[32];
-        for (int index = 0; index < bytes.length; index++) {
+        int index = 0;
+        while (index < bytes.length) {
             if (bytes[index] != '/') {
+                index++;
                 continue;
             }
-            int length = 0;
-            while (++index < bytes.length && !pdfDelimiter(bytes[index] & 255)) {
-                int value = bytes[index] & 255;
-                if (value == '#' && index + 2 < bytes.length) {
-                    int high = Character.digit((char) bytes[index + 1], 16);
-                    int low = Character.digit((char) bytes[index + 2], 16);
-                    if (high >= 0 && low >= 0) {
-                        value = high * 16 + low;
-                        index += 2;
-                    }
-                }
-                if (length < name.length) {
-                    name[length] = (byte) value;
-                }
-                length++;
-            }
-            index--;
-            if (length <= name.length) {
-                String token = new String(name, 0, length, StandardCharsets.US_ASCII);
-                if ("Encrypt".equals(token)) {
-                    refuse("pdf", ENCRYPTED);
-                }
-                if (ACTIVE_NAMES.contains(token)) {
-                    refuse("pdf", ACTIVE_PDF);
+            index = readPdfName(bytes, index + 1, name);
+        }
+    }
+
+    /** Checks one name and returns the offset of its delimiter, which may start the next name. */
+    private static int readPdfName(byte[] bytes, int start, byte[] name) {
+        int end = start;
+        int length = 0;
+        while (end < bytes.length && !pdfDelimiter(bytes[end] & 255)) {
+            int value = bytes[end] & 255;
+            if (value == '#' && end + 2 < bytes.length) {
+                int high = Character.digit((char) bytes[end + 1], 16);
+                int low = Character.digit((char) bytes[end + 2], 16);
+                if (high >= 0 && low >= 0) {
+                    value = high * 16 + low;
+                    end += 2;
                 }
             }
+            if (length < name.length) {
+                name[length] = (byte) value;
+            }
+            length++;
+            end++;
+        }
+        if (length <= name.length) {
+            verifyPdfName(new String(name, 0, length, StandardCharsets.US_ASCII));
+        }
+        return end;
+    }
+
+    private static void verifyPdfName(String token) {
+        if ("Encrypt".equals(token)) {
+            refuse("pdf", ENCRYPTED);
+        }
+        if (ACTIVE_NAMES.contains(token)) {
+            refuse("pdf", ACTIVE_PDF);
         }
     }
 
