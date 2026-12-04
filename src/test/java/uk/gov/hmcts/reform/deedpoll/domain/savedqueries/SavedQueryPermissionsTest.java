@@ -101,11 +101,13 @@ class SavedQueryPermissionsTest {
             // Asserted on a SHARED query on purpose. That is the case where the identity is not needed to answer
             // the question, so it is the one a short-circuiting `shared || requireUserId()...` would let through
             // -- leaving the guard present exactly where it is least useful.
-            assertThatThrownBy(() -> SavedQueryPermissions.visibleTo(query(true), CurrentUser.ANONYMOUS))
+            SavedQuery shared = query(true);
+            SavedQuery privateQuery = query(false);
+            assertThatThrownBy(() -> SavedQueryPermissions.visibleTo(shared, CurrentUser.ANONYMOUS))
                 .isInstanceOf(UnauthorizedError.class);
-            assertThatThrownBy(() -> SavedQueryPermissions.visibleTo(query(false), CurrentUser.ANONYMOUS))
+            assertThatThrownBy(() -> SavedQueryPermissions.visibleTo(privateQuery, CurrentUser.ANONYMOUS))
                 .isInstanceOf(UnauthorizedError.class);
-            assertThatThrownBy(() -> SavedQueryPermissions.editableBy(query(true), CurrentUser.ANONYMOUS))
+            assertThatThrownBy(() -> SavedQueryPermissions.editableBy(shared, CurrentUser.ANONYMOUS))
                 .isInstanceOf(UnauthorizedError.class);
         }
     }
@@ -148,7 +150,8 @@ class SavedQueryPermissionsTest {
         @Test
         @DisplayName("the refusal is a ForbiddenError naming both permitted callers")
         void theRefusalNamesBothPermittedCallers() {
-            assertThatThrownBy(() -> SavedQueryPermissions.requireEditableBy(query(true), OTHER))
+            SavedQuery shared = query(true);
+            assertThatThrownBy(() -> SavedQueryPermissions.requireEditableBy(shared, OTHER))
                 .isInstanceOf(ForbiddenError.class)
                 .hasMessage(SavedQueryPermissions.NOT_YOURS);
         }

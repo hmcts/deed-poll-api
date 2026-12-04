@@ -49,9 +49,11 @@ import static org.mockito.Mockito.when;
 class SavedQuerySelectionTest {
 
     private static final UUID QUERY_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
+    private static final String QUERY_ID_TEXT = QUERY_ID.toString();
 
     /** An id of the right shape that nothing was ever stored under. */
     private static final UUID UNKNOWN_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final String UNKNOWN_ID_TEXT = UNKNOWN_ID.toString();
 
     private static final CurrentUser OWNER = CurrentUser.currentUser(List.of(), "Olive Owner", "owner-1");
     private static final CurrentUser OTHER = CurrentUser.currentUser(List.of(), "Otto Other", "other-2");
@@ -123,7 +125,7 @@ class SavedQuerySelectionTest {
 
             // 404 and not 403: selecting must not be a way to discover that somebody else's private query
             // exists, so it answers exactly as an id that never existed does.
-            assertThatThrownBy(() -> service.addSelection(QUERY_ID.toString(), OTHER))
+            assertThatThrownBy(() -> service.addSelection(QUERY_ID_TEXT, OTHER))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessage("Saved query " + QUERY_ID + " not found");
 
@@ -137,7 +139,7 @@ class SavedQuerySelectionTest {
 
             // Decision 2's refinement, and there is no second check enforcing it: the visibility rule reaches
             // an administrator before the edit override does, so a private query is a 404 for them too.
-            assertThatThrownBy(() -> service.addSelection(QUERY_ID.toString(), ADMIN))
+            assertThatThrownBy(() -> service.addSelection(QUERY_ID_TEXT, ADMIN))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessage("Saved query " + QUERY_ID + " not found");
 
@@ -149,7 +151,7 @@ class SavedQuerySelectionTest {
         void refusesAnIdThatNeverExisted() {
             when(savedQueries.findById(UNKNOWN_ID)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> service.addSelection(UNKNOWN_ID.toString(), OWNER))
+            assertThatThrownBy(() -> service.addSelection(UNKNOWN_ID_TEXT, OWNER))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessage("Saved query " + UNKNOWN_ID + " not found");
         }
@@ -173,7 +175,7 @@ class SavedQuerySelectionTest {
 
             // Fails closed. A selection has to belong to somebody, and a null user id would make every
             // unidentified caller the same person sharing one list.
-            assertThatThrownBy(() -> service.addSelection(QUERY_ID.toString(), CurrentUser.ANONYMOUS))
+            assertThatThrownBy(() -> service.addSelection(QUERY_ID_TEXT, CurrentUser.ANONYMOUS))
                 .isInstanceOf(UnauthorizedError.class);
 
             verify(selections, never()).save(any());
@@ -241,7 +243,7 @@ class SavedQuerySelectionTest {
             // an unidentified caller would get a silent 204 from the malformed-id path above.
             assertThatThrownBy(() -> service.removeSelection("not-a-uuid", CurrentUser.ANONYMOUS))
                 .isInstanceOf(UnauthorizedError.class);
-            assertThatThrownBy(() -> service.removeSelection(QUERY_ID.toString(), CurrentUser.ANONYMOUS))
+            assertThatThrownBy(() -> service.removeSelection(QUERY_ID_TEXT, CurrentUser.ANONYMOUS))
                 .isInstanceOf(UnauthorizedError.class);
 
             verifyNoInteractions(selections);
