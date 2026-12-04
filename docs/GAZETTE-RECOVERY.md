@@ -124,6 +124,9 @@ reached it. Batches sent before this change have no stored files.
 `ACCESS_GAZETTE`) with `recipientRevision` and an `Idempotency-Key` sends a new email with
 fresh download links to the same stored files, to the Gazette recipient currently saved.
 `GET …/resends` lists a batch's resends and `GET …/resends/{resendId}` reads one.
+`GET …/resend-recipient` (the same two roles) answers the saved `recipientEmail` (null when none) and the
+`recipientRevision` to send back, because the settings read is Delivery Manager only; it reads without a lock and
+does not depend on the batch's state.
 
 Refusals (all 409 unless stated): `BATCH_NOT_SENT` (only Sent is resendable; NotSent starts
 again with a fresh review, Uncertain is investigated first), `FILES_UNAVAILABLE` (expired,
