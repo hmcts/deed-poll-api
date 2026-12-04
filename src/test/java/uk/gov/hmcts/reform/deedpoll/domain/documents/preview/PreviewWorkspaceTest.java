@@ -4,15 +4,22 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
+import java.io.InputStream;
 import java.nio.file.FileSystems;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.attribute.PosixFilePermissions;
+import java.time.Clock;
 import java.time.Duration;
 import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 import static org.junit.jupiter.api.Assumptions.assumeTrue;
 
 class PreviewWorkspaceTest {
@@ -57,6 +64,32 @@ class PreviewWorkspaceTest {
         workspace.close();
         assertThat(listed(root)).isZero();
         assertThat(capacity.availableWorkspaces()).isEqualTo(1);
+    }
+
+    @Test
+    void spoolCopiesSourceBytesIntoTheWorkspace() throws IOException {
+        var budget = PreviewBudget.start(Clock.systemUTC(), Duration.ofSeconds(5));
+        try (var workspace = PreviewWorkspace.create(root, capacity.acquireWorkspace())) {
+            var source = new ByteArrayInputStream(new byte[]{1, 2, 3});
+            Path spooled = workspace.spool(source, 3, budget);
+
+            assertThat(Files.readAllBytes(spooled)).containsExactly(1, 2, 3);
+        }
+    }
+
+    @Test
+    void spoolMapsReadErrorsToTheFixedUnavailableFailure() throws IOException {
+        var budget = PreviewBudget.start(Clock.systemUTC(), Duration.ofSeconds(5));
+        var source = mock(InputStream.class);
+        when(source.read(any(byte[].class)))
+            .thenThrow(new IOException("private source path"));
+        try (var workspace = PreviewWorkspace.create(root, capacity.acquireWorkspace())) {
+            assertThatThrownBy(() -> workspace.spool(source, 3, budget))
+                .isInstanceOfSatisfying(PreviewError.class, failure -> {
+                    assertThat(failure.failure()).isEqualTo(PreviewFailure.UNAVAILABLE);
+                    assertThat(failure).hasNoCause();
+                });
+        }
     }
 
     private static long listed(Path directory) throws IOException {

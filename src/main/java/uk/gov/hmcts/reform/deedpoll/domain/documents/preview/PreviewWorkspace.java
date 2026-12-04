@@ -75,13 +75,7 @@ final class PreviewWorkspace implements AutoCloseable {
         try (OutputStream out = Files.newOutputStream(file)) {
             while (true) {
                 budget.checkpoint();
-                int read;
-                try {
-                    read = source.read(chunk);
-                } catch (IOException unreadable) {
-                    // A read failing half way is the store's, not the document's; its message may carry a path.
-                    throw new PreviewError(PreviewFailure.UNAVAILABLE);
-                }
+                int read = source.read(chunk);
                 if (read < 0) {
                     break;
                 }
@@ -91,7 +85,8 @@ final class PreviewWorkspace implements AutoCloseable {
                 }
                 out.write(chunk, 0, read);
             }
-        } catch (IOException scratch) {
+        } catch (IOException unreadable) {
+            // Source and scratch I/O failures can contain paths, so return the fixed public error.
             throw new PreviewError(PreviewFailure.UNAVAILABLE);
         }
         budget.checkpoint();
