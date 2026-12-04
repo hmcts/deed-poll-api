@@ -32,7 +32,7 @@ endpoint (http://localhost:4550/prometheus). Those are the only actuator endpoin
 ## The API surface
 
 Thirty-five caseworker operations across twenty-two paths, plus eight judicial ones on a namespace of their
-own (below), three privileged CCD-attempt ones (see [Repairing attempts](#repairing-attempts)), eleven
+own (below), three privileged CCD-attempt ones (see [Repairing attempts](#repairing-attempts)), twelve
 Gazette operations (Team leader or Delivery Manager, the resend included) (see [Gazette publication foundation](#gazette-publication-foundation)),
 two Delivery Manager-only process-settings operations, three Masters-list and three bank-holiday operations whose
 reads any staff role may call and whose writes need `MANAGE_PROCESS_CONFIG` (see [Process settings](#process-settings)),
@@ -476,7 +476,7 @@ to any other authenticated caller, a judge included, before any capability check
 since OWASP plan 01 Task 12 (2026-11-17), which removed report mode and `STAFF_GATE_MODE`.
 Domain capability gates then enforce independently.
 
-All eleven Gazette HTTP operations and `GET /caseworker/cases?filter=readyForPublication`, including
+All twelve Gazette HTTP operations and `GET /caseworker/cases?filter=readyForPublication`, including
 its count and saved-query links, require `caseworker-deedpoll-delivery-manager`. Other authenticated
 roles receive 403 before reads, outbox drain or CCD sweep; unauthenticated callers receive 401.
 Ordinary case fields, conditions and visibility are unchanged. Background delivery uses durable

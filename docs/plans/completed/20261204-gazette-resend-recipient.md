@@ -81,9 +81,9 @@ matching `^[a-z][a-z0-9][a-zA-Z0-9_]*$`): the second command must print `checkst
 - [x] `StaffAccessRulesTest` and any other test that enumerates the operations or paths: let the build name them; update only the lists, never an assertion's meaning.
 
 ### Task 3: Documentation
-- [ ] `CLAUDE.md`: the layout line's operation count, and one sentence in the Gazette paragraph's resend passage: a Team leader reads the current recipient and
+- [x] `CLAUDE.md`: the layout line's operation count, and one sentence in the Gazette paragraph's resend passage: a Team leader reads the current recipient and
   revision from `GET …/resend-recipient`, because the settings read is Delivery Manager only. `README.md` and `docs/STAFF-ROLE-RELEASE.md` counts, per Context.
-- [ ] Move this plan to `docs/plans/completed/` as the last step, and record the final validation results in it.
+- [x] Move this plan to `docs/plans/completed/` as the last step, and record the final validation results in it.
 
 ## Success criteria
 
@@ -93,3 +93,9 @@ matching `^[a-z][a-z0-9][a-zA-Z0-9_]*$`): the second command must print `checkst
 ## Not in this plan
 
 - The admin screen (its own plan, `docs/plans/20261203-gazette-resend.md` in deed-poll-admin, resumes once this merges and its spec is refreshed).
+
+## Final validation (2026-12-04)
+
+- `./gradlew build` (no-checkstyle init script): BUILD SUCCESSFUL.
+- `checkstyle.sh .`: checkstyle: OK.
+- `git diff --check`: clean.
