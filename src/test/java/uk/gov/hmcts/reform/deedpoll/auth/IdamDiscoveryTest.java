@@ -7,10 +7,12 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.core.env.Environment;
 import org.springframework.mock.env.MockEnvironment;
+import org.springframework.web.client.RestClient;
 import uk.gov.hmcts.reform.deedpoll.auth.IdamDiscovery.IdamMetadata;
 
 import java.time.Duration;
 import java.util.List;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
@@ -112,7 +114,8 @@ class IdamDiscoveryTest {
     @Test
     @DisplayName("refuses an unset issuer rather than accepting tokens from anywhere")
     void refusesAnUnsetIssuer() {
-        assertThatThrownBy(() -> discovery("", "test").metadata())
+        IdamDiscovery discovery = discovery("", "test");
+        assertThatThrownBy(discovery::metadata)
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("IDAM_API_ISSUER_URL");
     }
@@ -122,7 +125,8 @@ class IdamDiscoveryTest {
     void refusesACleartextIssuer() {
         // The keys every signature is checked against, and the roles authorisation is derived from, would
         // otherwise cross a connection anything on the path can rewrite.
-        assertThatThrownBy(() -> discovery(IDAM.issuerUrl(), "aat").metadata())
+        IdamDiscovery discovery = discovery(IDAM.issuerUrl(), "aat");
+        assertThatThrownBy(discovery::metadata)
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("cleartext");
     }
@@ -130,7 +134,8 @@ class IdamDiscoveryTest {
     @Test
     @DisplayName("refuses a cleartext issuer when no profile is active at all")
     void refusesACleartextIssuerByDefault() {
-        assertThatThrownBy(() -> discovery(IDAM.issuerUrl()).metadata())
+        IdamDiscovery discovery = discovery(IDAM.issuerUrl());
+        assertThatThrownBy(discovery::metadata)
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("cleartext");
     }
@@ -141,7 +146,8 @@ class IdamDiscoveryTest {
         IDAM.server().stubFor(get(urlPathEqualTo("/o/.well-known/openid-configuration"))
                                   .willReturn(okJson("{\"issuer\": \"" + IDAM.issuerUrl() + "\"}")));
 
-        assertThatThrownBy(() -> discovery(IDAM.issuerUrl(), "test").metadata())
+        IdamDiscovery discovery = discovery(IDAM.issuerUrl(), "test");
+        assertThatThrownBy(discovery::metadata)
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("jwks_uri");
     }
@@ -153,7 +159,8 @@ class IdamDiscoveryTest {
         // will disagree with the configured value too -- so failing once here beats failing per request.
         IDAM.stubDiscovery("https://idam.example.invalid/o");
 
-        assertThatThrownBy(() -> discovery(IDAM.issuerUrl(), "test").metadata())
+        IdamDiscovery discovery = discovery(IDAM.issuerUrl(), "test");
+        assertThatThrownBy(discovery::metadata)
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("https://idam.example.invalid/o");
     }
@@ -161,7 +168,8 @@ class IdamDiscoveryTest {
     @Test
     @DisplayName("refuses an issuer that is not a URL")
     void refusesANonUrlIssuer() {
-        assertThatThrownBy(() -> discovery("not a url", "test").metadata())
+        IdamDiscovery discovery = discovery("not a url", "test");
+        assertThatThrownBy(discovery::metadata)
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("not a URL");
     }
@@ -172,7 +180,8 @@ class IdamDiscoveryTest {
         IDAM.server().stubFor(get(urlPathEqualTo("/o/.well-known/openid-configuration"))
                                   .willReturn(aResponse().withStatus(500)));
 
-        assertThatThrownBy(() -> discovery(IDAM.issuerUrl(), "test").metadata())
+        IdamDiscovery discovery = discovery(IDAM.issuerUrl(), "test");
+        assertThatThrownBy(discovery::metadata)
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining(IDAM.issuerUrl() + "/.well-known/openid-configuration");
     }
@@ -185,18 +194,31 @@ class IdamDiscoveryTest {
         // each paying the full read timeout -- the pod holds every worker for a multiple of it, stops
         // answering its own probes, and is restarted for somebody else's fault.
         IDAM.server().stubFor(get(urlPathEqualTo("/o/.well-known/openid-configuration"))
-                                  .willReturn(okJson("{}").withFixedDelay((int) SLOW_DISCOVERY.toMillis())));
-        IdamDiscovery discovery = discovery(IDAM.issuerUrl(), "test");
+                                  .willReturn(okJson("{}")));
+        CountDownLatch discoveryStarted = new CountDownLatch(1);
+        CountDownLatch releaseDiscovery = new CountDownLatch(1);
+        long waiterTimeout = SLOW_DISCOVERY.toSeconds();
+        long holderTimeout = waiterTimeout * 2;
+        RestClient restClient = IdamHttp.restClient().mutate()
+            .requestInterceptor((request, body, execution) -> {
+                discoveryStarted.countDown();
+                awaitRelease(releaseDiscovery, holderTimeout);
+                return execution.execute(request, body);
+            }).build();
+        MockEnvironment environment = new MockEnvironment().withProperty("spring.profiles.active", "test");
+        IdamDiscovery discovery = new IdamDiscovery(
+            new IdamProperties(IDAM.issuerUrl(), List.of(StubIdam.AUDIENCE), List.of()), environment, restClient);
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            final Future<?> holder = pool.submit(() -> discovery.metadata());
-            // Long enough that the first thread is inside the call, short enough to be well clear of the delay.
-            Thread.sleep(250);
+            final Future<?> holder = pool.submit(discovery::metadata);
+            assertThat(discoveryStarted.await(waiterTimeout, TimeUnit.SECONDS))
+                .as("the first discovery request is in flight")
+                .isTrue();
 
             long startedAt = System.nanoTime();
-            Future<?> waiter = pool.submit(() -> discovery.metadata());
-            assertThatThrownBy(() -> waiter.get(SLOW_DISCOVERY.toSeconds(), TimeUnit.SECONDS))
+            Future<?> waiter = pool.submit(discovery::metadata);
+            assertThatThrownBy(() -> waiter.get(waiterTimeout, TimeUnit.SECONDS))
                 .cause()
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("already in progress");
@@ -207,11 +229,22 @@ class IdamDiscoveryTest {
             assertThat(waited).isLessThan(SLOW_DISCOVERY);
 
             // The holder still fails on its own terms -- the stub answers a document with no endpoints in it.
-            assertThatThrownBy(() -> holder.get(SLOW_DISCOVERY.toSeconds() * 2, TimeUnit.SECONDS))
+            releaseDiscovery.countDown();
+            assertThatThrownBy(() -> holder.get(holderTimeout, TimeUnit.SECONDS))
                 .cause()
                 .isInstanceOf(IllegalStateException.class);
         } finally {
+            releaseDiscovery.countDown();
             pool.shutdownNow();
+        }
+    }
+
+    private static void awaitRelease(CountDownLatch releaseDiscovery, long timeout) {
+        try {
+            assertThat(releaseDiscovery.await(timeout, TimeUnit.SECONDS)).as("release discovery").isTrue();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            throw new AssertionError("Interrupted waiting to release the discovery request", e);
         }
     }
 }
