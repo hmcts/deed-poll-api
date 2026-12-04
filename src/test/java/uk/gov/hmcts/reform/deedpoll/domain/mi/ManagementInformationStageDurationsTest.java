@@ -84,10 +84,10 @@ class ManagementInformationStageDurationsTest extends AbstractPostgresContainerT
         assertThat(january.keySet()).containsExactly(StageInterval.values());
         assertFigures(january.get(RECEIVED_TO_READY_FOR_MASTER), 2, 5.5, 9.55);
         assertFigures(january.get(READY_TO_REFERRED), 1, 0, 0);
-        assertThat(january.get(REFERRED_TO_DECISION)).isEqualTo(DurationFigures.NONE);
+        assertThat(january).containsEntry(REFERRED_TO_DECISION, DurationFigures.NONE);
 
         Map<StageInterval, DurationFigures> february = report.periods().get(1).intervals();
-        assertThat(february.get(RECEIVED_TO_READY_FOR_MASTER)).isEqualTo(DurationFigures.NONE);
+        assertThat(february).containsEntry(RECEIVED_TO_READY_FOR_MASTER, DurationFigures.NONE);
         assertFigures(february.get(READY_TO_REFERRED), 1, 21, 21);
         // {3, 10}: 6.5, and 3 + 0.95 × 7.
         assertFigures(february.get(REFERRED_TO_DECISION), 2, 6.5, 9.65);
@@ -107,7 +107,7 @@ class ManagementInformationStageDurationsTest extends AbstractPostgresContainerT
         StageDurationsReport report = service.stageDurations(request(false));
 
         Map<StageInterval, DurationFigures> march = report.periods().get(2).intervals();
-        assertThat(march.get(SIGNATURE_REQUESTED_TO_RECEIVED)).isEqualTo(DurationFigures.NONE);
+        assertThat(march).containsEntry(SIGNATURE_REQUESTED_TO_RECEIVED, DurationFigures.NONE);
         assertFigures(march.get(SIGNATURE_RECEIVED_TO_ENROLED), 1, 20, 20);
         assertThat(report.excluded().migrated()).isEqualTo(counts(0, 0, 0, 2, 1));
         assertThat(report.excluded().negativeInterval()).isEqualTo(counts(0, 0, 0, 1, 0));
@@ -161,7 +161,7 @@ class ManagementInformationStageDurationsTest extends AbstractPostgresContainerT
         StageDurationsReport report = service.stageDurations(MiParameters.of(LocalDate.of(2188, 1, 1),
             LocalDate.of(2188, 2, 29), MiGranularity.MONTH, true));
 
-        assertThat(report.periods().get(0).intervals().get(REFERRED_TO_DECISION)).isEqualTo(DurationFigures.NONE);
+        assertThat(report.periods().get(0).intervals()).containsEntry(REFERRED_TO_DECISION, DurationFigures.NONE);
         // {0, 8}: 4, and 0 + 0.95 × 8.
         assertFigures(report.periods().get(1).intervals().get(REFERRED_TO_DECISION), 2, 4, 7.6);
         assertThat(report.excluded().negativeInterval()).isEqualTo(counts(0, 0, 1, 0, 0));

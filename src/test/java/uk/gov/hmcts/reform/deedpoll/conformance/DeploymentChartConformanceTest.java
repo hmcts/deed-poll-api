@@ -72,9 +72,9 @@ class DeploymentChartConformanceTest {
         assertThat(CHART_DIR.getFileName())
             .as("helmInstall looks for charts/${product}-${component}, so a rename here is a failed deploy")
             .hasToString(product + "-" + component);
-        assertThat(chart().get("name"))
+        assertThat(chart())
             .as("Chart.yaml name must match its directory")
-            .isEqualTo(product + "-" + component);
+            .containsEntry("name", product + "-" + component);
     }
 
     @Test
