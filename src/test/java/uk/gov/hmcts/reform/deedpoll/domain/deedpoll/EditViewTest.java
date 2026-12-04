@@ -29,7 +29,7 @@ class EditViewTest {
     /** The Application tab, which carries privacy and type -- the two fields with special rules. */
     private static final TabDef APPLICATION_TAB = FormFields.FORM_TABS.get(0);
 
-    private static Map<String, Object> record(Object... keysAndValues) {
+    private static Map<String, Object> caseFixture(Object... keysAndValues) {
         Map<String, Object> values = new LinkedHashMap<>();
         for (int i = 0; i < keysAndValues.length; i += 2) {
             values.put(String.valueOf(keysAndValues[i]), keysAndValues[i + 1]);
@@ -91,7 +91,7 @@ class EditViewTest {
         @DisplayName("decorates every field with a value taken from the record")
         void decoratesEveryFieldWithAValueFromTheRecord() {
             EditView view = EditView.buildEditView(
-                record("type", DeedPollType.Adult, "newSurname", "Lovelace"),
+                caseFixture("type", DeedPollType.Adult, "newSurname", "Lovelace"),
                 APPLICATION_TAB,
                 ADMIN);
 
@@ -103,7 +103,7 @@ class EditViewTest {
         void usesNullForAnAbsentValue() {
             // The reference asserts no value is `undefined`; Java has one absence, so the assertion is that
             // every field is decorated at all and an absent one reads as null rather than as a placeholder.
-            EditView view = EditView.buildEditView(record(), APPLICATION_TAB, ADMIN);
+            EditView view = EditView.buildEditView(caseFixture(), APPLICATION_TAB, ADMIN);
 
             assertThat(fieldsOf(view)).isNotEmpty();
             assertThat(fieldsOf(view)).allMatch(candidate -> candidate.value() == null);
@@ -112,7 +112,7 @@ class EditViewTest {
         @Test
         @DisplayName("attaches enum options only to enum fields")
         void attachesEnumOptionsOnlyToEnumFields() {
-            EditView view = EditView.buildEditView(record("type", DeedPollType.Adult), APPLICATION_TAB, ADMIN);
+            EditView view = EditView.buildEditView(caseFixture("type", DeedPollType.Adult), APPLICATION_TAB, ADMIN);
 
             for (EditField candidate : fieldsOf(view)) {
                 if (candidate.enumSet() != null) {
@@ -126,7 +126,7 @@ class EditViewTest {
         @Test
         @DisplayName("attaches date parts only to date fields")
         void attachesDatePartsOnlyToDateFields() {
-            EditView view = EditView.buildEditView(record("type", DeedPollType.Adult), APPLICATION_TAB, ADMIN);
+            EditView view = EditView.buildEditView(caseFixture("type", DeedPollType.Adult), APPLICATION_TAB, ADMIN);
 
             for (EditField candidate : fieldsOf(view)) {
                 if (candidate.kind() == FieldKind.DATE) {
@@ -144,7 +144,7 @@ class EditViewTest {
             FieldDef dateField = dateFieldOf(tab, false);
 
             EditView view = EditView.buildEditView(
-                record(dateField.name(), "2026-03-01T00:00:00.000Z"),
+                caseFixture(dateField.name(), "2026-03-01T00:00:00.000Z"),
                 tab,
                 ADMIN);
 
@@ -155,7 +155,8 @@ class EditViewTest {
         @Test
         @DisplayName("locks privacy for a non-admin on an existing record")
         void locksPrivacyForANonAdmin() {
-            EditView view = EditView.buildEditView(record("type", DeedPollType.Adult), APPLICATION_TAB, CASEWORKER);
+            EditView view = EditView.buildEditView(
+                caseFixture("type", DeedPollType.Adult), APPLICATION_TAB, CASEWORKER);
 
             assertThat(field(view, "privacy")).map(EditField::locked).contains(true);
         }
@@ -163,7 +164,7 @@ class EditViewTest {
         @Test
         @DisplayName("does not lock privacy for an admin")
         void doesNotLockPrivacyForAnAdmin() {
-            EditView view = EditView.buildEditView(record("type", DeedPollType.Adult), APPLICATION_TAB, ADMIN);
+            EditView view = EditView.buildEditView(caseFixture("type", DeedPollType.Adult), APPLICATION_TAB, ADMIN);
 
             assertThat(field(view, "privacy")).map(EditField::locked).contains(false);
         }
@@ -171,7 +172,8 @@ class EditViewTest {
         @Test
         @DisplayName("locks nothing except privacy, which is the only role-gated field")
         void locksNothingExceptPrivacy() {
-            EditView view = EditView.buildEditView(record("type", DeedPollType.Adult), APPLICATION_TAB, CASEWORKER);
+            EditView view = EditView.buildEditView(
+                caseFixture("type", DeedPollType.Adult), APPLICATION_TAB, CASEWORKER);
 
             assertThat(fieldsOf(view))
                 .filteredOn(candidate -> !"privacy".equals(candidate.name()))
@@ -181,7 +183,7 @@ class EditViewTest {
         @Test
         @DisplayName("carries the full tab list so the form can render its own navigation")
         void carriesTheFullTabList() {
-            EditView view = EditView.buildEditView(record(), APPLICATION_TAB, ADMIN);
+            EditView view = EditView.buildEditView(caseFixture(), APPLICATION_TAB, ADMIN);
 
             assertThat(view.tabs()).extracting(EditView.TabRef::id)
                 .isEqualTo(FormFields.FORM_TABS.stream().map(TabDef::id).toList());
@@ -197,10 +199,10 @@ class EditViewTest {
                 // Showing stored values would discard the caseworker's work and leave them looking at an
                 // error against a field that now appears fine.
                 EditView view = EditView.buildEditView(
-                    record("newSurname", "Stored"),
+                    caseFixture("newSurname", "Stored"),
                     APPLICATION_TAB,
                     ADMIN,
-                    record("newSurname", "Typed"));
+                    caseFixture("newSurname", "Typed"));
 
                 assertThat(field(view, "newSurname")).map(EditField::value).contains("Typed");
             }
@@ -212,10 +214,10 @@ class EditViewTest {
                 FieldDef dateField = dateFieldOf(tab, true);
 
                 EditView view = EditView.buildEditView(
-                    record(dateField.name(), "2026-03-01T00:00:00.000Z"),
+                    caseFixture(dateField.name(), "2026-03-01T00:00:00.000Z"),
                     tab,
                     ADMIN,
-                    record(
+                    caseFixture(
                         dateField.name() + "-day", "99",
                         dateField.name() + "-month", "13",
                         dateField.name() + "-year", "abcd"));
@@ -240,10 +242,10 @@ class EditViewTest {
                     .orElseThrow();
 
                 EditView view = EditView.buildEditView(
-                    record(readOnly.name(), "Stored"),
+                    caseFixture(readOnly.name(), "Stored"),
                     tab,
                     ADMIN,
-                    record(readOnly.name(), "Injected"));
+                    caseFixture(readOnly.name(), "Injected"));
 
                 assertThat(field(view, readOnly.name())).map(EditField::value).contains("Stored");
             }
@@ -255,7 +257,7 @@ class EditViewTest {
                 // come back blank rather than silently repopulated from storage. Null, not an empty map, is
                 // what means "not a replay" here.
                 EditView view = EditView.buildEditView(
-                    record("newSurname", "Stored"),
+                    caseFixture("newSurname", "Stored"),
                     APPLICATION_TAB,
                     ADMIN,
                     Map.of());
@@ -335,7 +337,7 @@ class EditViewTest {
         // Not a reference block: the reference's own helper flattens sections away, so nothing there checks
         // that the section labels survive. A form that renders one undifferentiated list of 25 inputs is the
         // failure this catches.
-        EditView view = EditView.buildEditView(record("type", DeedPollType.Adult), APPLICATION_TAB, ADMIN);
+        EditView view = EditView.buildEditView(caseFixture("type", DeedPollType.Adult), APPLICATION_TAB, ADMIN);
 
         assertThat(view.sections()).extracting(EditSection::label)
             .isEqualTo(APPLICATION_TAB.sections().stream().map(SectionDef::label).toList());
