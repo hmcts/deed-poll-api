@@ -64,6 +64,8 @@ import java.util.Optional;
 @Slf4j
 @Service
 public class DocumentService {
+    private static final String NOT_FOUND_SUFFIX = " not found";
+
     /**
      * The 404 for a row whose bytes another store wrote: an environment switched between stores keeps the rows the
      * first one wrote, and this store cannot read them. See {@link DocumentStore#serves}.
@@ -176,7 +178,7 @@ public class DocumentService {
     @Transactional(readOnly = true)
     public DeedPollSupportingDocument findDocument(String deedPollId, String id) {
         DeedPollSupportingDocument document = documents.findByIdAndDeedPollId(id, deedPollId)
-            .orElseThrow(() -> new NotFoundError("Document " + id + " not found"));
+            .orElseThrow(() -> notFound(id));
         initialiseType(document);
         return document;
     }
@@ -189,7 +191,7 @@ public class DocumentService {
      */
     private DeedPollSupportingDocument lockDocument(String deedPollId, String id) {
         DeedPollSupportingDocument document = documents.findUnfencedByIdAndDeedPollIdForUpdate(id, deedPollId)
-            .orElseThrow(() -> new NotFoundError("Document " + id + " not found"));
+            .orElseThrow(() -> notFound(id));
         initialiseType(document);
         return document;
     }
@@ -468,7 +470,7 @@ public class DocumentService {
                     initialiseType(found);
                     return found;
                 }))
-            .orElseThrow(() -> new NotFoundError("Document " + id + " not found"));
+            .orElseThrow(() -> notFound(id));
         if (!hasFile(document)) {
             throw new NotFoundError("This document has no attached file");
         }
@@ -584,12 +586,12 @@ public class DocumentService {
 
     private DeedPoll requireCase(String deedPollId) {
         return deedPolls.findById(deedPollId)
-            .orElseThrow(() -> new NotFoundError("DeedPoll " + deedPollId + " not found"));
+            .orElseThrow(() -> new NotFoundError("DeedPoll " + deedPollId + NOT_FOUND_SUFFIX));
     }
 
     private DeedPollSupportingDocumentType requireType(String documentTypeId) {
         return types.findById(documentTypeId)
-            .orElseThrow(() -> new NotFoundError("Document type " + documentTypeId + " not found"));
+            .orElseThrow(() -> new NotFoundError("Document type " + documentTypeId + NOT_FOUND_SUFFIX));
     }
 
     /**
@@ -601,5 +603,9 @@ public class DocumentService {
      */
     private static void initialiseType(DeedPollSupportingDocument document) {
         document.getDocumentType().getName();
+    }
+
+    private static NotFoundError notFound(String id) {
+        return new NotFoundError("Document " + id + NOT_FOUND_SUFFIX);
     }
 }

@@ -46,6 +46,8 @@ import java.util.function.Consumer;
 @Component
 public class DocumentStorageStates {
 
+    private static final String NOT_FOUND_SUFFIX = " not found";
+
     private final DeedPollRepository deedPolls;
     private final DeedPollSupportingDocumentRepository documents;
     private final DeedPollSupportingDocumentTypeRepository types;
@@ -97,9 +99,9 @@ public class DocumentStorageStates {
     @Transactional
     public Claim claim(DocumentUpload upload, AuditActor actor) {
         DeedPoll parent = deedPolls.findById(upload.deedPollId())
-            .orElseThrow(() -> new NotFoundError("DeedPoll " + upload.deedPollId() + " not found"));
+            .orElseThrow(() -> new NotFoundError("DeedPoll " + upload.deedPollId() + NOT_FOUND_SUFFIX));
         DeedPollSupportingDocumentType type = types.findById(upload.documentTypeId())
-            .orElseThrow(() -> new NotFoundError("Document type " + upload.documentTypeId() + " not found"));
+            .orElseThrow(() -> new NotFoundError("Document type " + upload.documentTypeId() + NOT_FOUND_SUFFIX));
         DocumentOwner owner = DocumentOwner.of(parent);
         DocumentStorageRule.requireCaseReady(owner.ccdCaseReference());
 
@@ -329,6 +331,6 @@ public class DocumentStorageStates {
     }
 
     private static NotFoundError gone(Claim claim) {
-        return new NotFoundError("Document " + claim.documentId() + " not found");
+        return new NotFoundError("Document " + claim.documentId() + NOT_FOUND_SUFFIX);
     }
 }
