@@ -58,8 +58,7 @@ class DeedControlsTest {
         String filled = DeedControls.fill(xml, parsed,
             Map.of(DeedField.NEW_FORENAME, "Robin", DeedField.NEW_SURNAME, "Okonkwo-Hart"));
 
-        assertThat(filled).contains(">Robin<", ">Okonkwo-Hart<");
-        assertThat(filled).doesNotContain(">one<", ">two<", ">three<");
+        assertThat(filled).contains(">Robin<", ">Okonkwo-Hart<").doesNotContain(">one<", ">two<", ">three<");
         assertThat(filled.split(">Robin<", -1)).hasSize(3);
     }
 
@@ -163,7 +162,8 @@ class DeedControlsTest {
     @Test
     @DisplayName("a document with no bound control at all is refused")
     void documentWithNoBoundControlIsRefused() {
-        assertThatThrownBy(() -> DeedControls.read(DeedDocuments.document()))
+        String xml = DeedDocuments.document();
+        assertThatThrownBy(() -> DeedControls.read(xml))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("no bound content controls");
     }
