@@ -1,5 +1,6 @@
 package uk.gov.hmcts.reform.deedpoll.domain.settings;
 
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -285,19 +286,19 @@ class ProcessSettingsPersistenceTest extends AbstractPostgresContainerTest {
     }
 
     /** Waits until some backend is blocked on a lock, which here can only be the second update's FOR UPDATE. */
-    private void awaitLockWaiter() throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS);
-        while (System.nanoTime() < deadline) {
-            Integer waiting = jdbc.queryForObject("""
-                SELECT count(*) FROM pg_stat_activity
-                WHERE wait_event_type = 'Lock' AND query LIKE '%deedpoll_process_settings%'
-                """, Integer.class);
-            if (waiting != null && waiting > 0) {
-                return;
-            }
-            Thread.sleep(20);
-        }
-        throw new IllegalStateException("the second update never waited on the singleton lock");
+    private void awaitLockWaiter() {
+        Awaitility.await("second update waiting on the settings singleton lock")
+            .pollInSameThread()
+            .pollDelay(0, TimeUnit.MILLISECONDS)
+            .pollInterval(20, TimeUnit.MILLISECONDS)
+            .atMost(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .until(() -> {
+                Integer waiting = jdbc.queryForObject("""
+                    SELECT count(*) FROM pg_stat_activity
+                    WHERE wait_event_type = 'Lock' AND query LIKE '%deedpoll_process_settings%'
+                    """, Integer.class);
+                return waiting != null && waiting > 0;
+            });
     }
 
     private Map<String, Object> row() {
