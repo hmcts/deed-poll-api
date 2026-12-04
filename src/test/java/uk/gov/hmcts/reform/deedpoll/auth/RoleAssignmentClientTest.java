@@ -155,6 +155,16 @@ class RoleAssignmentClientTest {
     }
 
     @Test
+    void readsMissingAndMalformedAttributesAsEmpty() {
+        answer(200, """
+            {"roleAssignmentResponse":[{"roleName":"ctsc"},{"roleName":"ctsc","attributes":"bad"}]}""");
+
+        assertThat(client().assignments("token", SUBJECT))
+            .extracting(OrganisationalRoleAssignment::attributes)
+            .containsExactly(Map.of(), Map.of());
+    }
+
+    @Test
     @DisplayName("reads a 404 as an actor with no assignments")
     void readsNotFoundAsNone() {
         answer(404, """
