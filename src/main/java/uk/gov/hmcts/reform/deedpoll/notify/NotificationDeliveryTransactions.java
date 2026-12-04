@@ -126,45 +126,25 @@ public class NotificationDeliveryTransactions {
         final NotificationState before = row.getState();
         boolean accepted = false;
         switch (outcome) {
-            case SendOutcome.Sent success -> {
+            case SendOutcome.Sent(var providerNotificationId, var templateVersion, var subject, var body) -> {
                 row.setState(NotificationState.Sent);
-                row.setProviderNotificationId(success.providerNotificationId());
-                if (success.templateVersion() != null) {
+                row.setProviderNotificationId(providerNotificationId);
+                if (templateVersion != null) {
                     // Written only when Notify named one, so a Notify that answered without a version cannot
                     // blank a version the row already had. This is the column decision 14 exists for: the row was
                     // enqueued with no rendering, so the wording the applicant actually read is knowable only from
                     // the answer to the send.
-                    row.setTemplateVersion(success.templateVersion());
+                    row.setTemplateVersion(templateVersion);
                 }
-                row.setSubject(success.subject());
-                row.setBody(success.body());
+                row.setSubject(subject);
+                row.setBody(body);
                 // Cleared, not kept: a row that succeeded on its third attempt should not still read as
                 // though the second attempt's failure were its verdict.
                 row.setFailureReason(null);
                 row.setFailureVerdict(null);
                 accepted = true;
             }
-            case SendOutcome.Failed failed -> {
-                row.setFailureVerdict(verdict(failed.failure()));
-                boolean exhausted = NotificationBackoff.exhausted(row.getAttempts());
-                if (failed.failure().retryable() && !exhausted) {
-                    row.setNextAttemptAt(NotificationBackoff.nextAttemptAt(now, row.getAttempts()));
-                    row.setFailureReason(reason(failed));
-                } else {
-                    row.setState(NotificationState.Failed);
-                    row.setFailureReason(exhausted && failed.failure().retryable()
-                                             ? "Gave up after " + row.getAttempts() + " attempts: " + reason(failed)
-                                             : reason(failed));
-                }
-                if (failed.failure() == NotificationFailure.TECHNICAL) {
-                    log.error("Notification {} for case {} failed with an unclassified answer: {}",
-                              row.getId(), row.getDeedPollId(), row.getFailureReason());
-                } else {
-                    log.warn("Notification {} for case {} failed ({}, attempt {}): {}",
-                             row.getId(), row.getDeedPollId(), row.getState(), row.getAttempts(),
-                             row.getFailureReason());
-                }
-            }
+            case SendOutcome.Failed failed -> applyFailedOutcome(row, failed, now);
         }
         // Only a proved refusal permits another attempt. Terminal rows retain send-start evidence.
         if (row.getState() == NotificationState.Pending) {
@@ -178,6 +158,28 @@ public class NotificationDeliveryTransactions {
             note(row);
         }
         return accepted;
+    }
+
+    private static void applyFailedOutcome(Notification row, SendOutcome.Failed failed, LocalDateTime now) {
+        row.setFailureVerdict(verdict(failed.failure()));
+        boolean exhausted = NotificationBackoff.exhausted(row.getAttempts());
+        if (failed.failure().retryable() && !exhausted) {
+            row.setNextAttemptAt(NotificationBackoff.nextAttemptAt(now, row.getAttempts()));
+            row.setFailureReason(reason(failed));
+        } else {
+            row.setState(NotificationState.Failed);
+            row.setFailureReason(exhausted && failed.failure().retryable()
+                                     ? "Gave up after " + row.getAttempts() + " attempts: " + reason(failed)
+                                     : reason(failed));
+        }
+        if (failed.failure() == NotificationFailure.TECHNICAL) {
+            log.error("Notification {} for case {} failed with an unclassified answer: {}",
+                      row.getId(), row.getDeedPollId(), row.getFailureReason());
+        } else {
+            log.warn("Notification {} for case {} failed ({}, attempt {}): {}",
+                     row.getId(), row.getDeedPollId(), row.getState(), row.getAttempts(),
+                     row.getFailureReason());
+        }
     }
 
     private void note(Notification row) {
