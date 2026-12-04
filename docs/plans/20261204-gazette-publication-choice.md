@@ -232,12 +232,20 @@ leaves the sheet identical (Publish to Customise with every detail ticked) corre
 
 ### Task 5: Documentation and the gate
 
-- [ ] Update `CLAUDE.md` (the Gazette paragraphs and "A new case column…" if it needs a note) with: the three-way choice
+- [x] Update `CLAUDE.md` (the Gazette paragraphs and "A new case column…" if it needs a note) with: the three-way choice
   and its derived field, `gazetteDetails`' fixed codes, the single rule class, the transgender-minor rule and that
   adult transgender is a caseworker decision, and the deploy order. Add a line to `docs/` where the Gazette sheet is
   documented, if there is one.
-- [ ] Run the final forced gate, record the counts, and write a PR body that states the deploy order (api first) and the
+- [x] Run the final forced gate, record the counts, and write a PR body that states the deploy order (api first) and the
   behaviour change for transgender minors.
+
+Done as: CLAUDE.md has a Gazette publication choice paragraph after the resend paragraph (no separate sheet doc exists).
+Final forced gate green: unit 6013 tests (2 skipped, 0 failures), integration 32 (0 failures), checkstyle OK.
+
+PR body: api half of the Gazette publication choice. Deploy order: this api first, then admin's Enrolment tab. Behaviour
+change: a MinorTransgender case's sheet now blanks old and new forenames and middle names (surnames only), whatever is
+chosen. Adult transgender cases are unchanged; the caseworker unticks first names under Customise. V57 adds two columns
+with no UPDATE; today's admin posting only publishToLondonGazette keeps working.
 
 ## Success criteria
 
