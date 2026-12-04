@@ -93,13 +93,16 @@ final class GazetteChoiceGate {
         return raw == null ? List.of() : FormValues.toIntList(raw);
     }
 
-    /** The ticked details the type's sheet can publish, in sheet order, or null when the type is unknown. */
+    /** The ticked details the type's sheet can publish, in sheet order, or null when the type is unknown or has no sheet. */
     private static List<Integer> usable(ValidationInput merged) {
         DeedPollType type = merged.type();
         if (type == null) {
             return null;
         }
         Set<Integer> allowed = GazettePublicationRule.usableDetails(type);
+        if (allowed.isEmpty()) {
+            return null;
+        }
         return details(merged).stream().filter(allowed::contains).distinct().sorted().toList();
     }
 }

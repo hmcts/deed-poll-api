@@ -2,7 +2,7 @@
 
 ## Overview
 
-Status: not started.
+Status: complete (api half); awaiting merge, then admin's Enrolment tab.
 
 The business wants the caseworker to say, on the Enrolment tab, what goes to the Gazette for each case, so that nothing
 is published that should not be. Steve agreed the design with the business on 2026-12-04. This is the **api half**; the

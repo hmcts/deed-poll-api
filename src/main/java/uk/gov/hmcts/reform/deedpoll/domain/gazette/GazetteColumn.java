@@ -71,11 +71,6 @@ enum GazetteColumn {
         return field;
     }
 
-    /** Whether a minor's sheet carries this column. */
-    boolean onMinorSheet() {
-        return minor;
-    }
-
     String header() {
         return header;
     }
