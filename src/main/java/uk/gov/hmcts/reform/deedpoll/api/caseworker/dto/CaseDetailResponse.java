@@ -4,6 +4,7 @@ import io.swagger.v3.oas.annotations.media.Schema;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.ComputedFields;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollFields;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollWithComputed;
+import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazettePublicationRule;
 import uk.gov.hmcts.reform.deedpoll.entity.DeedPoll;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollState;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType;
@@ -149,6 +150,10 @@ public record CaseDetailResponse(
     GazettePublication gazettePublication,
     @Schema(description = "The sheet columns a Customise case publishes, as option-set numbers; empty otherwise.")
     List<Integer> gazetteDetails,
+    @Schema(description = "The case fields whose cells are blank on this case's Gazette sheet: the unticked details "
+        + "of a Customise case, and for a transgender minor the old and new forenames and middle names. Computed by "
+        + "the same rule the sheet uses; empty when nothing is withheld. It informs the reviewer and gates nothing.")
+    List<String> gazetteWithheld,
 
     // --- Current referral state, denormalised ---
     // Not part of the ported block above: a read-model of the referral table, maintained by the referral
@@ -291,6 +296,8 @@ public record CaseDetailResponse(
             record.isPublishToLondonGazette(),
             GazettePublication.of(record.isPublishToLondonGazette(), record.isGazetteCustomised()),
             integers(record.getGazetteDetails()),
+            GazettePublicationRule.withheldFields(record.getType(), record.isGazetteCustomised(),
+                integers(record.getGazetteDetails())),
 
             record.getCurrentReferralState(),
 

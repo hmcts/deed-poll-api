@@ -216,12 +216,19 @@ the audit rows.
 
 ### Task 4: The sheet and what api publishes
 
-- [ ] Make `GazetteInput.from` blank the withheld columns, update the fixtures and expected files, and add the new cases.
+- [x] Make `GazetteInput.from` blank the withheld columns, update the fixtures and expected files, and add the new cases.
   The transgender minor's expected sheet must now hold surnames only.
-- [ ] Publish `gazettePublication` (summary, detail, saved), `gazetteDetails` (detail, saved) and the detail-only
+- [x] Publish `gazettePublication` (summary, detail, saved), `gazetteDetails` (detail, saved) and the detail-only
   `gazetteWithheld`, with response tests, OpenAPI tests and the spec descriptions.
-- [ ] Prove the stale-preview behaviour with a test as described, and fix the fingerprint if it does not already cover
+- [x] Prove the stale-preview behaviour with a test as described, and fix the fingerprint if it does not already cover
   the three inputs.
+
+Done as: `GazetteInput.from` blanks every column `GazettePublicationRule.withheld` names; `minor-expected.json` now holds
+the transgender minor's surnames only, and `GazetteCustomisedSheetTest` covers adult and minor Customise, ignored ticks
+and the fixed blanks. `gazettePublication` is on all three responses, `gazetteDetails` on detail and saved, and
+`gazetteWithheld` on detail only. The preview's confirmation digest covers every mapped cell, so a change of choice,
+ticks or type that alters the sheet refuses with `SELECTION_CHANGED` (proved in `GazettePreviewApiTest`); a change that
+leaves the sheet identical (Publish to Customise with every detail ticked) correctly does not.
 
 ### Task 5: Documentation and the gate
 

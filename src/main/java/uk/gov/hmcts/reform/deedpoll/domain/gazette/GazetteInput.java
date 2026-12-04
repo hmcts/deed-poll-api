@@ -6,6 +6,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Set;
 
 /**
  * Immutable mapped inputs, held only in the originating operation's memory, never persisted or returned by HTTP.
@@ -30,10 +31,14 @@ public record GazetteInput(String caseId, String referenceNumber, String kind, L
             case Minor, MinorTransgender -> "minor";
             default -> throw new IllegalArgumentException("Unsupported Gazette input type");
         };
+        // Blank, never dropped: the layout and the template are the Gazette's, and the values freeze at admission.
+        Set<GazetteColumn> withheld = GazettePublicationRule.withheld(row.getType(), row.isGazetteCustomised(),
+            row.getGazetteDetails() == null ? List.of() : List.of(row.getGazetteDetails()));
         return new GazetteInput(row.getId(), row.getDisplayReference(), group, row.getDateEnroled(),
             row.getState() == null ? null : row.getState().name(), row.isPublishToLondonGazette(),
             row.getDateNoticeSentToLondonGazette(),
-            GazetteColumn.columns(group.equals("adult")).stream().map(column -> column.value(row)).toList());
+            GazetteColumn.columns(group.equals("adult")).stream()
+                .map(column -> withheld.contains(column) ? null : column.value(row)).toList());
     }
 
     @Override

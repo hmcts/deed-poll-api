@@ -7,6 +7,7 @@ import uk.gov.hmcts.reform.deedpoll.entity.AuditClock;
 import uk.gov.hmcts.reform.deedpoll.entity.DeedPoll;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollState;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType;
+import uk.gov.hmcts.reform.deedpoll.entity.enums.GazettePublication;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.Privacy;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.ReferralState;
 
@@ -64,6 +65,8 @@ import java.util.List;
  *     the "Returned -- action needed" queue filters on, so a row in that queue can say why it is there
  * @param daysAwaitingConfirmation how many whole days the case has been waiting for the applicant's
  *     confirmation, or null when it is waiting for nothing -- 0 on the day the email was sent, never 1
+ * @param gazettePublication what goes to the Gazette (Publish, DoNotPublish or Customise), so a row can tag a
+ *     customised case without a read per row
  * @param publicationChangesDirected true when the case's latest directed live referral asked for changes to the
  *     standard Gazette publication (a read-model of the referral table, not the case's
  *     {@code publishToLondonGazette}); it informs the reviewer and excludes or reorders nothing
@@ -79,6 +82,8 @@ public record CaseSummaryResponse(
     String newSurname,
     ReferralState currentReferralState,
     Integer daysAwaitingConfirmation,
+    @Schema(description = "What goes to the Gazette for this case: Publish, DoNotPublish, or Customise.")
+    GazettePublication gazettePublication,
     @Schema(description = "True when the case's latest directed live referral (Decided or Closed) asked for "
         + "changes to the standard Gazette publication. It reflects the referral, not the case's "
         + "publishToLondonGazette, and informs the reviewer without excluding or reordering any case.")
@@ -108,6 +113,7 @@ public record CaseSummaryResponse(
             record.getNewSurname(),
             record.getCurrentReferralState(),
             ConfirmationWait.daysWaiting(record.getAwaitingConfirmationSince(), now),
+            GazettePublication.of(record.isPublishToLondonGazette(), record.isGazetteCustomised()),
             record.isPublicationChangesDirected());
     }
 

@@ -357,6 +357,29 @@ class GazettePreviewApiTest extends AbstractPostgresContainerTest {
                 error -> assertThat(error.code()).isEqualTo(GazetteRefusal.Code.SELECTION_CHANGED));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "\"gazetteCustomised\" = true, \"gazetteDetails\" = ARRAY[10]",
+        "\"gazetteCustomised\" = true, \"gazetteDetails\" = ARRAY[5,7]"})
+    void changingTheChoiceOrTheTickedDetailsAfterPreviewRefusesAdmission(String assignment) {
+        String id = ready("Adult");
+        jdbc.update("UPDATE deedpoll_deedpoll SET \"newForename\" = 'Alex', \"newSurname\" = 'Example' "
+            + "WHERE id = ?", id);
+        // Customised with the surname ticked blanks the forename, so the sheet differs from the previewed one.
+        GazettePreview publish = previews.preview(DELIVERY_MANAGER, List.of(id));
+        jdbc.update("UPDATE deedpoll_deedpoll SET \"gazetteCustomised\" = true, \"gazetteDetails\" = ARRAY[7] "
+            + "WHERE id = ?", id);
+        GazettePreview customised = previews.preview(DELIVERY_MANAGER, List.of(id));
+        assertThat(customised.selectionFingerprint()).isNotEqualTo(publish.selectionFingerprint());
+        jdbc.update("UPDATE deedpoll_deedpoll SET " + assignment + " WHERE id = ?", id);
+        assertThatThrownBy(() -> admit(DELIVERY_MANAGER, UUID.randomUUID(), customised, id))
+            .isInstanceOfSatisfying(GazetteRefusal.class,
+                error -> assertThat(error.code()).isEqualTo(GazetteRefusal.Code.SELECTION_CHANGED));
+        assertThatThrownBy(() -> admit(DELIVERY_MANAGER, UUID.randomUUID(), publish, id))
+            .isInstanceOfSatisfying(GazetteRefusal.class,
+                error -> assertThat(error.code()).isEqualTo(GazetteRefusal.Code.SELECTION_CHANGED));
+    }
+
     @Test
     void canonicalSelectionAndUnmappedChangesPreserveConfirmation() throws Exception {
         String adult = ready("Adult");

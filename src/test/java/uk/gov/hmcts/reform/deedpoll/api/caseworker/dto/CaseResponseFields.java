@@ -41,7 +41,7 @@ final class CaseResponseFields {
      * Read alongside the case for the detail page only (repository/CaseLastChanged), so not a stored field, and not on
      * the saved response, which does not read the case's audit trail.
      */
-    static final Set<String> DETAIL_ONLY = Set.of("lastChangedOn");
+    static final Set<String> DETAIL_ONLY = Set.of("lastChangedOn", "gazetteWithheld");
 
     /** Fetched with the case, and mapped from the child entities rather than from a case column. */
     static final Set<String> CHILDREN = Set.of("notes", "witnesses", "documents");
