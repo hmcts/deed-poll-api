@@ -9,6 +9,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import uk.gov.hmcts.reform.deedpoll.ccd.CaseDocumentsEvent;
@@ -176,12 +177,14 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
     void retainedRecordAdmissionPreventsDeletionUntilRemoved() {
         var owner = owner();
         var stage = admit(staging, owner, UUID.randomUUID());
-        assertThatThrownBy(() -> caseService.removeDeedPoll(owner.id())).isInstanceOf(ConflictError.class);
+        String caseId = owner.id();
+        assertThatThrownBy(() -> caseService.removeDeedPoll(caseId)).isInstanceOf(ConflictError.class);
         assertThat(cases.existsById(owner.id())).isTrue();
         assertThat(retained(stage.id())).isTrue();
         staging.remove(owner, stage.id());
         caseService.removeDeedPoll(owner.id());
-        assertThatThrownBy(() -> staging.admit(owner, UUID.randomUUID(), file)).isInstanceOf(NotFoundError.class);
+        UUID newOperation = UUID.randomUUID();
+        assertThatThrownBy(() -> staging.admit(owner, newOperation, file)).isInstanceOf(NotFoundError.class);
     }
 
     @Test
@@ -191,7 +194,8 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
         link(target);
         var stage = admit(staging, draft, UUID.randomUUID());
         doThrow(new UpstreamFailureError("unavailable")).when(reader).downloadDocument(anyString(), anyString());
-        assertThatThrownBy(() -> staging.promote(draft, stage.id(), target, typeId))
+        String stageId = stage.id();
+        assertThatThrownBy(() -> staging.promote(draft, stageId, target, typeId))
             .isInstanceOf(UpstreamFailureError.class);
         assertThatThrownBy(() -> caseService.removeDeedPoll(target)).isInstanceOf(ConflictError.class);
         assertThat(retained(stage.id())).isTrue();
@@ -247,11 +251,12 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
         var first = admit(staging, owner, operation);
         clock.advance(Duration.ofMinutes(30));
         assertThat(replica(StagingPolicyTest.policy(2, 6, 2)).admit(owner, operation, file)).isEqualTo(first);
-        assertThatThrownBy(() -> staging.admit(owner, operation,
-            UploadedFile.of(new byte[]{(byte) 255, (byte) 216, (byte) 255, 0}, "original.jpg", "image/jpeg")))
+        UploadedFile changedContents = UploadedFile.of(
+            new byte[]{(byte) 255, (byte) 216, (byte) 255, 0}, "original.jpg", "image/jpeg");
+        assertThatThrownBy(() -> staging.admit(owner, operation, changedContents))
             .isInstanceOf(ConflictError.class);
-        assertThatThrownBy(() -> staging.admit(owner, operation,
-            UploadedFile.of(file.content(), "changed.jpg", "image/jpeg"))).isInstanceOf(ConflictError.class);
+        UploadedFile changedName = UploadedFile.of(file.content(), "changed.jpg", "image/jpeg");
+        assertThatThrownBy(() -> staging.admit(owner, operation, changedName)).isInstanceOf(ConflictError.class);
         assertThatThrownBy(() -> jdbc.update("UPDATE deedpoll_stagedpayload SET content = ? WHERE id = ?",
             new byte[]{4, 5, 6}, first.id())).isInstanceOf(org.springframework.dao.DataAccessException.class);
         assertThatThrownBy(() -> jdbc.update("UPDATE deedpoll_ownedstage SET \"expiresOn\" = now() WHERE id = ?",
@@ -263,12 +268,16 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
         var owner = owner();
         var first = admit(staging, owner, UUID.randomUUID());
         var stranger = new StageOwner(owner.kind(), owner.id(), "different-subject");
-        assertThatThrownBy(() -> staging.remove(stranger, first.id())).isInstanceOf(NotFoundError.class);
-        assertThatThrownBy(() -> staging.promote(stranger, first.id(), owner.id(), typeId))
+        String stageId = first.id();
+        String caseId = owner.id();
+        assertThatThrownBy(() -> staging.remove(stranger, stageId)).isInstanceOf(NotFoundError.class);
+        assertThatThrownBy(() -> staging.promote(stranger, stageId, caseId, typeId))
             .isInstanceOf(NotFoundError.class);
-        assertThatThrownBy(() -> staging.promote(owner, first.id(), newCase(), typeId))
+        String otherCaseId = newCase();
+        assertThatThrownBy(() -> staging.promote(owner, stageId, otherCaseId, typeId))
             .isInstanceOf(NotFoundError.class);
-        assertThatThrownBy(() -> staging.admit(stranger, UUID.fromString(operation(first.id())), file))
+        UUID strangerOperation = UUID.fromString(operation(stageId));
+        assertThatThrownBy(() -> staging.admit(stranger, strangerOperation, file))
             .isInstanceOf(NotFoundError.class);
         assertThat(state(first.id())).isEqualTo("Staged");
     }
@@ -277,7 +286,9 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
     void promotionWaitsForBindingThenReusesIdentityAcrossReplicas() {
         var owner = owner();
         var stage = admit(staging, owner, UUID.randomUUID());
-        assertThatThrownBy(() -> staging.promote(owner, stage.id(), owner.id(), typeId))
+        String stageId = stage.id();
+        String caseId = owner.id();
+        assertThatThrownBy(() -> staging.promote(owner, stageId, caseId, typeId))
             .isInstanceOf(ConflictError.class);
         assertThat(documents.findByDeedPollIdOrderByCreatedOnAsc(owner.id())).isEmpty();
         link(owner.id());
@@ -292,7 +303,7 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
             SELECT count(*) FROM deedpoll_audit_event
             WHERE entity_id = ? AND action = 'DOCUMENT_UPLOADED' AND actor_id = ?
             """, Long.class, document, owner.subject())).isEqualTo(1L);
-        assertThatThrownBy(() -> staging.remove(owner, stage.id())).isInstanceOf(ConflictError.class);
+        assertThatThrownBy(() -> staging.remove(owner, stageId)).isInstanceOf(ConflictError.class);
     }
 
     @Test
@@ -302,9 +313,11 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
         String caseId = newCase();
         link(caseId);
         staging.promote(draft, stage.id(), caseId, typeId);
-        assertThatThrownBy(() -> staging.promote(draft, stage.id(), newCase(), typeId))
+        String stageId = stage.id();
+        String otherCaseId = newCase();
+        assertThatThrownBy(() -> staging.promote(draft, stageId, otherCaseId, typeId))
             .isInstanceOf(ConflictError.class);
-        assertThatThrownBy(() -> staging.promote(draft, stage.id(), caseId, "different-type"))
+        assertThatThrownBy(() -> staging.promote(draft, stageId, caseId, "different-type"))
             .isInstanceOf(ConflictError.class);
     }
 
@@ -329,7 +342,9 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
         var stage = admit(staging, owner, operation);
         clock.advance(Duration.ofHours(1));
         link(owner.id());
-        assertThatThrownBy(() -> staging.promote(owner, stage.id(), owner.id(), typeId))
+        String stageId = stage.id();
+        String caseId = owner.id();
+        assertThatThrownBy(() -> staging.promote(owner, stageId, caseId, typeId))
             .isInstanceOf(ConflictError.class);
         assertThat(staging.expire()).isOne();
         assertThat(state(stage.id())).isEqualTo("Expired");
@@ -351,7 +366,7 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
         assertThat(staging.expire()).isEqualTo(2);
         var results = race(staging::expire, replica(StagingPolicyTest.policy(2, 6, 2))::expire);
         assertThat(results).allMatch(Integer.class::isInstance);
-        assertThat(results.stream().mapToInt(value -> (Integer) value).sum()).isEqualTo(3);
+        assertThat(results.stream().mapToInt(Integer.class::cast).sum()).isEqualTo(3);
         assertThat(stages).allSatisfy(id -> assertThat(state(id)).isEqualTo("Expired"));
     }
 
@@ -395,18 +410,20 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
             case "readback" -> doThrow(new SimulatedDeath()).when(reader).downloadDocument(anyString(), anyString());
             default -> throw new AssertionError(boundary);
         }
-        assertThatThrownBy(() -> staging.promote(owner, stage.id(), owner.id(), typeId))
+        String stageId = stage.id();
+        String caseId = owner.id();
+        assertThatThrownBy(() -> staging.promote(owner, stageId, caseId, typeId))
             .isInstanceOf(SimulatedDeath.class);
         clock.advance(Duration.ofDays(2));
         assertThat(staging.expire()).isZero();
         assertThat(retained(stage.id())).isTrue();
-        assertThatThrownBy(() -> staging.remove(owner, stage.id())).isInstanceOf(ConflictError.class);
+        assertThatThrownBy(() -> staging.remove(owner, stageId)).isInstanceOf(ConflictError.class);
         var restarted = replica(StagingPolicyTest.policy(2, 6, 2));
         if (boundary.equals("accepted")) {
             restarted.promote(owner, stage.id(), owner.id(), typeId);
             assertThat(retained(stage.id())).isFalse();
         } else {
-            assertThatThrownBy(() -> restarted.promote(owner, stage.id(), owner.id(), typeId))
+            assertThatThrownBy(() -> restarted.promote(owner, stageId, caseId, typeId))
                 .isInstanceOfAny(ConflictError.class, SimulatedDeath.class);
         }
         verify(store, times(1)).save(any());
@@ -423,10 +440,13 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
             documents.findById(call.getArgument(1, String.class)).orElseThrow(),
             new ByteArrayInputStream(new byte[]{9, 9, 9})))
             .when(reader).downloadDocument(anyString(), anyString());
-        assertThatThrownBy(() -> bounded.promote(owner, stage.id(), owner.id(), typeId))
+        String stageId = stage.id();
+        String caseId = owner.id();
+        assertThatThrownBy(() -> bounded.promote(owner, stageId, caseId, typeId))
             .isInstanceOf(UpstreamFailureError.class);
         assertThat(retained(stage.id())).isTrue();
-        assertThatThrownBy(() -> admit(bounded, owner, UUID.randomUUID())).isInstanceOf(ConflictError.class);
+        UUID anotherOperation = UUID.randomUUID();
+        assertThatThrownBy(() -> admit(bounded, owner, anotherOperation)).isInstanceOf(ConflictError.class);
     }
 
     @Test
@@ -438,7 +458,9 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
         doThrow(new SimulatedDeath()).when(stopped).continuePrepared(anyString(), anyString(), any());
         var beforeClaim = new OwnedStaging(jdbc, transactions, StagingPolicyTest.policy(2, 6, 2),
             payloads, cases, documents, types, Optional.of(stopped), reader, uploadAudit, clock);
-        assertThatThrownBy(() -> beforeClaim.promote(owner, stage.id(), owner.id(), typeId))
+        String stageId = stage.id();
+        String caseId = owner.id();
+        assertThatThrownBy(() -> beforeClaim.promote(owner, stageId, caseId, typeId))
             .isInstanceOf(SimulatedDeath.class);
         var reserved = documents.findByDeedPollIdOrderByCreatedOnAsc(owner.id()).getFirst();
         assertThat(reserved.getStorageUploadAttempts()).isZero();
@@ -463,7 +485,9 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
                 DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION staging_test_refuse_consume();
             """);
         try {
-            assertThatThrownBy(() -> staging.promote(owner, stage.id(), owner.id(), typeId))
+            String stageId = stage.id();
+            String caseId = owner.id();
+            assertThatThrownBy(() -> staging.promote(owner, stageId, caseId, typeId))
                 .isInstanceOf(RuntimeException.class);
             assertThat(state(stage.id())).isEqualTo("Promoting");
             assertThat(retained(stage.id())).isTrue();
@@ -570,20 +594,25 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
         for (int i = 0; i < 10; i++) {
             admit(bounded, draft, UUID.randomUUID());
         }
-        assertThatThrownBy(() -> admit(bounded, draft, UUID.randomUUID())).isInstanceOf(ConflictError.class);
-        var record = owner();
+        UUID extraDraftOperation = UUID.randomUUID();
+        assertThatThrownBy(() -> admit(bounded, draft, extraDraftOperation)).isInstanceOf(ConflictError.class);
+        var caseOwner = owner();
         var bytesOnly = replica(StagingPolicyTest.policy(100, 3, 2));
-        admit(bytesOnly, record, UUID.randomUUID());
-        assertThatThrownBy(() -> admit(bytesOnly, record, UUID.randomUUID())).isInstanceOf(ConflictError.class);
+        admit(bytesOnly, caseOwner, UUID.randomUUID());
+        UUID extraRecordOperation = UUID.randomUUID();
+        assertThatThrownBy(() -> admit(bytesOnly, caseOwner, extraRecordOperation)).isInstanceOf(ConflictError.class);
     }
 
     @Test
     void transactionAndDisabledGuardsRunBeforeAnyWork() {
         var owner = owner();
-        assertThatThrownBy(() -> new TransactionTemplate(transactions).execute(status ->
-            staging.admit(owner, UUID.randomUUID(), file))).isInstanceOf(IllegalStateException.class);
+        TransactionTemplate transaction = new TransactionTemplate(transactions);
+        UUID operation = UUID.randomUUID();
+        TransactionCallback<OwnedStaging.Receipt> admission = status -> staging.admit(owner, operation, file);
+        assertThatThrownBy(() -> transaction.execute(admission)).isInstanceOf(IllegalStateException.class);
         var disabled = replica(new StagingPolicy(false, 0, 0, 0, 0, null, null, 0, 0, 0, null));
-        assertThatThrownBy(() -> disabled.admit(owner, UUID.randomUUID(), file)).isInstanceOf(ConflictError.class);
+        UUID disabledOperation = UUID.randomUUID();
+        assertThatThrownBy(() -> disabled.admit(owner, disabledOperation, file)).isInstanceOf(ConflictError.class);
     }
 
     private OwnedStaging replica(StagingPolicy policy) {
