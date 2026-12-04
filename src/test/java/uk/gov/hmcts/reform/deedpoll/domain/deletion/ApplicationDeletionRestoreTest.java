@@ -196,11 +196,12 @@ class ApplicationDeletionRestoreTest extends AbstractPostgresContainerTest {
         List<Map<String, Object>> events = restoredEvents(id);
         assertThat(events).hasSize(1);
         Map<String, Object> event = events.getFirst();
-        assertThat(event.get("actor_id")).as("the restoring Delivery Manager, not the requester")
-            .isEqualTo("deletion-restore-dm-2");
-        assertThat(event.get("entity_type")).isEqualTo("DeedPoll");
-        assertThat(event.get("entity_id")).isEqualTo(id);
-        assertThat(event.get("value_rows")).isEqualTo(0L);
+        assertThat(event)
+            .as("audit event written by the restoring Delivery Manager")
+            .containsEntry("actor_id", "deletion-restore-dm-2")
+            .containsEntry("entity_type", "DeedPoll")
+            .containsEntry("entity_id", id)
+            .containsEntry("value_rows", 0L);
         assertThat((String) event.get("detail")).contains(request.toString()).contains("DUPLICATE")
             .doesNotContain("9RT2K");
         assertThat(count("""
@@ -218,7 +219,8 @@ class ApplicationDeletionRestoreTest extends AbstractPostgresContainerTest {
 
             assertThatThrownBy(() -> deletions.restore(caller, request)).as(role.name())
                 .isInstanceOf(ForbiddenError.class);
-            assertThatThrownBy(() -> deletions.restore(caller, UUID.randomUUID())).as(role.name())
+            UUID unknownRequest = UUID.randomUUID();
+            assertThatThrownBy(() -> deletions.restore(caller, unknownRequest)).as(role.name())
                 .isInstanceOf(ForbiddenError.class);
         }
         assertThat(requestCount(id)).isOne();
@@ -239,7 +241,8 @@ class ApplicationDeletionRestoreTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("an unknown request is 404, and so is a second restore of the same one")
     void unknownAndRepeatedAreNotFound() {
-        assertThatThrownBy(() -> deletions.restore(DELIVERY_MANAGER, UUID.randomUUID()))
+        UUID unknownRequest = UUID.randomUUID();
+        assertThatThrownBy(() -> deletions.restore(DELIVERY_MANAGER, unknownRequest))
             .isInstanceOf(NotFoundError.class).hasMessage("Deletion request not found");
         String id = fixture();
         UUID request = admit(id);
