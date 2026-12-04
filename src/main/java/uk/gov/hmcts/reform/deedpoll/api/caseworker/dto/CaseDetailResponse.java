@@ -142,7 +142,7 @@ public record CaseDetailResponse(
     String referralNotes,
     boolean publishToLondonGazette,
 
-    // --- Gazette publication choice (V57) ---
+    // --- Gazette publication choice (V59) ---
     // What goes to the Gazette, derived from publishToLondonGazette and the stored customise flag, and the sheet
     // columns a Customise case publishes. The choice is writable, and the boolean beside it stays for today's admin.
     @Schema(description = "What goes to the Gazette for this case: Publish, DoNotPublish, or Customise (only the "

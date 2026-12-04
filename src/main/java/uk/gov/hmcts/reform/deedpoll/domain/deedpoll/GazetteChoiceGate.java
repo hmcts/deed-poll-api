@@ -24,6 +24,11 @@ final class GazetteChoiceGate {
      */
     static final String NOTHING_TICKED = "Tick at least one detail to publish, or choose Do not publish.";
 
+    /**
+     * Addressed to {@code gazetteDetails}: a code that names no column of the Gazette sheet.
+     */
+    static final String UNKNOWN_DETAIL = "Choose the details to publish from the list.";
+
     private GazetteChoiceGate() {
     }
 
@@ -63,13 +68,21 @@ final class GazetteChoiceGate {
         return patch;
     }
 
-    /** The refusals for the merged record, empty when it is acceptable. */
+    /**
+     * The refusals for the merged record, empty when it is acceptable.
+     *
+     * <p>A code that is not one of the sheet's columns is refused whatever the choice, so a mistyped number is told
+     * rather than silently dropped. Customise with nothing usable is refused, and where the type is not yet known or
+     * has no sheet (so no tick can be judged unusable) it still needs at least one valid tick.
+     */
     static List<FieldError> errors(ValidationInput merged) {
         List<FieldError> errors = new ArrayList<>();
-        if (choice(merged) == GazettePublication.Customise) {
+        Set<Integer> known = GazettePublicationRule.usableDetails(DeedPollType.Adult);
+        if (!known.containsAll(details(merged))) {
+            errors.add(new FieldError("gazetteDetails", UNKNOWN_DETAIL));
+        } else if (choice(merged) == GazettePublication.Customise) {
             List<Integer> usable = usable(merged);
-            // A type with no sheet cannot be judged, and a create may not name its type yet.
-            if (usable != null && usable.isEmpty()) {
+            if ((usable == null ? details(merged) : usable).isEmpty()) {
                 errors.add(new FieldError("gazetteDetails", NOTHING_TICKED));
             }
         }
@@ -93,7 +106,9 @@ final class GazetteChoiceGate {
         return raw == null ? List.of() : FormValues.toIntList(raw);
     }
 
-    /** The ticked details the type's sheet can publish, in sheet order, or null when the type is unknown or has no sheet. */
+    /**
+     * The ticked details the type's sheet can publish, in sheet order, or null when the type is unknown or has none.
+     */
     private static List<Integer> usable(ValidationInput merged) {
         DeedPollType type = merged.type();
         if (type == null) {

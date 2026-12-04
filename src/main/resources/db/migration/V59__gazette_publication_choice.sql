@@ -1,6 +1,6 @@
 -- What goes to the Gazette for a case: Publish, Do not publish, or Customise (plan 20261204-gazette-publication-choice).
 --
--- V57 was the next free number after V56 when this was written, confirmed by listing
+-- V59 was the next free number after V58 when this was written, confirmed by listing
 -- src/main/resources/db/migration and origin/master. Nothing committed is touched.
 --
 -- TWO COLUMNS AND NO BACKFILL. The choice itself is not stored: it is derived from the existing

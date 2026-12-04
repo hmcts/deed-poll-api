@@ -29,7 +29,7 @@ Decisions (Steve, 2026-12-04):
 ## Context
 
 Planning baseline: api master `082629e3` ("Resend a sent Gazette batch (ADR-0013)", #292), whose latest migration is
-V56. **Take the next free V-number at execution** (V57 at planning): `git fetch`, list
+V56. **Take the next free V-number at execution** (V57 at planning; taken as V59 after master moved): `git fetch`, list
 `src/main/resources/db/migration`, and never reserve one; never edit a migration once its PR preview has run (previews
 migrate AAT's database).
 
@@ -194,7 +194,7 @@ as the signal and stops the run.
 - [x] Put the new fields on the Enrolment tab in `FormFields` and take `publishToLondonGazette` off the Referral tab,
   keeping it readable and writable on the wire. Check what `FormFields` and `EditView` drive before changing either.
 
-Done as: V57 adds both columns with no UPDATE. `gazetteCustomised` is a column but deliberately NOT a readable field
+Done as: V59 adds both columns with no UPDATE. `gazetteCustomised` is a column but deliberately NOT a readable field
 (a named exemption in `DeedPollColumnsTest`): the choice is one fact, carried by the derived writable
 `gazettePublication`, so the wire holds one name for it and a patch cannot contradict itself. `gazetteDetails` and
 `gazettePublication` are not queryable or sortable (`DeedPollFields.queryableFields`). `publishToLondonGazette` is off
@@ -244,7 +244,7 @@ Final forced gate green: unit 6013 tests (2 skipped, 0 failures), integration 32
 
 PR body: api half of the Gazette publication choice. Deploy order: this api first, then admin's Enrolment tab. Behaviour
 change: a MinorTransgender case's sheet now blanks old and new forenames and middle names (surnames only), whatever is
-chosen. Adult transgender cases are unchanged; the caseworker unticks first names under Customise. V57 adds two columns
+chosen. Adult transgender cases are unchanged; the caseworker unticks first names under Customise. V59 adds two columns
 with no UPDATE; today's admin posting only publishToLondonGazette keeps working.
 
 ## Success criteria

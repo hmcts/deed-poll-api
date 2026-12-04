@@ -189,13 +189,32 @@ class GazetteChoiceWritePathTest extends AbstractPostgresContainerTest {
     }
 
     @Test
-    @DisplayName("an option number no sheet column has is dropped, as option sets are not checked for membership")
-    void unknownOptionNumbersAreDropped() {
+    @DisplayName("an option number no sheet column has is a 400 on gazetteDetails, whatever the choice")
+    void unknownOptionNumbersAreRefused() {
         String id = created("type", "Adult");
 
-        DeedPoll record = update(id, "gazettePublication", "Customise", "gazetteDetails", List.of(1, 9999));
+        assertThatThrownBy(() -> update(id, "gazettePublication", "Customise", "gazetteDetails", List.of(1, 9999)))
+            .isInstanceOfSatisfying(InvalidInputError.class, e -> {
+                assertThat(fieldsOf(e)).containsExactly("gazetteDetails");
+                assertThat(e.errors().get(0).message()).isEqualTo(GazetteChoiceGate.UNKNOWN_DETAIL);
+            });
+        assertThatThrownBy(() -> update(id, "gazetteDetails", List.of(0)))
+            .isInstanceOfSatisfying(InvalidInputError.class, e -> assertThat(fieldsOf(e)).contains("gazetteDetails"));
+        assertThat(deedPolls.findById(id).orElseThrow().isGazetteCustomised()).isFalse();
+    }
 
-        assertThat(details(record)).containsExactly(1);
+    @Test
+    @DisplayName("Customise with nothing ticked is refused even when the type has no sheet or is not yet known")
+    void customiseWithNothingTickedIsRefusedWithoutAUsableType() {
+        assertThatThrownBy(() -> created("gazettePublication", "Customise"))
+            .isInstanceOfSatisfying(InvalidInputError.class,
+                e -> assertThat(fieldsOf(e)).containsExactly("gazetteDetails"));
+        assertThatThrownBy(() -> created("type", "DeedOfRelinquishment", "gazettePublication", "Customise"))
+            .isInstanceOfSatisfying(InvalidInputError.class,
+                e -> assertThat(fieldsOf(e)).containsExactly("gazetteDetails"));
+        String id = created("type", "DeedOfRelinquishment");
+        assertThatThrownBy(() -> update(id, "gazettePublication", "Customise", "gazetteDetails", List.of()))
+            .isInstanceOfSatisfying(InvalidInputError.class, e -> assertThat(fieldsOf(e)).contains("gazetteDetails"));
     }
 
     @Test
@@ -213,5 +232,9 @@ class GazetteChoiceWritePathTest extends AbstractPostgresContainerTest {
             "SELECT count(*) FROM deedpoll_audit_event_value v JOIN deedpoll_audit_event e ON e.id = v.event_id "
                 + "WHERE e.case_id = ? AND v.field = 'gazetteDetails'", Integer.class, id);
         assertThat(values).isPositive();
+        List<String> recorded = jdbc.queryForList(
+            "SELECT v.new_value FROM deedpoll_audit_event_value v JOIN deedpoll_audit_event e ON e.id = v.event_id "
+                + "WHERE e.case_id = ? AND v.field = 'gazetteDetails' ORDER BY e.id", String.class, id);
+        assertThat(recorded).contains("[1,2]", "[1]");
     }
 }

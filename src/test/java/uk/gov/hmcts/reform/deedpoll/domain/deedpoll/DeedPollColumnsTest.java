@@ -62,7 +62,7 @@ class DeedPollColumnsTest {
     private static final String REFERENCE = "ccdCaseReference";
 
     /**
-     * {@code gazetteCustomised} (V57): half of the Gazette choice. The choice is one fact, read and written as
+     * {@code gazetteCustomised} (V59): half of the Gazette choice. The choice is one fact, read and written as
      * {@code gazettePublication}, so a second name for half of it is not declared: it could be patched to
      * contradict the boolean beside it, and the wire would carry the same answer twice.
      */

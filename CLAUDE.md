@@ -613,7 +613,7 @@ alone or a bearer for another client is 401; another service is 403. No role is 
 - **A case's Gazette publication is a three-way choice, derived and writable, and one rule decides what is withheld**
   (plan 20261204, Steve 2026-12-04). `gazettePublication` (`Publish`, `DoNotPublish`, `Customise`) has no column: it is
   derived from the stored `publishToLondonGazette` (still the ready list's, the forms email's and the notice-date
-  gate's fact) and V57's `gazetteCustomised`, and its writer sets both; a patch with only the old boolean still works
+  gate's fact) and V59's `gazetteCustomised`, and its writer sets both; a patch with only the old boolean still works
   and a contradicting pair is a 400 on `gazettePublication`. `gazetteCustomised` is a column but deliberately not a
   readable field (a named exemption in `DeedPollColumnsTest`). `gazetteDetails` is an `integer[]` of the sheet columns'
   fixed `GazetteColumn.code`s (1 to 27): **never renumber**, stored values are these integers. `GazettePublicationRule`

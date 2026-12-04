@@ -349,7 +349,7 @@ public class DeedPoll {
     @Column(name = "publishToLondonGazette", nullable = false)
     private boolean publishToLondonGazette = true;
 
-    // --- Gazette publication choice (V57) ---
+    // --- Gazette publication choice (V59) ---
     // With publishToLondonGazette this holds the three-way choice: Customise is publish = true with this set. The
     // choice is read and written as the derived field gazettePublication, so nothing else reads this column.
     @Column(name = "gazetteCustomised", nullable = false)
