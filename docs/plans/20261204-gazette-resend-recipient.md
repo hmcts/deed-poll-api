@@ -68,10 +68,10 @@ matching `^[a-z][a-z0-9][a-zA-Z0-9_]*$`): the second command must print `checkst
 ## Implementation Steps
 
 ### Task 1: The domain read
-- [ ] Tests first in `GazetteResendsTest.java` (or a new `GazetteResendRecipientTest.java` beside it): a Team leader and a Delivery Manager get the saved email and
+- [x] Tests first in `GazetteResendsTest.java` (or a new `GazetteResendRecipientTest.java` beside it): a Team leader and a Delivery Manager get the saved email and
   revision; a caseworker is refused before anything is read; an unknown batch is `NotFoundError`; a legacy batch that exists answers; no saved recipient answers
   a null email; after the settings change the revision moves (decision 7, both halves).
-- [ ] `domain/gazette/GazetteResendRecipient.java` (record) and `GazetteResendStatuses.recipient`.
+- [x] `domain/gazette/GazetteResendRecipient.java` (record) and `GazetteResendStatuses.recipient`.
 
 ### Task 2: The operation
 - [ ] Tests first in `CaseworkerGazetteControllerTest.java`: 200 for both Gazette roles with exactly the two fields; 403 for a caseworker and for the deprecated admin role;
