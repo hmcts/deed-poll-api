@@ -23,7 +23,7 @@ public record DocumentOwner(String deedPollId, Optional<String> ccdCaseReference
     }
 
     /** The owner as the record says it is now: its id, and its CCD binding if it has one. */
-    public static DocumentOwner of(DeedPoll record) {
-        return new DocumentOwner(record.getId(), Optional.ofNullable(record.getCcdCaseReference()));
+    public static DocumentOwner of(DeedPoll deedPoll) {
+        return new DocumentOwner(deedPoll.getId(), Optional.ofNullable(deedPoll.getCcdCaseReference()));
     }
 }
