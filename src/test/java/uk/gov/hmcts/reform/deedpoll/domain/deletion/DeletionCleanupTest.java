@@ -453,7 +453,8 @@ class DeletionCleanupTest extends AbstractPostgresContainerTest {
         String id = fixture();
         long reference = link(id);
 
-        assertThatThrownBy(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> {
+        var transaction = new TransactionTemplate(transactions);
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> {
             jdbc.update("DELETE FROM ccd.case_data WHERE reference = ?", reference);
             policy.dispose(reference);
         })).isInstanceOf(IllegalStateException.class);
@@ -490,7 +491,8 @@ class DeletionCleanupTest extends AbstractPostgresContainerTest {
         assertThat(one.run()).isOne();
         assertThat(one.run()).isOne();
         assertThat(one.run()).isZero();
-        assertThatThrownBy(() -> new TransactionTemplate(transactions).executeWithoutResult(status -> one.run()))
+        var transaction = new TransactionTemplate(transactions);
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> one.run()))
             .isInstanceOf(IllegalStateException.class);
         assertThat(context.getBeanNamesForType(DeletionCleanupTimer.class)).isEmpty();
     }

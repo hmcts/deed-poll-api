@@ -56,7 +56,8 @@ class AuditEntryDocumentDeletionDetailTest {
     }
 
     private static void assertRefused(String key, String value) {
-        assertThatThrownBy(() -> entry().withDetail(key, value))
+        AuditEntry auditEntry = entry();
+        assertThatThrownBy(() -> auditEntry.withDetail(key, value))
             .isInstanceOf(IllegalArgumentException.class)
             .satisfies(error -> assertThat(error.getMessage()).doesNotContain(value.isEmpty() ? "\u0000" : value));
     }
