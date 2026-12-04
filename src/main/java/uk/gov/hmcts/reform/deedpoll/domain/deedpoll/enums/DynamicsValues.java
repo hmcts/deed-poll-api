@@ -3,6 +3,7 @@ package uk.gov.hmcts.reform.deedpoll.domain.deedpoll.enums;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollState;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DocumentDirection;
+import uk.gov.hmcts.reform.deedpoll.entity.enums.GazettePublication;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.MaritalStatus;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.MasterDecision;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.Nationality;
@@ -239,6 +240,49 @@ public final class DynamicsValues {
         entry(3, "Surname(s)"));
 
     /**
+     * Labels for the {@code gazetteDetails} multiselect, keyed by {@code GazetteColumn}'s fixed code.
+     *
+     * <p>Applicant and representative address parts carry their group, because the admin's tick-boxes
+     * are one flat list.
+     */
+    public static final Map<Integer, String> GAZETTE_DETAIL_LABEL = values(
+        entry(1, "Display reference"),
+        entry(2, "Date of application"),
+        entry(3, "Date enrolled"),
+        entry(4, "Type"),
+        entry(5, "New forename"),
+        entry(6, "New middle name"),
+        entry(7, "New surname"),
+        entry(8, "Old forename"),
+        entry(9, "Old middle name"),
+        entry(10, "Old surname"),
+        entry(11, "Marital status"),
+        entry(12, "Nationality"),
+        entry(13, "Section"),
+        entry(14, "Section (Other)"),
+        entry(15, "Applicant: Building number/name"),
+        entry(16, "Applicant: Address line 1"),
+        entry(17, "Applicant: Address line 2"),
+        entry(18, "Applicant: Town/city"),
+        entry(19, "Applicant: Postcode"),
+        entry(20, "Representative: Name"),
+        entry(21, "Representative: Company"),
+        entry(22, "Representative: Building number/name"),
+        entry(23, "Representative: Address line 1"),
+        entry(24, "Representative: Address line 2"),
+        entry(25, "Representative: Town/City"),
+        entry(26, "Representative: Postcode"),
+        entry(27, "Email"));
+
+    /**
+     * Labels for the derived {@code gazettePublication} choice, in the business's words.
+     */
+    public static final Map<GazettePublication, String> GAZETTE_PUBLICATION_LABEL = values(
+        entry(GazettePublication.Publish, "Publish in The Gazette"),
+        entry(GazettePublication.DoNotPublish, "Do Not Publish in The Gazette"),
+        entry(GazettePublication.Customise, "Customise publication in The Gazette"));
+
+    /**
      * Every label map, keyed by the short set name a field's {@code enumSet} names.
      *
      * <p>The inner maps are keyed by {@code String} rather than by the enum, because a caller
@@ -283,6 +327,8 @@ public final class DynamicsValues {
         out.put("iShall", byName(I_SHALL_LABEL));
         out.put("iHaveSubscribed", byName(I_HAVE_SUBSCRIBED_LABEL));
         out.put("andAlsoMyOld", byName(AND_ALSO_MY_OLD_LABEL));
+        out.put("gazetteDetails", byName(GAZETTE_DETAIL_LABEL));
+        out.put("gazettePublication", byName(GAZETTE_PUBLICATION_LABEL));
         return Collections.unmodifiableMap(out);
     }
 

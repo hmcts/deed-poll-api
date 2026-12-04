@@ -178,9 +178,9 @@ as the signal and stops the run.
 
 ### Task 1: The rule, the codes and the labels
 
-- [ ] Add each `GazetteColumn`'s explicit `code` (1 to 27, today's order) with a test that pins them, and the option-set
+- [x] Add each `GazetteColumn`'s explicit `code` (1 to 27, today's order) with a test that pins them, and the option-set
   labels for `gazetteDetails` and the enum labels for `gazettePublication` in `DynamicsValues`.
-- [ ] Add `GazettePublicationRule` with its exhaustive table test, including: every type, ticks the sheet does not have,
+- [x] Add `GazettePublicationRule` with its exhaustive table test, including: every type, ticks the sheet does not have,
   the transgender-minor four columns being withheld whatever is ticked, an empty tick list, and that the result is
   always a subset of the type's sheet columns.
 
