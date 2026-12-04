@@ -52,8 +52,10 @@ import java.util.Map;
  * authenticates {@code anyRequest()} that is not on a short infrastructure allowlist.
  */
 @RestController
-@RequestMapping("/caseworker/cases/{id}/documents")
+@RequestMapping(CaseworkerDocumentController.DOCUMENTS_PATH)
 public class CaseworkerDocumentController {
+
+    public static final String DOCUMENTS_PATH = "/caseworker/cases/{id}/documents";
 
     private final DocumentService documents;
     private final DocumentPreviewService previews;
