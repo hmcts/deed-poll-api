@@ -42,6 +42,8 @@ import java.util.function.Supplier;
  */
 @Service
 public class GazetteRequestLedger {
+    private static final String SEND_OUTCOME_UNKNOWN = "SEND_OUTCOME_UNKNOWN";
+
     private final GazetteRequestRepository requests;
     private final DeedPollRepository cases;
     private final NoteService notes;
@@ -96,9 +98,9 @@ public class GazetteRequestLedger {
                 }
                 // Null when a deletion request fenced the case since the preview: the lock is native and sees the
                 // row, the JPA read does not, and ready refuses it as not ready rather than as a 500.
-                DeedPoll record = cases.findById(id).orElse(null);
-                GazetteSelection.ready(id, record, requests.reserved(id));
-                members.add(record);
+                DeedPoll deedPoll = cases.findById(id).orElse(null);
+                GazetteSelection.ready(id, deedPoll, requests.reserved(id));
+                members.add(deedPoll);
             }
             List<GazetteInput> inputs = members.stream().map(GazetteInput::from)
                 .sorted(GazettePreviews.order()).toList();
@@ -219,7 +221,7 @@ public class GazetteRequestLedger {
             if (!active(row, GazetteRequestState.Sending)) {
                 return false;
             }
-            fail(row, GazetteRequestState.Uncertain, "SEND_OUTCOME_UNKNOWN");
+            fail(row, GazetteRequestState.Uncertain, SEND_OUTCOME_UNKNOWN);
             return true;
         });
     }
@@ -235,44 +237,46 @@ public class GazetteRequestLedger {
         if (version != null && version < 1) {
             throw new IllegalArgumentException("Invalid provider template version");
         }
-        return commit(() -> {
-            GazetteRequest row = owned(claim);
-            if (row == null) {
-                return false;
-            }
-            if (row.providerNotificationId() != null && (!providerId.equals(row.providerNotificationId())
-                || !Objects.equals(version, row.templateVersion()))) {
-                throw new ConflictError("Conflicting Gazette provider receipt; investigate before any resend.");
-            }
-            if (row.state() == GazetteRequestState.Sent) {
-                return true;
-            }
-            if (row.state() == GazetteRequestState.Sending && !row.leaseUntil().isAfter(AuditClock.now())) {
-                fail(row, GazetteRequestState.Uncertain, "SEND_OUTCOME_UNKNOWN");
-                requests.receipt(row.id(), providerId, version);
-                return false;
-            }
-            if (row.state() == GazetteRequestState.Uncertain) {
-                requests.receipt(row.id(), providerId, version);
-                return false;
-            }
-            if (!active(row, GazetteRequestState.Sending)) {
-                return false;
-            }
-            LocalDateTime now = AuditClock.now();
-            requests.receipt(row.id(), providerId, version);
-            requests.sentEvidence(row, now);
-            for (String id : requests.members(row.id())) {
-                note(id, row, "Notice of publication sent to the London Gazette.");
-                audit.record(AuditEntry.of(AuditAction.GAZETTE_NOTICE_SENT,
-                                           new AuditActor(row.submittedById(), row.submittedByName(), false),
-                                           AuditEntities.GAZETTE_REQUEST, row.id().toString(), id)
-                                 .withDetail("batchId", row.id().toString()),
-                             List.of());
-            }
-            requests.finish(row.id(), GazetteRequestState.Sent, null, now);
+        return commit(() -> settleProviderReceipt(claim, providerId, version));
+    }
+
+    private boolean settleProviderReceipt(Claim claim, UUID providerId, Integer version) {
+        GazetteRequest row = owned(claim);
+        if (row == null) {
+            return false;
+        }
+        if (row.providerNotificationId() != null && (!providerId.equals(row.providerNotificationId())
+            || !Objects.equals(version, row.templateVersion()))) {
+            throw new ConflictError("Conflicting Gazette provider receipt; investigate before any resend.");
+        }
+        if (row.state() == GazetteRequestState.Sent) {
             return true;
-        });
+        }
+        if (row.state() == GazetteRequestState.Sending && !row.leaseUntil().isAfter(AuditClock.now())) {
+            fail(row, GazetteRequestState.Uncertain, SEND_OUTCOME_UNKNOWN);
+            requests.receipt(row.id(), providerId, version);
+            return false;
+        }
+        if (row.state() == GazetteRequestState.Uncertain) {
+            requests.receipt(row.id(), providerId, version);
+            return false;
+        }
+        if (!active(row, GazetteRequestState.Sending)) {
+            return false;
+        }
+        LocalDateTime now = AuditClock.now();
+        requests.receipt(row.id(), providerId, version);
+        requests.sentEvidence(row, now);
+        for (String id : requests.members(row.id())) {
+            note(id, row, "Notice of publication sent to the London Gazette.");
+            audit.record(AuditEntry.of(AuditAction.GAZETTE_NOTICE_SENT,
+                                       new AuditActor(row.submittedById(), row.submittedByName(), false),
+                                       AuditEntities.GAZETTE_REQUEST, row.id().toString(), id)
+                             .withDetail("batchId", row.id().toString()),
+                         List.of());
+        }
+        requests.finish(row.id(), GazetteRequestState.Sent, null, now);
+        return true;
     }
 
     /** One idempotent recovery transition, with the lease rechecked under a row lock. */
@@ -287,7 +291,7 @@ public class GazetteRequestLedger {
                 return true;
             }
             if (row.state() == GazetteRequestState.Sending) {
-                fail(row, GazetteRequestState.Uncertain, "SEND_OUTCOME_UNKNOWN");
+                fail(row, GazetteRequestState.Uncertain, SEND_OUTCOME_UNKNOWN);
                 return true;
             }
             return false;
