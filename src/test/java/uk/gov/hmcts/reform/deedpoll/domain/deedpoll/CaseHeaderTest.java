@@ -30,14 +30,14 @@ class CaseHeaderTest {
     }
 
     /** The reference's `record` fixture. */
-    private static DeedPoll record() {
-        DeedPoll record = new DeedPoll();
-        record.setType(DeedPollType.Adult);
-        record.setState(DeedPollState.Received);
-        record.setCreatedBy("Bence Luo");
-        record.setModifiedBy("# svc_HMCTS_LCPT_Dev");
-        record.setModifiedOn(LocalDateTime.parse("2026-05-13T08:44:00"));
-        return record;
+    private static DeedPoll caseFixture() {
+        DeedPoll caseRecord = new DeedPoll();
+        caseRecord.setType(DeedPollType.Adult);
+        caseRecord.setState(DeedPollState.Received);
+        caseRecord.setCreatedBy("Bence Luo");
+        caseRecord.setModifiedBy("# svc_HMCTS_LCPT_Dev");
+        caseRecord.setModifiedOn(LocalDateTime.parse("2026-05-13T08:44:00"));
+        return caseRecord;
     }
 
     @Nested
@@ -99,7 +99,7 @@ class CaseHeaderTest {
         @Test
         @DisplayName("reproduces every field from the Dynamics header")
         void reproducesEveryFieldFromTheDynamicsHeader() {
-            assertThat(flatten(CaseHeader.buildCaseHeader(record()))).containsExactly(
+            assertThat(flatten(CaseHeader.buildCaseHeader(caseFixture()))).containsExactly(
                 Map.entry("Type", "Adult"),
                 Map.entry("State", "Received"),
                 Map.entry("Modified By", "# svc_HMCTS_LCPT_Dev"),
@@ -110,13 +110,13 @@ class CaseHeaderTest {
         @Test
         @DisplayName("captions the record with the entity name")
         void captionsTheRecordWithTheEntityName() {
-            assertThat(CaseHeader.buildCaseHeader(record()).entityLabel()).isEqualTo(CaseHeader.ENTITY_LABEL);
+            assertThat(CaseHeader.buildCaseHeader(caseFixture()).entityLabel()).isEqualTo(CaseHeader.ENTITY_LABEL);
         }
 
         @Test
         @DisplayName("marks only State as a tag")
         void marksOnlyStateAsATag() {
-            assertThat(CaseHeader.buildCaseHeader(record()).rows().stream()
+            assertThat(CaseHeader.buildCaseHeader(caseFixture()).rows().stream()
                 .filter(CaseHeader.CaseHeaderRow::tag)
                 .map(CaseHeader.CaseHeaderRow::key)
                 .toList())
@@ -126,13 +126,14 @@ class CaseHeaderTest {
         @Test
         @DisplayName("labels enums rather than leaking member names")
         void labelsEnumsRatherThanLeakingMemberNames() {
-            DeedPoll record = record();
-            record.setType(DeedPollType.AdultTransgender);
-            record.setState(DeedPollState.AwaitingFurtherDocs);
+            DeedPoll caseRecord = caseFixture();
+            caseRecord.setType(DeedPollType.AdultTransgender);
+            caseRecord.setState(DeedPollState.AwaitingFurtherDocs);
 
-            Map<String, String> header = flatten(CaseHeader.buildCaseHeader(record));
-            assertThat(header.get("Type")).isEqualTo("Adult Transgender");
-            assertThat(header.get("State")).isEqualTo("Awaiting Further Docs/Info");
+            Map<String, String> header = flatten(CaseHeader.buildCaseHeader(caseRecord));
+            assertThat(header)
+                .containsEntry("Type", "Adult Transgender")
+                .containsEntry("State", "Awaiting Further Docs/Info");
         }
 
         @Test
@@ -140,23 +141,24 @@ class CaseHeaderTest {
         void rendersARowPredatingTheAuditColumnsAsNotRecorded() {
             // The backward-compatibility case: rows created before createdBy/modifiedBy existed have null
             // in both, and must not render "null" or an empty cell.
-            DeedPoll record = record();
-            record.setCreatedBy(null);
-            record.setModifiedBy(null);
+            DeedPoll caseRecord = caseFixture();
+            caseRecord.setCreatedBy(null);
+            caseRecord.setModifiedBy(null);
 
-            Map<String, String> header = flatten(CaseHeader.buildCaseHeader(record));
-            assertThat(header.get("Created By")).isEqualTo(CaseHeader.NOT_RECORDED);
-            assertThat(header.get("Modified By")).isEqualTo(CaseHeader.NOT_RECORDED);
+            Map<String, String> header = flatten(CaseHeader.buildCaseHeader(caseRecord));
+            assertThat(header)
+                .containsEntry("Created By", CaseHeader.NOT_RECORDED)
+                .containsEntry("Modified By", CaseHeader.NOT_RECORDED);
         }
 
         @Test
         @DisplayName("treats a whitespace-only author as unrecorded")
         void treatsAWhitespaceOnlyAuthorAsUnrecorded() {
-            DeedPoll record = record();
-            record.setCreatedBy("   ");
+            DeedPoll caseRecord = caseFixture();
+            caseRecord.setCreatedBy("   ");
 
-            assertThat(flatten(CaseHeader.buildCaseHeader(record)).get("Created By"))
-                .isEqualTo(CaseHeader.NOT_RECORDED);
+            assertThat(flatten(CaseHeader.buildCaseHeader(caseRecord)))
+                .containsEntry("Created By", CaseHeader.NOT_RECORDED);
         }
 
         @Test

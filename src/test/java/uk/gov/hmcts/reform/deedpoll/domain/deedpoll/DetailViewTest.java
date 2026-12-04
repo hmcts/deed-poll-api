@@ -37,7 +37,7 @@ import static org.assertj.core.api.Assertions.assertThat;
  */
 class DetailViewTest {
 
-    private static Map<String, Object> record(Object... keysAndValues) {
+    private static Map<String, Object> caseFixture(Object... keysAndValues) {
         Map<String, Object> values = new LinkedHashMap<>();
         for (int i = 0; i < keysAndValues.length; i += 2) {
             values.put(String.valueOf(keysAndValues[i]), keysAndValues[i + 1]);
@@ -81,13 +81,6 @@ class DetailViewTest {
 
     private static List<String> keysOf(List<DetailRow> rows) {
         return rows.stream().map(DetailRow::key).toList();
-    }
-
-    private static Stream<Arguments> stackedTabs() {
-        return Stream.of(
-            Arguments.of("enrolment",
-                List.of("Date enroled", "Days received to enroled", "Date notice sent to London Gazette")),
-            Arguments.of("refund", List.of("Refund amount", "Date of refund", "Refund reference")));
     }
 
     @Nested
@@ -171,7 +164,7 @@ class DetailViewTest {
             // the form had nine, so whole field groups were write-only. Both sides now derive from
             // FORM_TABS.
             List<DetailTab> tabs = DetailView.buildDetailTabs(
-                record("type", DeedPollType.Adult),
+                caseFixture("type", DeedPollType.Adult),
                 rulesFor(DeedPollType.Adult),
                 presentationFor(PresentationInput.builder().type(DeedPollType.Adult).build()));
 
@@ -182,7 +175,7 @@ class DetailViewTest {
         @Test
         @DisplayName("surfaces address, minor and declaration fields that the old page dropped")
         void surfacesFieldsTheOldPageDropped() {
-            Map<String, Object> record = record(
+            Map<String, Object> caseRecord = caseFixture(
                 "type", DeedPollType.Minor,
                 "applicantAddress1", "1 High Street",
                 "applicantTownCity", "Cardiff",
@@ -196,7 +189,7 @@ class DetailViewTest {
                 "dateOfDeclaration", LocalDateTime.parse("2026-07-20T00:00:00"));
 
             Map<String, String> flat = flatten(DetailView.buildDetailTabs(
-                record,
+                caseRecord,
                 rulesFor(DeedPollType.Minor),
                 presentationFor(PresentationInput.builder().type(DeedPollType.Minor).build())));
 
@@ -214,7 +207,7 @@ class DetailViewTest {
         @DisplayName("shows the computed day-count once it has a value")
         void showsTheComputedDayCountOnceItHasAValue() {
             Map<String, String> flat = flatten(DetailView.buildDetailTabs(
-                record(
+                caseFixture(
                     "type", DeedPollType.Adult,
                     "dateEnroled", LocalDateTime.parse("2026-07-15T00:00:00"),
                     "daysReceivedToEnroled", 14),
@@ -238,7 +231,7 @@ class DetailViewTest {
             // ageOfMinor is populated but the adult rule set hides it; the read-only page must respect the
             // same rules as the form rather than leaking the value.
             Map<String, String> flat = flatten(DetailView.buildDetailTabs(
-                record("type", DeedPollType.Adult, "ageOfMinor", 9),
+                caseFixture("type", DeedPollType.Adult, "ageOfMinor", 9),
                 rulesFor(DeedPollType.Adult),
                 presentationFor(PresentationInput.builder().type(DeedPollType.Adult).build())));
 
@@ -249,7 +242,7 @@ class DetailViewTest {
         @DisplayName("hides old-name and nationality fields on a relinquishment")
         void hidesOldNameAndNationalityOnARelinquishment() {
             Map<String, String> flat = flatten(DetailView.buildDetailTabs(
-                record(
+                caseFixture(
                     "type", DeedPollType.DeedOfRelinquishment,
                     "oldForename", "Sam",
                     "nationality", Nationality.BritishCitizen,
@@ -257,10 +250,9 @@ class DetailViewTest {
                 rulesFor(DeedPollType.DeedOfRelinquishment),
                 presentationFor(PresentationInput.builder().type(DeedPollType.DeedOfRelinquishment).build())));
 
-            assertThat(flat).doesNotContainKey("Application > Names > Old forename");
-            assertThat(flat).doesNotContainKey("Application > Nationality > Nationality");
-            // The fields it does use still show.
-            assertThat(flat).containsEntry("Application > Names > New forename", "Alex");
+            assertThat(flat)
+                .doesNotContainKeys("Application > Names > Old forename", "Application > Nationality > Nationality")
+                .containsEntry("Application > Names > New forename", "Alex");
         }
     }
 
@@ -272,7 +264,7 @@ class DetailViewTest {
         @DisplayName("hides Referral to Master when the choice is No")
         void hidesReferralWhenTheChoiceIsNo() {
             List<DetailTab> tabs = DetailView.buildDetailTabs(
-                record("type", DeedPollType.Adult, "referToMasterChoice", ReferToMaster.No),
+                caseFixture("type", DeedPollType.Adult, "referToMasterChoice", ReferToMaster.No),
                 rulesFor(DeedPollType.Adult),
                 presentationFor(PresentationInput.builder()
                     .type(DeedPollType.Adult)
@@ -286,7 +278,7 @@ class DetailViewTest {
         @DisplayName("hides Return when the case is Enroled")
         void hidesReturnWhenTheCaseIsEnroled() {
             List<DetailTab> tabs = DetailView.buildDetailTabs(
-                record("type", DeedPollType.Adult),
+                caseFixture("type", DeedPollType.Adult),
                 rulesFor(DeedPollType.Adult),
                 presentationFor(PresentationInput.builder()
                     .type(DeedPollType.Adult)
@@ -300,7 +292,7 @@ class DetailViewTest {
         @DisplayName("hides Enrolment when the case is Returned")
         void hidesEnrolmentWhenTheCaseIsReturned() {
             List<DetailTab> tabs = DetailView.buildDetailTabs(
-                record("type", DeedPollType.Adult),
+                caseFixture("type", DeedPollType.Adult),
                 rulesFor(DeedPollType.Adult),
                 presentationFor(PresentationInput.builder()
                     .type(DeedPollType.Adult)
@@ -315,9 +307,9 @@ class DetailViewTest {
     @DisplayName("buildDetailTabs -- empty states")
     class EmptyStates {
 
-        private List<DetailTab> adultTabs(Map<String, Object> record, Map<String, FieldRule> rules) {
+        private List<DetailTab> adultTabs(Map<String, Object> caseRecord, Map<String, FieldRule> rules) {
             return DetailView.buildDetailTabs(
-                record,
+                caseRecord,
                 rules,
                 presentationFor(PresentationInput.builder().type(DeedPollType.Adult).build()));
         }
@@ -337,7 +329,7 @@ class DetailViewTest {
             // replicate the Dynamics form so a caseworker finds a given field in the same place on every
             // case; a row that vanishes when blank shifts everything below it and defeats that.
             List<DetailTab> tabs = adultTabs(
-                record("type", DeedPollType.Adult, "newForename", "Alex"),
+                caseFixture("type", DeedPollType.Adult, "newForename", "Alex"),
                 rulesFor(DeedPollType.Adult));
 
             Optional<DetailSection> general = sectionOf(tabs, "application", "General");
@@ -364,7 +356,7 @@ class DetailViewTest {
             Map<String, FieldRule> rules = new LinkedHashMap<>(rulesFor(DeedPollType.Adult));
             nationalityFields.forEach(field -> rules.put(field.name(), new FieldRule(false, false)));
 
-            List<DetailTab> tabs = adultTabs(record("type", DeedPollType.Adult, "newForename", "Alex"), rules);
+            List<DetailTab> tabs = adultTabs(caseFixture("type", DeedPollType.Adult, "newForename", "Alex"), rules);
 
             assertThat(tabs.stream()
                 .filter(tab -> "application".equals(tab.id()))
@@ -382,7 +374,7 @@ class DetailViewTest {
             // Adult, so General survives on its remaining fields. This is the per-field hiding path,
             // distinct from the whole-section drop above.
             Optional<DetailSection> general = sectionOf(
-                adultTabs(record("type", DeedPollType.Adult, "ageOfMinor", 9), rulesFor(DeedPollType.Adult)),
+                adultTabs(caseFixture("type", DeedPollType.Adult, "ageOfMinor", 9), rulesFor(DeedPollType.Adult)),
                 "application",
                 "General");
 
@@ -399,7 +391,7 @@ class DetailViewTest {
             // column, below Marital status. On an Adult case they vanish and the column simply ends earlier
             // -- no stranded card, no empty rows.
             List<DetailTab> tabs = DetailView.buildDetailTabs(
-                record("type", DeedPollType.Minor),
+                caseFixture("type", DeedPollType.Minor),
                 rulesFor(DeedPollType.Minor),
                 presentationFor(PresentationInput.builder().type(DeedPollType.Minor).build()));
 
@@ -425,7 +417,8 @@ class DetailViewTest {
         @DisplayName("no longer marks a tab empty just because nothing is filled in")
         void noLongerMarksATabEmptyJustBecauseNothingIsFilledIn() {
             // Refund has no hidden-by-type fields, so its rows now always render.
-            Optional<DetailTab> refund = adultTabs(record("type", DeedPollType.Adult), rulesFor(DeedPollType.Adult))
+            Optional<DetailTab> refund = adultTabs(
+                caseFixture("type", DeedPollType.Adult), rulesFor(DeedPollType.Adult))
                 .stream()
                 .filter(tab -> "refund".equals(tab.id()))
                 .findFirst();
@@ -440,7 +433,7 @@ class DetailViewTest {
         @DisplayName("marks subgrid tabs empty or not from their child collections")
         void marksSubgridTabsEmptyOrNotFromTheirChildCollections() {
             List<DetailTab> tabs = adultTabs(
-                record(
+                caseFixture(
                     "type", DeedPollType.Adult,
                     "notes", List.of(Map.of("note", "Chased applicant")),
                     "witnesses", List.of()),
@@ -455,7 +448,7 @@ class DetailViewTest {
         @Test
         @DisplayName("carries the subgrid marker so the template can render child records")
         void carriesTheSubgridMarker() {
-            List<DetailTab> tabs = adultTabs(record("type", DeedPollType.Adult), rulesFor(DeedPollType.Adult));
+            List<DetailTab> tabs = adultTabs(caseFixture("type", DeedPollType.Adult), rulesFor(DeedPollType.Adult));
 
             assertThat(tabs).filteredOn(tab -> "documents".equals(tab.id()))
                 .allMatch(tab -> tab.subgrid() == TabDef.Subgrid.DOCUMENTS);
@@ -495,7 +488,7 @@ class DetailViewTest {
         /** Every tab of a case built to show as many of them as possible. */
         private List<DetailTab> allTabs() {
             return DetailView.buildDetailTabs(
-                record("type", DeedPollType.Minor, "referToMasterChoice", ReferToMaster.Yes),
+                caseFixture("type", DeedPollType.Minor, "referToMasterChoice", ReferToMaster.Yes),
                 rulesFor(DeedPollType.Minor),
                 presentationFor(PresentationInput.builder()
                     .type(DeedPollType.Minor)
@@ -505,7 +498,7 @@ class DetailViewTest {
 
         private DetailSection section(String label) {
             return DetailView.buildDetailTabs(
-                    record("type", DeedPollType.Adult, "privacy", Privacy.Normal),
+                    caseFixture("type", DeedPollType.Adult, "privacy", Privacy.Normal),
                     rulesFor(DeedPollType.Adult),
                     presentationFor(PresentationInput.builder().type(DeedPollType.Adult).build()))
                 .stream()
@@ -638,9 +631,16 @@ class DetailViewTest {
     @DisplayName("buildDetailTabs -- full-width bands")
     class FullWidthBands {
 
+        private static Stream<Arguments> stackedTabs() {
+            return Stream.of(
+                Arguments.of("enrolment",
+                    List.of("Date enroled", "Days received to enroled", "Date notice sent to London Gazette")),
+                Arguments.of("refund", List.of("Refund amount", "Date of refund", "Refund reference")));
+        }
+
         private DetailSection sectionOf(String tabId) {
             return DetailView.buildDetailTabs(
-                    record("type", DeedPollType.Adult, "referToMasterChoice", ReferToMaster.Yes),
+                    caseFixture("type", DeedPollType.Adult, "referToMasterChoice", ReferToMaster.Yes),
                     rulesFor(DeedPollType.Adult),
                     presentationFor(PresentationInput.builder()
                         .type(DeedPollType.Adult)
@@ -685,7 +685,7 @@ class DetailViewTest {
         }
 
         @ParameterizedTest(name = "stacks the {0} tab in one column, as the source does")
-        @MethodSource("uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DetailViewTest#stackedTabs")
+        @MethodSource("stackedTabs")
         void stacksATabInOneColumn(String tabId, List<String> expected) {
             // Both sections leave the right cell empty in the source. The fallback had split them
             // two-left/one-right, moving the third field up beside the first.
