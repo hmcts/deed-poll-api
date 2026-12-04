@@ -1,0 +1,164 @@
+package uk.gov.hmcts.reform.deedpoll.domain.citizen;
+
+import com.fasterxml.jackson.core.JsonProcessingException;
+import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.NullNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import uk.gov.hmcts.reform.deedpoll.domain.FieldError;
+import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditAction;
+import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditActor;
+import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditEntry;
+import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditTrail;
+import uk.gov.hmcts.reform.deedpoll.domain.InvalidInputError;
+import uk.gov.hmcts.reform.deedpoll.domain.NotFoundError;
+import uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettingsService;
+import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository;
+import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository.Draft;
+import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository.Summary;
+
+import java.util.List;
+import java.util.UUID;
+
+/**
+ * A citizen's draft applications, every operation scoped to the caller's own {@code uid}.
+ *
+ * <p>Another citizen's id, an expired draft and an id that never existed are the same {@link NotFoundError}, in the
+ * same words. Nothing here logs a {@code uid} or an answer.
+ */
+@Service
+public class CitizenDraftService {
+
+    /** The words of every missing draft, so none can be told from another. */
+    public static final String NOT_FOUND = "Application not found";
+
+    /** The audit entity type of a draft; it has no case. */
+    public static final String AUDIT_ENTITY = "CitizenApplication";
+
+    /** A draft is kept at most this long from its creation, however often it is saved. */
+    public static final int MAX_LIFETIME_DAYS = 90;
+
+    private final CitizenApplicationRepository drafts;
+    private final ObjectMapper json;
+    private final ProcessSettingsService settings;
+    private final AuditTrail audit;
+
+    public CitizenDraftService(CitizenApplicationRepository drafts, ObjectMapper json,
+                               ProcessSettingsService settings, AuditTrail audit) {
+        this.audit = audit;
+        this.drafts = drafts;
+        this.json = json;
+        this.settings = settings;
+    }
+
+    /** A draft as read: its JSON columns parsed. */
+    public record View(UUID id, JsonNode answers, JsonNode progress, JsonNode citizenship, int revision,
+                       java.time.Instant createdAt, java.time.Instant expiresAt) {
+    }
+
+    @Transactional
+    public View create(CitizenCaller caller, JsonNode answers, JsonNode progress, JsonNode citizenship) {
+        CitizenDraftSchemas.checkFields("answers", answers, false);
+        CitizenDraftSchemas.checkSize("answers", answers);
+        CitizenDraftSchemas.checkProgress(progress);
+        checkCitizenship(citizenship);
+        drafts.lockOwner(caller.uid());
+        if (drafts.countLive(caller.uid()) >= CitizenApplicationRepository.MAX_DRAFTS) {
+            throw new CitizenDraftConflictError(CitizenDraftRefusal.TOO_MANY_DRAFTS,
+                "You already have the most saved applications you can keep. Delete one to start another.");
+        }
+        UUID id = drafts.insert(caller.uid(), text(answers), text(progress), nullable(citizenship),
+            retentionDays());
+        List<String> names = new java.util.ArrayList<>();
+        answers.fieldNames().forEachRemaining(names::add);
+        audit.record(AuditEntry.of(AuditAction.CITIZEN_DRAFT_CREATED, AuditActor.citizen(caller.uid()),
+            AUDIT_ENTITY, id.toString(), null).withFields(names), List.of());
+        return view(drafts.find(id, caller.uid()).orElseThrow());
+    }
+
+    @Transactional(readOnly = true)
+    public List<Summary> list(CitizenCaller caller) {
+        return drafts.list(caller.uid());
+    }
+
+    @Transactional(readOnly = true)
+    public View get(CitizenCaller caller, UUID id) {
+        return view(drafts.find(id, caller.uid()).orElseThrow(() -> new NotFoundError(NOT_FOUND)));
+    }
+
+    /**
+     * Saves one page. Absent {@code answers} change nothing, a null value removes its field; absent
+     * {@code progress} and {@code citizenship} are kept, and a null {@code citizenship} clears it.
+     */
+    @Transactional
+    public View save(CitizenCaller caller, UUID id, Integer revision, JsonNode answers, JsonNode progress,
+                     JsonNode citizenship) {
+        if (revision == null) {
+            throw new InvalidInputError("Invalid draft", List.of(new FieldError("revision", "revision is required")));
+        }
+        if (answers != null) {
+            CitizenDraftSchemas.checkFields("answers", answers, true);
+        }
+        if (progress != null) {
+            CitizenDraftSchemas.checkProgress(progress);
+        }
+        checkCitizenship(citizenship);
+        Draft stored = drafts.findForUpdate(id, caller.uid()).orElseThrow(() -> new NotFoundError(NOT_FOUND));
+        if (stored.revision() != revision) {
+            throw new CitizenDraftConflictError(CitizenDraftRefusal.STALE_REVISION,
+                "This application has changed since you opened it. Reload it and try again.");
+        }
+        ObjectNode merged = CitizenDraftSchemas.merge(json, parse(stored.answers()),
+            answers == null ? json.createObjectNode() : answers);
+        CitizenDraftSchemas.checkSize("answers", merged);
+        String nextCitizenship = citizenship == null ? stored.citizenship() : nullable(citizenship);
+        drafts.save(id, caller.uid(), text(merged), progress == null ? stored.progress() : text(progress),
+            nextCitizenship, retentionDays(), MAX_LIFETIME_DAYS);
+        return view(drafts.find(id, caller.uid()).orElseThrow());
+    }
+
+    @Transactional
+    public void delete(CitizenCaller caller, UUID id) {
+        if (!drafts.delete(id, caller.uid())) {
+            throw new NotFoundError(NOT_FOUND);
+        }
+        audit.record(AuditEntry.of(AuditAction.CITIZEN_DRAFT_DELETED, AuditActor.citizen(caller.uid()),
+            AUDIT_ENTITY, id.toString(), null), List.of());
+    }
+
+    /** The Delivery Manager's setting as it is at this save; the repository caps the expiry at the lifetime. */
+    int retentionDays() {
+        return Math.toIntExact(settings.draftRetention().toDays());
+    }
+
+    private static void checkCitizenship(JsonNode citizenship) {
+        if (citizenship != null && !citizenship.isNull()) {
+            CitizenDraftSchemas.checkFields("citizenship", citizenship, false);
+            CitizenDraftSchemas.checkSize("citizenship", citizenship);
+        }
+    }
+
+    private View view(Draft draft) {
+        return new View(draft.id(), parse(draft.answers()), parse(draft.progress()),
+            draft.citizenship() == null ? NullNode.instance : parse(draft.citizenship()), draft.revision(),
+            draft.createdAt(), draft.expiresAt());
+    }
+
+    private JsonNode parse(String text) {
+        try {
+            return json.readTree(text);
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("A stored draft column is not JSON", e);
+        }
+    }
+
+    private String text(JsonNode node) {
+        return node.toString();
+    }
+
+    private String nullable(JsonNode node) {
+        return node == null || node.isNull() ? null : node.toString();
+    }
+}

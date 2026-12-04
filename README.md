@@ -434,9 +434,11 @@ Team leader, Delivery Manager and the temporary legacy admin each grant that cap
 Every failure answers the same envelope — `{"error": "...", "errors": [{"field": "...", "message": "..."}]}`
 (`api/ApiError.java`), so a form can render a message against the input it belongs to.
 
-`/citizen/**` exists, is **empty**, and has its own controller and DTO packages. It is reserved for
-`deed-poll-web` and already sits behind an S2S-only gate (below); its first endpoint still needs its own rate
-limiting and OpenAPI security scheme. An ArchUnit rule (`NamespaceSeparationSecurityTest`) is what stops a later plan
+`/citizen/**` has its own controller and DTO packages and is called only by `deed-poll-web`, for a signed-in citizen
+(both credentials, below). Its five operations are the citizen's draft applications (`/citizen/applications`, owned by
+the citizen's IDAM `uid`, kept for the Delivery Manager's draft retention setting and then deleted). They are published
+under the `CitizenAuthorization` and `ServiceAuthorization` security schemes, rate limited per `uid`
+(`docs/RATE-LIMITS.md`) and audited as `CITIZEN_DRAFT_CREATED`, `_DELETED` and `_EXPIRED`, field names only. An ArchUnit rule (`NamespaceSeparationSecurityTest`) is what stops a later plan
 sharing a caseworker DTO into it.
 
 ## Authentication
@@ -500,7 +502,8 @@ Enabling it also needs the outbound S2S settings (`IDAM_S2S_AUTH_URL`, `DEED_POL
 admitting `deed_poll_api`. See `CLAUDE.md` for the activation order.
 
 `/citizen/**` is the second exception, also with a chain of its own: it admits only a verified `deed_poll_web` S2S
-token and never reads an IDAM bearer (a bearer alone is 401; another service's S2S token is 403).
+token **and** the citizen's own IDAM bearer for the `deed-poll-web` client (either alone is 401; another service's S2S
+token is 403).
 
 `/ccd-persistence/**` is the first exception, with a chain of its own: it is where CCD's data-store calls this
 service back, so it admits an S2S token verified as `ccd_data` and nobody else, plus an IDAM user whose role
@@ -1196,7 +1199,7 @@ and renamed it `windowCap`. The [referral queue](#the-referral-queue) and its se
 | Method | Path | Access and response |
 |---|---|---|
 | GET | `/caseworker/process-settings` (`getProcessSettings`) | `MANAGE_PROCESS_CONFIG` (Delivery Manager only): every value below, `revision` and the last change's attribution |
-| PUT | `/caseworker/process-settings` (`updateProcessSettings`) | The same capability; requires `referralClaimExpiryMinutes` and `revision`, and takes the six V42 keys and `deletionGraceDays` optionally |
+| PUT | `/caseworker/process-settings` (`updateProcessSettings`) | The same capability; requires `referralClaimExpiryMinutes` and `revision`, and takes the six V42 keys and `deletionGraceDays` and `draftRetentionDays` optionally |
 | GET | `/caseworker/process-settings/bank-holidays` (`listBankHolidays`) | Any staff role: `date` and `name`, ordered by date |
 | POST | `/caseworker/process-settings/bank-holidays` (`addBankHoliday`) | `MANAGE_PROCESS_CONFIG`; `{date, name}`, 409 on a listed date |
 | DELETE | `/caseworker/process-settings/bank-holidays/{date}` (`removeBankHoliday`) | `MANAGE_PROCESS_CONFIG`; 204, or 404 on an unlisted date |
@@ -1212,10 +1215,13 @@ and renamed it `windowCap`. The [referral queue](#the-referral-queue) and its se
 | Morning window | `morningWindowStart`, `morningWindowEnd` | `HH:mm` on the quarter hour, `Europe/London` | 07:00–10:30 |
 | Afternoon window | `afternoonWindowStart`, `afternoonWindowEnd` | the same | 14:00–14:30 |
 | Application deletion grace period | `deletionGraceDays` | 1–90 days | 14 |
+| Citizen draft retention | `draftRetentionDays` | 1–90 days | 30 |
 
 Each window's start must be before its end, and the morning end before the afternoon start. V50's
 `deletionGraceDays` is read at each [application deletion](#deleting-an-application)'s admission and frozen onto the
-request, so a change applies only to deletions confirmed after it; it is optional on the PUT. The six V42 keys are
+request, so a change applies only to deletions confirmed after it; it is optional on the PUT. V58's
+`draftRetentionDays` is read at each citizen draft save, which stores the draft's `expires_at` (never past 90 days from
+creation), so a change applies only to drafts saved after it; it is also optional on the PUT. The six V42 keys are
 optional for one release, so an admin that sends only the window and `revision` keeps working; an absent key leaves
 its value alone. V42 re-seeded the window to 7 days only where the row was still at revision 0; a value a Delivery
 Manager had chosen below a day was raised to 1,440 minutes with a history row attributed to the service account, and

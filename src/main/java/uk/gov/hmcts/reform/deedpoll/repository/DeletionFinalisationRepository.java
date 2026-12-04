@@ -99,6 +99,15 @@ public class DeletionFinalisationRepository {
         return jdbc.update("DELETE FROM deedpoll_deedpoll WHERE id = ?", caseId);
     }
 
+    /**
+     * Clears the link a citizen's draft holds to the case, so a deleted case leaves no dangling identifier. Called
+     * in finalisation's transaction beside the case's {@code DELETE}.
+     */
+    public int clearDraftLinks(String caseId) {
+        return jdbc.update("UPDATE deedpoll_citizen_application SET deed_poll_id = NULL WHERE deed_poll_id::text = ?",
+            caseId);
+    }
+
     /** Disposes of every before/after value row of the case's audit events, keeping the events (V36). */
     public int disposeAuditValues(String caseId) {
         Integer disposed = jdbc.queryForObject("SELECT deedpoll_audit_dispose_case_values(?)", Integer.class, caseId);

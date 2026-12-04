@@ -72,6 +72,15 @@ public enum AuditAction {
     MASTER_LINKED,
     BANK_HOLIDAY_ADDED,
     BANK_HOLIDAY_REMOVED,
+    /**
+     * A citizen started a draft application. Field names of the first page only, never a value; the actor is the
+     * citizen's {@code uid} under the fixed name "Citizen". Page saves are not audited.
+     */
+    CITIZEN_DRAFT_CREATED,
+    /** A citizen deleted their own draft. No fields. */
+    CITIZEN_DRAFT_DELETED,
+    /** The expiry sweep deleted a draft whose retention ended. The system actor; no fields. */
+    CITIZEN_DRAFT_EXPIRED,
     CASE_VIEWED(true),
     DOCUMENT_DOWNLOADED(true),
     DOCUMENT_PREVIEWED(true);

@@ -333,7 +333,8 @@ class ProcessSettingsServiceTest {
 
     private static ProcessSettings seeded(Duration window, int revision, LocalDateTime at, String by) {
         return new ProcessSettings(window, Duration.ofHours(48), 10, LocalTime.of(7, 0), LocalTime.of(10, 30),
-                                   LocalTime.of(14, 0), LocalTime.of(14, 30), Duration.ofDays(14), revision, at, by);
+                                   LocalTime.of(14, 0), LocalTime.of(14, 30), Duration.ofDays(14), Duration.ofDays(30),
+                                   revision, at, by);
     }
 
     /** The seeded window at revision 0, beside one other key. */

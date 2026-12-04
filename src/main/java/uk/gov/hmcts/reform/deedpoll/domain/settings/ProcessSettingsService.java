@@ -27,6 +27,7 @@ import java.util.Set;
 import static uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettings.AFTERNOON_WINDOW_END;
 import static uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettings.AFTERNOON_WINDOW_START;
 import static uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettings.DELETION_GRACE_DAYS;
+import static uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettings.DRAFT_RETENTION_DAYS;
 import static uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettings.WINDOW_CAP;
 import static uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettings.MORNING_WINDOW_END;
 import static uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettings.MORNING_WINDOW_START;
@@ -65,6 +66,12 @@ public class ProcessSettingsService {
 
     /** The longest deletion grace period, in days. V50's check states it too. */
     public static final int MAX_DELETION_GRACE_DAYS = 90;
+
+    /** The shortest draft retention, in days. V58's check states it too. */
+    public static final int MIN_DRAFT_RETENTION_DAYS = 1;
+
+    /** The longest draft retention, in days. V58's check states it too. */
+    public static final int MAX_DRAFT_RETENTION_DAYS = 90;
 
     private static final String REVISION = "revision";
 
@@ -121,6 +128,9 @@ public class ProcessSettingsService {
         final Optional<Integer> graceDays = optionalWhole(fields, DELETION_GRACE_DAYS, MIN_DELETION_GRACE_DAYS,
             MAX_DELETION_GRACE_DAYS, "Enter a deletion grace period from " + MIN_DELETION_GRACE_DAYS + " to "
                 + MAX_DELETION_GRACE_DAYS + " days, in whole days.");
+        final Optional<Integer> retentionDays = optionalWhole(fields, DRAFT_RETENTION_DAYS,
+            MIN_DRAFT_RETENTION_DAYS, MAX_DRAFT_RETENTION_DAYS, "Enter a draft retention from "
+                + MIN_DRAFT_RETENTION_DAYS + " to " + MAX_DRAFT_RETENTION_DAYS + " days, in whole days.");
         Map<String, LocalTime> times = new HashMap<>();
         for (String field : ProcessSettings.WINDOW_FIELDS) {
             if (fields.containsKey(field)) {
@@ -145,6 +155,7 @@ public class ProcessSettingsService {
             times.getOrDefault(AFTERNOON_WINDOW_START, previous.afternoonWindowStart()),
             times.getOrDefault(AFTERNOON_WINDOW_END, previous.afternoonWindowEnd()),
             graceDays.map(Duration::ofDays).orElse(previous.deletionGracePeriod()),
+            retentionDays.map(Duration::ofDays).orElse(previous.draftRetention()),
             previous.revision(), previous.updatedAt(), previous.updatedBy());
         requireOrdered(candidate);
         List<String> changed = ProcessSettings.FIELDS.stream()
@@ -210,6 +221,16 @@ public class ProcessSettingsService {
      */
     public Duration deletionGracePeriod() {
         return read(false).deletionGracePeriod();
+    }
+
+    /**
+     * How long a citizen's draft is kept after a save. Read at each save, which stores the expiry it gives, so a change
+     * applies to drafts saved afterwards only. No capability check, no cache.
+     *
+     * @throws IllegalStateException if the seeded row is missing; there is no default to fall back to
+     */
+    public Duration draftRetention() {
+        return read(false).draftRetention();
     }
 
     /** Each window starts before it ends, and the morning one ends before the afternoon one starts. */

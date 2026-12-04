@@ -161,6 +161,10 @@ idam:
     # map, where a list would have to be JSON-encoded into a string. Empty means every token is
     # refused -- an unset value must not be the permissive case.
     audiences: ${IDAM_API_AUDIENCES:}
+    # The `aud` values the /citizen/** chain accepts, and only it: a self-registered citizen's token is addressed to
+    # deed-poll-web, which IDAM_API_AUDIENCES must never gain, so the staff chains refuse it before any userinfo
+    # call. Empty means every citizen token is refused.
+    citizen-audiences: ${IDAM_CITIZEN_AUDIENCES:}
     # Further `iss` values accepted on tokens the discovered key set signs. AAT's password-grant tokens -- the
     # linking system user's, and so every /ccd-persistence call data-store makes on its behalf -- carry ForgeRock's
     # internal issuer rather than the discovered one. A name only: keys still come from issuer-url's discovery
@@ -304,6 +308,13 @@ case_document_am:
 deedpoll:
   # Empty is local only when CLUSTER_NAME is absent. Deployed filesystem storage uses a strict allowlist.
   environment-name: ${ENVIRONMENT_NAME:}
+  citizen:
+    # Deletes citizens' drafts past their expires_at (CitizenDraftExpiry, plan 20261202-citizen-2a-api-drafts). On by
+    # default: reads already refuse an expired draft, and this makes it permanent.
+    draft-expiry:
+      enabled: ${CITIZEN_DRAFT_EXPIRY_ENABLED:true}
+      interval: ${CITIZEN_DRAFT_EXPIRY_INTERVAL:PT15M}
+      batch-size: ${CITIZEN_DRAFT_EXPIRY_BATCH_SIZE:100}
   deletion:
     # The application deletion worker (DeletionCleanup, plan 20261118-dm-application-deletion): it removes a deleted
     # application's filesystem documents and follows its CCD case's disposal. Off until the rollout evidence is

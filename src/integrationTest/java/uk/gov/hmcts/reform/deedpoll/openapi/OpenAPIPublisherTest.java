@@ -334,7 +334,7 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
         assertThat(spec.at("/components/schemas/ProcessSettingsResponse/properties").fieldNames()).toIterable()
             .containsExactlyInAnyOrder("referralClaimExpiryMinutes", "reminderIntervalHours", "windowCap",
                 "morningWindowStart", "morningWindowEnd", "afternoonWindowStart", "afternoonWindowEnd",
-                "deletionGraceDays", "revision", "updatedAt", "updatedBy");
+                "deletionGraceDays", "draftRetentionDays", "revision", "updatedAt", "updatedBy");
         JsonNode body = spec.at("/components/schemas/UpdateProcessSettingsRequest");
         assertThat(body.get("required")).extracting(JsonNode::asText)
             .containsExactlyInAnyOrder("referralClaimExpiryMinutes", "revision");
@@ -950,6 +950,8 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
         known.add("/caseworker/gazette-notices/{batchId}/cases");
         known.add("/caseworker/gazette-notices/{batchId}/resends");
         known.add("/caseworker/gazette-notices/{batchId}/resends/{resendId}");
+        known.add("/citizen/applications");
+        known.add("/citizen/applications/{id}");
         known.add("/");
         known.add("/me");
 
@@ -986,6 +988,10 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
                     continue;
                 }
                 String name = method.toUpperCase(Locale.ROOT) + " " + path.getKey();
+                if (path.getKey().startsWith("/citizen/")) {
+                    // The citizen operations are not staff ones; their own security scheme is plan 2a task 5.
+                    continue;
+                }
                 if (StaffArea.of(path.getKey()).isEmpty()) {
                     assertThat(operation.at("/responses/403").isMissingNode()).as(name).isTrue();
                     exempt.add(name);

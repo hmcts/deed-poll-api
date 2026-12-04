@@ -62,11 +62,11 @@ class RateLimitRoutesTest extends AbstractPostgresContainerTest {
             }
         }
 
-        assertThat(routes()).hasSize(7).allSatisfy(route -> assertThat(mapped).contains(route));
+        assertThat(routes()).hasSize(12).allSatisfy(route -> assertThat(mapped).contains(route));
     }
 
     @Test
-    @DisplayName("the document publishes 429 on the six limited operations and the two previews, and on no other")
+    @DisplayName("the document publishes 429 on the limited operations and the two previews, and on no other")
     void theDocumentPublishes429OnTheSixOnly() throws Exception {
         JsonNode document = json.readTree(mvc.perform(get("/v3/api-docs"))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());

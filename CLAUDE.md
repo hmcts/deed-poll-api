@@ -49,7 +49,9 @@ api/caseworker/{controller,dto}   the caseworker HTTP surface — 35 operations 
                                   route; counted apart as DOCUMENT_DELETION_PATHS)
 api/judicial/{controller,dto}     the judicial surface — 8 operations, keyed on the referral, never on the case,
                                   plus its own document preview (counted apart with the caseworker one)
-api/citizen/{controller,dto}      deliberately EMPTY, reserved for deed-poll-web, behind the S2S-only citizenFilterChain
+api/citizen/{controller,dto}      the citizen's draft applications (5 operations under /citizen/applications), for
+                                  deed-poll-web only, behind citizenFilterChain (S2S plus the citizen's own bearer)
+domain/citizen                    CitizenCaller (the uid), the draft service and schemas, CitizenDraftExpiry — NOT a port
 api/caller/{controller,dto}       GET /me, the caller's own areas and capabilities — outside both staff areas,
                                   because a caller with no deed-poll role must be told so rather than refused
 domain/{deedpoll,notes,witnesses,documents}   the ported specification layer
@@ -186,14 +188,34 @@ no prefix, host case, path or slash leniency. Configure the issuer exactly as to
 `idam-ithc`, `idam-prod2`); each environment's flux sets its own. See
 `docs/plans/20261016-additional-idam-issuers.md`.
 
-### `/citizen/**` has its own chain, and wants a service, not a user
+### `/citizen/**` has its own chain, and wants a service and a citizen
 
 `SecurityConfiguration.citizenFilterChain` (`@Order(2)`) admits a request only once `ServiceAuthFilter` has verified
-an S2S token for a service in `CITIZEN_CALLERS`, which is exactly `["deed_poll_web"]`. There is no resource server,
-so an IDAM bearer is never read: alone it is a 401, beside a valid S2S token it is ignored. The allowlist is a
-constant that `StaffAccessRulesTest` pins, so widening it is a reviewed change. The first citizen endpoint needs no
-security wiring, but still needs its own rate limiting (`RateLimitFilter` keys on an IDAM `sub` and is not on this
-chain) and its OpenAPI security scheme, both in the endpoints' plan. See `docs/plans/completed/20261019-citizen-s2s-gate.md`.
+an S2S token for a service in `CITIZEN_CALLERS`, which is exactly `["deed_poll_web"]` (pinned by
+`StaffAccessRulesTest`, so widening it is a reviewed change), **and** the citizen's own IDAM bearer: S2S alone, a bearer
+alone or a bearer for another client is 401; another service is 403. No role is needed.
+- **Its own audiences.** `IDAM_CITIZEN_AUDIENCES` (`idam.api.citizen-audiences`, `deed-poll-web`) is the citizen
+  decoder's list. `IDAM_API_AUDIENCES` never gains `deed-poll-web`, so a citizen's token is refused by the staff chains
+  before any userinfo call.
+- **The citizen is their userinfo `uid`, never a `CurrentUser`.** `CitizenCaller(uid)` (`domain/citizen`),
+  read by `CitizenCallers.required()`; no staff capability check can be satisfied by one. The `uid` is cached per token
+  (SHA-256 key, five minutes at most); staff userinfo stays uncached. **A `uid` is never logged, put in the MDC or a
+  rate-limit row**: `logId()` (12 hex digits) for logs, `digest()` for the counter.
+- **Drafts** are `deedpoll_citizen_application` (V57), never `deedpoll_deedpoll`. Every query is scoped to
+  `owner_uid` and `expires_at > now()`; another citizen's id, an expired draft and an unknown id are the same 404.
+  `expires_at` is stored at each save (the `draft_retention_days` setting then, capped at 90 days from creation);
+  `CitizenDraftExpiry` deletes the expired, on by default (`CITIZEN_DRAFT_EXPIRY_ENABLED`). Application deletion
+  clears `deed_poll_id`. There are no draft documents: no citizen staging budget is agreed, so Task 4 of
+  `docs/plans/20261202-citizen-2a-api-drafts.md` was skipped.
+- **Rate limits** are `CitizenRateLimitFilter` after the chain's authorisation, the `citizen-draft-read` and
+  `citizen-draft-write` buckets (`RateLimitBucket.citizen()`), keyed on the `uid`'s SHA-256 and honouring
+  `RATE_LIMIT_MODE`. `RateLimitFilter` stays on `securityFilterChain` only and never matches a citizen route.
+- **Audit**: `CITIZEN_DRAFT_CREATED` (field names of the first page) and `CITIZEN_DRAFT_DELETED` under
+  `AuditActor.citizen(uid)` (the `uid`, the fixed name "Citizen"), `CITIZEN_DRAFT_EXPIRED` under the system actor. No
+  answer value is ever written; a page save is not audited (`save_count` counts them).
+- **Published** under `CitizenAuthorization` (the citizen's bearer) and `ServiceAuthorization` together, by
+  `OpenAPICitizenSecurity`. See `docs/plans/completed/20261019-citizen-s2s-gate.md` and
+  `docs/plans/20261202-citizen-2a-api-drafts.md`.
 
 ## Rules that break things silently if ignored
 
@@ -669,7 +691,7 @@ chain) and its OpenAPI security scheme, both in the endpoints' plan. See `docs/p
   of `masterWindowCap` with no alias: the most referrals sent in one window across every Master, 1–100, 10) and the morning and afternoon windows (`HH:mm` on the quarter hour, `Europe/London`, 07:00–10:30 and
   14:00–14:30, each start before its end and the morning end before the afternoon start), and V50's
   `deletionGraceDays` (1–90, default 14, optional on the PUT; read through `deletionGracePeriod()` at each deletion
-  admission and frozen onto the request, so a change affects only new requests). `ProcessSettingsService`
+  admission and frozen onto the request, so a change affects only new requests), and V58's `draftRetentionDays` (1–90, default 30, optional on the PUT; read through `draftRetention()` at each citizen draft save, which stores `expires_at`, so a change affects only later saves). `ProcessSettingsService`
   reads them through `processingWindow()`, `reminderInterval()`, `windowCap()` and `referralWindows()` with no
   capability check and no cache; `ReferralService` asks `processingWindow()` once per `unassignOverdue`, so a
   Delivery Manager's `PUT` applies at once. Never cache them or reintroduce a property default, and a missing row

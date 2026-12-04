@@ -38,12 +38,24 @@ public class IdamJwtDecoder implements JwtDecoder {
 
     private final IdamDiscovery discovery;
     private final IdamProperties properties;
+    private final List<String> audiences;
 
     private final AtomicReference<JwtDecoder> delegate = new AtomicReference<>();
 
     public IdamJwtDecoder(IdamDiscovery discovery, IdamProperties properties) {
+        this(discovery, properties, properties.audiences());
+    }
+
+    /**
+     * A decoder for a different audience list over the same issuer and keys: the citizen chain's, which accepts
+     * {@code deed-poll-web}'s tokens and the staff chains do not.
+     */
+    public IdamJwtDecoder(IdamDiscovery discovery, IdamProperties properties, List<String> audiences) {
         this.discovery = discovery;
         this.properties = properties;
+        this.audiences = audiences == null
+            ? List.of()
+            : audiences.stream().map(String::trim).filter(audience -> !audience.isEmpty()).toList();
     }
 
     @Override
@@ -96,7 +108,7 @@ public class IdamJwtDecoder implements JwtDecoder {
         decoder.setJwtValidator(new DelegatingOAuth2TokenValidator<>(
             new JwtTimestampValidator(),
             issuerValidator(trustedIssuers(metadata)),
-            new IdamAudienceValidator(properties.audiences()),
+            new IdamAudienceValidator(audiences),
             new IdamAccessTokenValidator()
         ));
 
