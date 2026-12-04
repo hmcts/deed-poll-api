@@ -196,17 +196,18 @@ class CaseQueryTest {
         }
 
         @Test
-        @DisplayName("accepts every stored form field, so the queryable set is the form minus the two counts")
+        @DisplayName("accepts every stored form field, so the queryable set is the form minus the two counts and "
+            + "the Gazette choice, plus the Publish flag no tab shows")
         void acceptsEveryStoredFormField() {
-            List<String> queryable = FormFields.allFields().stream()
-                .map(FieldDef::name)
-                .filter(name -> DeedPollFields.readableFields().contains(name))
+            List<String> queryable = FormFields.FIELD_BY_NAME.keySet().stream()
+                .filter(name -> DeedPollFields.queryableFields().contains(name))
                 .toList();
 
-            assertThat(FormFields.allFields()).hasSize(71);
-            assertThat(queryable).hasSize(69)
-                .doesNotContain("daysReceivedToEnroled", "daysReceivedToReturned");
-            FormFields.allFields().stream()
+            assertThat(FormFields.allFields()).hasSize(72);
+            assertThat(queryable).hasSize(69).contains("publishToLondonGazette")
+                .doesNotContain("daysReceivedToEnroled", "daysReceivedToReturned",
+                    "gazettePublication", "gazetteDetails");
+            FormFields.FIELD_BY_NAME.values().stream()
                 .filter(field -> queryable.contains(field.name()))
                 .forEach(field -> assertThat(CaseQuery.parse(List.of(anyConditionOn(field))).conditions())
                     .as(field.name())

@@ -113,4 +113,29 @@ class CaseDetailResponseFieldsTest {
         assertThat(published.witnesses()).isEmpty();
         assertThat(published.documents()).isEmpty();
     }
+
+    @Test
+    @DisplayName("publishes the withheld columns from the sheet's own rule, and none for an ordinary case")
+    void publishesWhatTheSheetWithholds() {
+        DeedPoll record = new DeedPoll();
+        record.setId("case-1");
+        record.setType(uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType.Adult);
+        record.setGazetteCustomised(true);
+        record.setGazetteDetails(new Integer[] {7});
+        var customised = CaseDetailResponse.from(
+            new DeedPollWithComputed(record, new ComputedFields(null, null)), null);
+        assertThat(customised.gazetteWithheld()).contains("newForename", "applicantEmail").doesNotContain("newSurname");
+
+        record.setType(uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType.MinorTransgender);
+        record.setGazetteCustomised(false);
+        record.setGazetteDetails(new Integer[0]);
+        var minor = CaseDetailResponse.from(
+            new DeedPollWithComputed(record, new ComputedFields(null, null)), null);
+        assertThat(minor.gazetteWithheld())
+            .containsExactly("newForename", "newMiddleName", "oldForename", "oldMiddleName");
+
+        record.setType(uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType.Adult);
+        assertThat(CaseDetailResponse.from(
+            new DeedPollWithComputed(record, new ComputedFields(null, null)), null).gazetteWithheld()).isEmpty();
+    }
 }

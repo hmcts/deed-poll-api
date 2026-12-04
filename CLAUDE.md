@@ -610,6 +610,21 @@ alone or a bearer for another client is 401; another service is 403. No role is 
   and never retried), settled by `GazetteRecovery` too. **A resend never writes the batch's own row, its reservations,
   V31 history or any case's `dateNoticeSentToLondonGazette`**; it writes its own row, one case note per case and
   `GAZETTE_NOTICE_RESENT`. See `docs/GAZETTE-RECOVERY.md` before investigating an uncertain request.
+- **A case's Gazette publication is a three-way choice, derived and writable, and one rule decides what is withheld**
+  (plan 20261204, Steve 2026-12-04). `gazettePublication` (`Publish`, `DoNotPublish`, `Customise`) has no column: it is
+  derived from the stored `publishToLondonGazette` (still the ready list's, the forms email's and the notice-date
+  gate's fact) and V59's `gazetteCustomised`, and its writer sets both; a patch with only the old boolean still works
+  and a contradicting pair is a 400 on `gazettePublication`. `gazetteCustomised` is a column but deliberately not a
+  readable field (a named exemption in `DeedPollColumnsTest`). `gazetteDetails` is an `integer[]` of the sheet columns'
+  fixed `GazetteColumn.code`s (1 to 27): **never renumber**, stored values are these integers. `GazettePublicationRule`
+  is the single rule, used by both `GazetteInput.from` (a withheld column is a blank cell; layout and template are
+  unchanged and the values stay frozen at admission) and `gazetteWithheld` on the detail response, so the two cannot
+  disagree and admin never restates it. For `MinorTransgender` the old and new forename and middle name are always
+  withheld, whatever is chosen or ticked (a behaviour change); an adult transgender case has no rule and the caseworker
+  unticks the first names. `GazetteChoiceGate` clears and trims the merged record (Do not publish clears both, Publish
+  clears the ticks, Customise drops ticks the type cannot publish) and Customise with no usable tick is a 400 on
+  `gazetteDetails`. The preview's confirmation digest covers every cell, so a change that alters the sheet refuses with
+  `SELECTION_CHANGED`. Nothing is projected to CCD. **Deploy order: this api before admin's Enrolment tab.**
 - **Flyway owns the schema; Hibernate validates against it** (`ddl-auto: validate`). Entities are
   checked against the migrations, never the other way round.
 - **A patch is three-state: absent / null / value.** Omitting a field leaves it alone; an explicit

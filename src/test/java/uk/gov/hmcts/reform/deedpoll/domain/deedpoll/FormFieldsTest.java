@@ -104,7 +104,9 @@ class FormFieldsTest {
         List<String> names = FormFields.allFields().stream().map(FieldDef::name).toList();
 
         assertThat(names).doesNotHaveDuplicates();
-        assertThat(FormFields.FIELD_BY_NAME).hasSameSizeAs(names);
+        // One more than the tabs: the Publish flag no tab shows, kept resolvable for queries and list columns.
+        assertThat(FormFields.FIELD_BY_NAME).hasSize(names.size() + 1).containsKey("publishToLondonGazette");
+        assertThat(names).doesNotContain("publishToLondonGazette");
     }
 
     @Test

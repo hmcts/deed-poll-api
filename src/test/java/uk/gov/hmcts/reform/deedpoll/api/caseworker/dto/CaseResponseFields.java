@@ -2,6 +2,7 @@ package uk.gov.hmcts.reform.deedpoll.api.caseworker.dto;
 
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollFields;
 import uk.gov.hmcts.reform.deedpoll.entity.DeedPoll;
+import uk.gov.hmcts.reform.deedpoll.entity.enums.GazettePublication;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.ReferralState;
 
 import java.lang.reflect.RecordComponent;
@@ -40,7 +41,7 @@ final class CaseResponseFields {
      * Read alongside the case for the detail page only (repository/CaseLastChanged), so not a stored field, and not on
      * the saved response, which does not read the case's audit trail.
      */
-    static final Set<String> DETAIL_ONLY = Set.of("lastChangedOn");
+    static final Set<String> DETAIL_ONLY = Set.of("lastChangedOn", "gazetteWithheld");
 
     /** Fetched with the case, and mapped from the child entities rather than from a case column. */
     static final Set<String> CHILDREN = Set.of("notes", "witnesses", "documents");
@@ -91,15 +92,30 @@ final class CaseResponseFields {
         Map<String, Object> expected = new LinkedHashMap<>();
 
         int ordinal = 0;
+        boolean gazettePublicationPresent = false;
         for (RecordComponent component : responseType.getRecordComponents()) {
             String name = component.getName();
             if (DERIVED.contains(name) || DETAIL_ONLY.contains(name) || CHILDREN.contains(name)) {
+                continue;
+            }
+            if (name.equals("gazettePublication")) {
+                // Derived from publishToLondonGazette and the stored customise flag, so it is not given a value of
+                // its own: writing one would overwrite the boolean this run has already chosen. Settled below.
+                gazettePublicationPresent = true;
                 continue;
             }
             ordinal++;
             Object value = valueFor(component, name, ordinal, flags);
             expected.put(name, value);
             set(record, name, value);
+        }
+
+        if (gazettePublicationPresent) {
+            // The customise flag is not a published field, so the fixture sets it: with publish true the choice reads
+            // Customise, with publish false DoNotPublish, and both are exercised across the flag vectors.
+            record.setGazetteCustomised(true);
+            expected.put("gazettePublication",
+                GazettePublication.of(record.isPublishToLondonGazette(), record.isGazetteCustomised()));
         }
 
         assertThat(flags).as("every flag vector element consumed by " + responseType.getSimpleName()).isEmpty();

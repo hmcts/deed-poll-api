@@ -8,6 +8,7 @@ import uk.gov.hmcts.reform.deedpoll.entity.DeedPoll;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollState;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.MaritalStatus;
+import uk.gov.hmcts.reform.deedpoll.entity.enums.GazettePublication;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.MasterDecision;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.Nationality;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.NationalitySection;
@@ -135,6 +136,15 @@ public record SavedCaseResponse(
     LocalDateTime dateDecisionDirectionsReceived,
     String referralNotes,
     boolean publishToLondonGazette,
+
+    // --- Gazette publication choice (V59) ---
+    // What goes to the Gazette, derived from publishToLondonGazette and the stored customise flag, and the sheet
+    // columns a Customise case publishes. The choice is writable, and the boolean beside it stays for today's admin.
+    @Schema(description = "What goes to the Gazette for this case: Publish, DoNotPublish, or Customise (only the "
+        + "ticked details). Derived from publishToLondonGazette, which stays for existing clients.")
+    GazettePublication gazettePublication,
+    @Schema(description = "The sheet columns a Customise case publishes, as option-set numbers; empty otherwise.")
+    List<Integer> gazetteDetails,
 
     // --- Current referral state, denormalised ---
     // Published on the write response as well as the read one, exactly as state is, and for a reason
@@ -264,6 +274,8 @@ public record SavedCaseResponse(
             record.getDateDecisionDirectionsReceived(),
             record.getReferralNotes(),
             record.isPublishToLondonGazette(),
+            GazettePublication.of(record.isPublishToLondonGazette(), record.isGazetteCustomised()),
+            integers(record.getGazetteDetails()),
 
             record.getCurrentReferralState(),
 
