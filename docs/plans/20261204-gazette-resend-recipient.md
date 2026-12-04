@@ -74,11 +74,11 @@ matching `^[a-z][a-z0-9][a-zA-Z0-9_]*$`): the second command must print `checkst
 - [x] `domain/gazette/GazetteResendRecipient.java` (record) and `GazetteResendStatuses.recipient`.
 
 ### Task 2: The operation
-- [ ] Tests first in `CaseworkerGazetteControllerTest.java`: 200 for both Gazette roles with exactly the two fields; 403 for a caseworker and for the deprecated admin role;
+- [x] Tests first in `CaseworkerGazetteControllerTest.java`: 200 for both Gazette roles with exactly the two fields; 403 for a caseworker and for the deprecated admin role;
   401 with no token; 404 for an unknown batch; the published schema's property set is exactly `recipientEmail` and `recipientRevision`, the email nullable.
-- [ ] `api/caseworker/dto/GazetteResendRecipientResponse.java`, the controller method with its `@Operation` text (requires ACCESS_GAZETTE; "the address a
+- [x] `api/caseworker/dto/GazetteResendRecipientResponse.java`, the controller method with its `@Operation` text (requires ACCESS_GAZETTE; "the address a
   resend goes to and the revision to send back as `recipientRevision`"), and `OpenAPIPublisherTest`'s expected paths.
-- [ ] `StaffAccessRulesTest` and any other test that enumerates the operations or paths: let the build name them; update only the lists, never an assertion's meaning.
+- [x] `StaffAccessRulesTest` and any other test that enumerates the operations or paths: let the build name them; update only the lists, never an assertion's meaning.
 
 ### Task 3: Documentation
 - [ ] `CLAUDE.md`: the layout line's operation count, and one sentence in the Gazette paragraph's resend passage: a Team leader reads the current recipient and

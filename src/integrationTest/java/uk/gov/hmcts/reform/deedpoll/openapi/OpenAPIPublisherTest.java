@@ -266,6 +266,10 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
         assertThat(spec.at("/components/schemas/GazettePreviewResponse/properties").fieldNames()).toIterable()
             .containsExactlyInAnyOrder("recipientEmail", "recipientRevision", "caseCount", "adultCount", "minorCount",
                 "cases", "selectionFingerprint", "expiresAt");
+        assertThat(spec.at("/components/schemas/GazetteResendRecipientResponse/properties").fieldNames())
+            .toIterable().containsExactlyInAnyOrder("recipientEmail", "recipientRevision");
+        assertThat(typesOf(spec.at("/components/schemas/GazetteResendRecipientResponse/properties/recipientEmail")))
+            .contains("string", "null");
         assertThat(spec.at("/components/schemas/GazetteError/properties").fieldNames()).toIterable()
             .containsExactlyInAnyOrder("error", "code", "conflicts");
         JsonNode send = spec.get("paths").get(GAZETTE_HISTORY_PATH).get("post");
@@ -948,6 +952,7 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
         known.add("/caseworker/gazette-notice-requests");
         known.add("/caseworker/gazette-notices/{batchId}");
         known.add("/caseworker/gazette-notices/{batchId}/cases");
+        known.add("/caseworker/gazette-notices/{batchId}/resend-recipient");
         known.add("/caseworker/gazette-notices/{batchId}/resends");
         known.add("/caseworker/gazette-notices/{batchId}/resends/{resendId}");
         known.add("/citizen/applications");
