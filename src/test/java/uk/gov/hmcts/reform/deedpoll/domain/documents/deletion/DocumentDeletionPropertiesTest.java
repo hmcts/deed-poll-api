@@ -10,14 +10,23 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 /** The budget, the per-call allowances and the sweep's bounds (plan 20261125-permanent-document-deletion, Task 4). */
 class DocumentDeletionPropertiesTest {
 
+    private static final Duration REQUEST_BUDGET = Duration.ofSeconds(20);
+    private static final Duration CONNECT_TIMEOUT = Duration.ofSeconds(2);
+    private static final Duration READ_TIMEOUT = Duration.ofSeconds(8);
+    private static final Duration CCD_ALLOWANCE = Duration.ofSeconds(15);
+    private static final Duration SWEEP_INTERVAL = Duration.ofMinutes(1);
+    private static final Duration LEASE = Duration.ofMinutes(2);
+    private static final Duration INITIAL_RETRY = Duration.ofMinutes(1);
+    private static final Duration RETRY_CAP = Duration.ofHours(1);
+
     static DocumentDeletionProperties.Recovery recovery(Duration lease, int maxAttempts) {
-        return new DocumentDeletionProperties.Recovery(true, Duration.ofMinutes(1), 10, lease, maxAttempts,
-                                                       Duration.ofMinutes(1), Duration.ofHours(1));
+        return new DocumentDeletionProperties.Recovery(true, SWEEP_INTERVAL, 10, lease, maxAttempts,
+                                                       INITIAL_RETRY, RETRY_CAP);
     }
 
     static DocumentDeletionProperties defaults() {
-        return new DocumentDeletionProperties(Duration.ofSeconds(20), Duration.ofSeconds(2), Duration.ofSeconds(8),
-                                              Duration.ofSeconds(15), recovery(Duration.ofMinutes(2), 8));
+        return new DocumentDeletionProperties(REQUEST_BUDGET, CONNECT_TIMEOUT, READ_TIMEOUT, CCD_ALLOWANCE,
+                                              recovery(LEASE, 8));
     }
 
     @Test
@@ -28,45 +37,47 @@ class DocumentDeletionPropertiesTest {
 
     @Test
     void theBudgetStaysInsideTheGateway() {
-        assertThatThrownBy(() -> new DocumentDeletionProperties(Duration.ofSeconds(26), Duration.ofSeconds(2),
-                                                                Duration.ofSeconds(8), Duration.ofSeconds(15),
-                                                                recovery(Duration.ofMinutes(2), 8)))
+        Duration overBudget = Duration.ofSeconds(26);
+        DocumentDeletionProperties.Recovery recovery = recovery(LEASE, 8);
+        assertThatThrownBy(() -> new DocumentDeletionProperties(
+            overBudget, CONNECT_TIMEOUT, READ_TIMEOUT, CCD_ALLOWANCE, recovery))
             .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("request-budget");
     }
 
     @Test
     void oneCallMustFitTheBudget() {
-        assertThatThrownBy(() -> new DocumentDeletionProperties(Duration.ofSeconds(9), Duration.ofSeconds(2),
-                                                                Duration.ofSeconds(8), Duration.ofSeconds(5),
-                                                                recovery(Duration.ofMinutes(2), 8)))
+        Duration budgetBelowCdamAllowance = Duration.ofSeconds(9);
+        Duration ccdAllowance = Duration.ofSeconds(5);
+        Duration budgetBelowCcdAllowance = Duration.ofSeconds(14);
+        DocumentDeletionProperties.Recovery recovery = recovery(LEASE, 8);
+        assertThatThrownBy(() -> new DocumentDeletionProperties(
+            budgetBelowCdamAllowance, CONNECT_TIMEOUT, READ_TIMEOUT, ccdAllowance, recovery))
             .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("allowance");
-        assertThatThrownBy(() -> new DocumentDeletionProperties(Duration.ofSeconds(14), Duration.ofSeconds(2),
-                                                                Duration.ofSeconds(8), Duration.ofSeconds(15),
-                                                                recovery(Duration.ofMinutes(2), 8)))
+        assertThatThrownBy(() -> new DocumentDeletionProperties(
+            budgetBelowCcdAllowance, CONNECT_TIMEOUT, READ_TIMEOUT, CCD_ALLOWANCE, recovery))
             .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("allowance");
     }
 
     @Test
     void theLeaseOutlastsTheBudget() {
-        assertThatThrownBy(() -> new DocumentDeletionProperties(Duration.ofSeconds(20), Duration.ofSeconds(2),
-                                                                Duration.ofSeconds(8), Duration.ofSeconds(15),
-                                                                recovery(Duration.ofSeconds(20), 8)))
+        DocumentDeletionProperties.Recovery shortLease = recovery(REQUEST_BUDGET, 8);
+        assertThatThrownBy(() -> new DocumentDeletionProperties(
+            REQUEST_BUDGET, CONNECT_TIMEOUT, READ_TIMEOUT, CCD_ALLOWANCE, shortLease))
             .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("lease");
     }
 
     @Test
     void theSweepIsBounded() {
-        assertThatThrownBy(() -> recovery(Duration.ofMinutes(2), 0)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new DocumentDeletionProperties.Recovery(true, Duration.ofMinutes(1), 0,
-                                                                         Duration.ofMinutes(2), 8,
-                                                                         Duration.ofMinutes(1), Duration.ofHours(1)))
+        assertThatThrownBy(() -> recovery(LEASE, 0)).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new DocumentDeletionProperties.Recovery(
+            true, SWEEP_INTERVAL, 0, LEASE, 8, INITIAL_RETRY, RETRY_CAP))
             .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("batch-size");
-        assertThatThrownBy(() -> new DocumentDeletionProperties.Recovery(true, Duration.ofMinutes(1), 10,
-                                                                         Duration.ofMinutes(2), 8,
-                                                                         Duration.ofHours(2), Duration.ofHours(1)))
+        Duration retryDelayAboveCap = Duration.ofHours(2);
+        assertThatThrownBy(() -> new DocumentDeletionProperties.Recovery(
+            true, SWEEP_INTERVAL, 10, LEASE, 8, retryDelayAboveCap, RETRY_CAP))
             .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("retry-cap");
-        assertThatThrownBy(() -> new DocumentDeletionProperties(Duration.ofSeconds(20), Duration.ofSeconds(2),
-                                                                Duration.ofSeconds(8), Duration.ofSeconds(15), null))
+        assertThatThrownBy(() -> new DocumentDeletionProperties(
+            REQUEST_BUDGET, CONNECT_TIMEOUT, READ_TIMEOUT, CCD_ALLOWANCE, null))
             .isInstanceOf(IllegalArgumentException.class);
     }
 
