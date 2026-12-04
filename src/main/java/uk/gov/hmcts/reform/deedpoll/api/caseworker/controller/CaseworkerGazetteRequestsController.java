@@ -18,6 +18,7 @@ import uk.gov.hmcts.reform.deedpoll.api.GazetteError;
 import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.GazetteMembersResponse;
 import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.GazettePreviewResponse;
 import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.GazetteRequestsResponse;
+import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.GazetteResendRecipientResponse;
 import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.GazetteResendResponse;
 import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.GazetteResendsResponse;
 import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.GazetteStatusResponse;
@@ -186,6 +187,16 @@ public class CaseworkerGazetteRequestsController {
     @GetMapping("/gazette-notices/{batchId}/resends/{resendId}")
     public GazetteResendResponse resendDetail(@PathVariable UUID batchId, @PathVariable UUID resendId) {
         return GazetteResendResponse.from(resendStatuses.one(CurrentUsers.required(), batchId, resendId));
+    }
+
+    @Operation(operationId = "getGazetteResendRecipient", summary = "Read the recipient a Gazette resend goes to",
+        description = "Requires caseworker-deedpoll-team-leader or caseworker-deedpoll-delivery-manager "
+            + "(ACCESS_GAZETTE). Returns the address a resend goes to and the revision to send back as "
+            + "`recipientRevision`. recipientEmail is null when no recipient is saved. Reads only; "
+            + "it does not depend on the batch's state.")
+    @GetMapping("/gazette-notices/{batchId}/resend-recipient")
+    public GazetteResendRecipientResponse resendRecipient(@PathVariable UUID batchId) {
+        return GazetteResendRecipientResponse.from(resendStatuses.recipient(CurrentUsers.required(), batchId));
     }
 
     private static CurrentUser gazetteCaller() {

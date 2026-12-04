@@ -50,6 +50,8 @@ class GazetteResendsTest extends AbstractPostgresContainerTest {
     @Autowired
     private GazetteResends resends;
     @Autowired
+    private GazetteResendStatuses statuses;
+    @Autowired
     private JdbcTemplate jdbc;
     @Autowired
     private PlatformTransactionManager transactions;
@@ -249,6 +251,53 @@ class GazetteResendsTest extends AbstractPostgresContainerTest {
         resends.admit(TEAM_LEADER, batch, UUID.randomUUID(), 1);
         assertThatThrownBy(() -> insertResend(batch, "Sending")).isInstanceOf(DataAccessException.class);
         assertThatThrownBy(() -> insertResend(batch, "Sent")).isInstanceOf(DataAccessException.class);
+    }
+
+    @Test
+    void bothGazetteRolesReadTheSavedRecipientAndRevision() {
+        UUID batch = sentBatch(1, 0);
+        CurrentUser manager = CurrentUser.currentUser(List.of(Role.DELIVERY_MANAGER), "Manager", "gazette-resend-dm");
+        for (CurrentUser caller : List.of(TEAM_LEADER, manager)) {
+            GazetteResendRecipient recipient = statuses.recipient(caller, batch);
+            assertThat(recipient.recipientEmail()).isEqualTo("gazette@example.com");
+            assertThat(recipient.recipientRevision()).isEqualTo(1);
+        }
+    }
+
+    @Test
+    void recipientReadRefusesACallerWithoutAccessAndAnUnknownBatch() {
+        UUID batch = sentBatch(1, 0);
+        assertThatThrownBy(() -> statuses.recipient(CASEWORKER, batch)).isInstanceOf(ForbiddenError.class);
+        assertThatThrownBy(() -> statuses.recipient(CASEWORKER, UUID.randomUUID()))
+            .isInstanceOf(ForbiddenError.class);
+        assertThatThrownBy(() -> statuses.recipient(TEAM_LEADER, UUID.randomUUID()))
+            .isInstanceOf(NotFoundError.class).hasMessage("Gazette batch not found");
+    }
+
+    @Test
+    void recipientReadAnswersForALegacyBatchAndWithNoSavedRecipient() {
+        UUID legacy = UUID.randomUUID();
+        jdbc.update("INSERT INTO deedpoll_gazette_notice_batch VALUES (?, now(), ?, 'Legacy', ?, 0)",
+            legacy, SUBJECT, UUID.randomUUID());
+        assertThat(statuses.recipient(TEAM_LEADER, legacy).recipientEmail()).isEqualTo("gazette@example.com");
+        jdbc.update("UPDATE deedpoll_gazette_settings SET recipient_email = NULL, revision = 0, updated_at = NULL, "
+            + "updated_by_id = NULL, updated_by_name = NULL WHERE id = 1");
+        GazetteResendRecipient none = statuses.recipient(TEAM_LEADER, legacy);
+        assertThat(none.recipientEmail()).isNull();
+        assertThat(none.recipientRevision()).isZero();
+    }
+
+    @Test
+    void theRevisionReadIsTheOneAdmissionComparesAndMovesWithTheSettings() {
+        UUID batch = sentBatch(1, 0);
+        int seen = statuses.recipient(TEAM_LEADER, batch).recipientRevision();
+        setRecipient("changed@example.com", 2);
+        GazetteResendRecipient after = statuses.recipient(TEAM_LEADER, batch);
+        assertThat(after.recipientRevision()).isEqualTo(2).isNotEqualTo(seen);
+        assertThat(refusal(() -> resends.admit(TEAM_LEADER, batch, UUID.randomUUID(), seen)))
+            .isEqualTo(GazetteRefusal.Code.RECIPIENT_CHANGED);
+        assertThat(resends.admit(TEAM_LEADER, batch, UUID.randomUUID(), after.recipientRevision())
+            .resend().recipientEmail()).isEqualTo("changed@example.com");
     }
 
     private void insertResend(UUID batch, String state) {
