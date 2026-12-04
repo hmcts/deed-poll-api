@@ -612,14 +612,14 @@ class EntityMappingTest extends AbstractPostgresContainerTest {
         // predicate, indexing the answered rows nobody queries -- would be silent in every other test.
         String definition = indexDefinition("deedpoll_referral_awaiting_confirmation_idx");
 
-        assertThat(definition).contains("\"confirmationRequestedAt\"");
         // BOTH halves of "outstanding", which is V18's correction of V16: a B-tree stores NULL keys, so the
         // outcome predicate alone admitted every referral nobody ever asked -- which is almost the whole table,
         // and none of them rows this index can return. A predicate that lost either half again would be silent
         // everywhere else.
         assertThat(definition)
             .as("partial, so the index holds only the rows a caseworker can still act on")
-            .contains("WHERE ((\"confirmationOutcome\" IS NULL) AND (\"confirmationRequestedAt\" IS NOT NULL))");
+            .contains("\"confirmationRequestedAt\"",
+                "WHERE ((\"confirmationOutcome\" IS NULL) AND (\"confirmationRequestedAt\" IS NOT NULL))");
     }
 
     @Test
@@ -631,10 +631,9 @@ class EntityMappingTest extends AbstractPostgresContainerTest {
         // nothing failing.
         String definition = indexDefinition("deedpoll_deedpoll_awaiting_confirmation_idx");
 
-        assertThat(definition).contains("\"awaitingConfirmationSince\"");
         assertThat(definition)
             .as("partial, so the index holds only the cases the waiting list shows")
-            .contains("WHERE (\"awaitingConfirmationSince\" IS NOT NULL)");
+            .contains("\"awaitingConfirmationSince\"", "WHERE (\"awaitingConfirmationSince\" IS NOT NULL)");
     }
 
     /** One index's definition as Postgres reports it -- the only way to see a predicate validate never reads. */
