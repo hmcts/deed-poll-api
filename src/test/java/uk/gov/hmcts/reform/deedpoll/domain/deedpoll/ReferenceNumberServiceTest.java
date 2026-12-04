@@ -6,9 +6,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 import uk.gov.hmcts.reform.deedpoll.config.AbstractPostgresContainerTest;
+import uk.gov.hmcts.reform.deedpoll.config.PostgresLockWait;
 import uk.gov.hmcts.reform.deedpoll.domain.ConflictError;
 import uk.gov.hmcts.reform.deedpoll.domain.InvalidInputError;
 import uk.gov.hmcts.reform.deedpoll.entity.ReferenceCounter;
@@ -18,13 +20,13 @@ import uk.gov.hmcts.reform.deedpoll.repository.ReferenceCounterRepository;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
-import java.util.concurrent.atomic.AtomicBoolean;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -53,6 +55,9 @@ class ReferenceNumberServiceTest extends AbstractPostgresContainerTest {
     private static final int YEAR = 2026;
     private static final int PARALLEL_ALLOCATIONS = 8;
     private static final long TIMEOUT_SECONDS = 30;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Autowired
     private ReferenceNumberService referenceNumberService;
@@ -242,28 +247,26 @@ class ReferenceNumberServiceTest extends AbstractPostgresContainerTest {
         // Distinctness alone could be luck. This asserts the row lock itself: the second allocation
         // cannot return until the first transaction has committed, which is what stops the two seeing
         // the same counter value in the first place.
-        CountDownLatch firstHasAllocated = new CountDownLatch(1);
-        AtomicBoolean firstIsAboutToCommit = new AtomicBoolean(false);
-        ExecutorService executor = Executors.newSingleThreadExecutor();
+        CompletableFuture<Integer> firstBackend = new CompletableFuture<>();
+        CountDownLatch releaseFirst = new CountDownLatch(1);
+        ExecutorService executor = Executors.newFixedThreadPool(2);
         try {
             Future<Integer> first = executor.submit(() -> inTransaction(() -> {
-                final int serial = referenceNumberService.allocateSerial(YEAR);
-                firstHasAllocated.countDown();
-                sleep(300);
-                // Set inside the transaction, so it is true before the commit that releases the lock.
-                firstIsAboutToCommit.set(true);
+                int serial = referenceNumberService.allocateSerial(YEAR);
+                firstBackend.complete(PostgresLockWait.backendPid(jdbc));
+                PostgresLockWait.awaitRelease(releaseFirst);
                 return serial;
             }));
+            int blockerPid = firstBackend.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            Future<Integer> second = executor.submit(() -> inTransaction(
+                () -> referenceNumberService.allocateSerial(YEAR)));
 
-            assertThat(firstHasAllocated.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
-            int second = inTransaction(() -> referenceNumberService.allocateSerial(YEAR));
-            boolean firstHadCommitted = firstIsAboutToCommit.get();
-
-            assertThat(firstHadCommitted)
-                .as("the second allocation returned before the first committed, so it did not wait")
-                .isTrue();
-            assertThat(second).isEqualTo(first.get(TIMEOUT_SECONDS, TimeUnit.SECONDS) + 1);
+            PostgresLockWait.awaitBlockedBy(jdbc, blockerPid);
+            releaseFirst.countDown();
+            assertThat(second.get(TIMEOUT_SECONDS, TimeUnit.SECONDS))
+                .isEqualTo(first.get(TIMEOUT_SECONDS, TimeUnit.SECONDS) + 1);
         } finally {
+            releaseFirst.countDown();
             executor.shutdownNow();
         }
     }
@@ -281,15 +284,6 @@ class ReferenceNumberServiceTest extends AbstractPostgresContainerTest {
             barrier.await(TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } catch (Exception e) {
             throw new IllegalStateException("Threads did not reach the barrier together", e);
-        }
-    }
-
-    private static void sleep(long millis) {
-        try {
-            Thread.sleep(millis);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted while holding the counter's row lock", e);
         }
     }
 }

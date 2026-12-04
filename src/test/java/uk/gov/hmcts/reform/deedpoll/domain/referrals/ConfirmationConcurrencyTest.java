@@ -6,9 +6,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import uk.gov.hmcts.reform.deedpoll.config.AbstractPostgresContainerTest;
+import uk.gov.hmcts.reform.deedpoll.config.PostgresLockWait;
 import uk.gov.hmcts.reform.deedpoll.domain.ConflictError;
 import uk.gov.hmcts.reform.deedpoll.domain.auth.CurrentUser;
 import uk.gov.hmcts.reform.deedpoll.domain.auth.Role;
@@ -102,9 +104,6 @@ class ConfirmationConcurrencyTest extends AbstractPostgresContainerTest {
 
     private static final int TIMEOUT_SECONDS = 60;
 
-    /** How long the first transaction stays open after the second has said it is on its way to the row. */
-    private static final long OVERLAP_MILLIS = 500;
-
     private static final CurrentUser ADA =
         CurrentUser.currentUser(List.of(), "Ada Caseworker", "caseworker-1");
 
@@ -132,6 +131,9 @@ class ConfirmationConcurrencyTest extends AbstractPostgresContainerTest {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @BeforeEach
     @AfterEach
@@ -511,42 +513,30 @@ class ConfirmationConcurrencyTest extends AbstractPostgresContainerTest {
     }
 
     /**
-     * Runs two recordings from two threads, on the schedule that loses a write: both transactions read before
-     * either commits, and the second commits last.
-     *
-     * <p>{@code DeedPollConcurrentUpdateTest.applyConcurrently}'s schedule, and it is the same argument. The
-     * first records and then waits to be told the second is on its way before holding its transaction open for
-     * {@code OVERLAP_MILLIS}; the second waits for that signal, so it never starts before the first has read and
-     * written, and holds on for twice as long, so it commits last. Waiting on a signal rather than sleeping blind
-     * is what keeps that order on a slow machine; the sleeps cover only the gap between "about to read" and "at
-     * the row", which no signal can report.
+     * Runs two recordings while the first holds the case lock. The first can commit only after PostgreSQL
+     * reports that the second is waiting on it, so the second must read the committed row before writing.
      *
      * @return what each recording threw, in the order they were given, with null for one that succeeded -- so a
      *     refusal is an assertion here rather than a worker's exception surfacing as a failure of the test
      */
     private List<Throwable> recordConcurrently(Runnable first, Runnable second) throws Exception {
         CountDownLatch firstRecorded = new CountDownLatch(1);
-        CountDownLatch secondStarting = new CountDownLatch(1);
         List<Throwable> failures = new ArrayList<>();
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             Future<Throwable> firstWrite = pool.submit(() -> attempt(() ->
                 new TransactionTemplate(transactionManager).execute(status -> {
                     first.run();
+                    int blocker = PostgresLockWait.backendPid(jdbc);
                     firstRecorded.countDown();
-                    await(secondStarting);
-                    sleep(OVERLAP_MILLIS);
+                    PostgresLockWait.awaitBlockedBy(jdbc, blocker);
                     return null;
                 })));
 
             Future<Throwable> secondWrite = pool.submit(() -> {
                 await(firstRecorded);
-                secondStarting.countDown();
-                return attempt(() -> new TransactionTemplate(transactionManager).execute(status -> {
-                    second.run();
-                    sleep(2 * OVERLAP_MILLIS);
-                    return null;
-                }));
+                return attempt(() -> new TransactionTemplate(transactionManager)
+                    .executeWithoutResult(status -> second.run()));
             });
 
             failures.add(firstWrite.get(TIMEOUT_SECONDS, TimeUnit.SECONDS));
@@ -574,15 +564,6 @@ class ConfirmationConcurrencyTest extends AbstractPostgresContainerTest {
             if (!latch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
                 throw new IllegalStateException("the other recording never got as far as signalling");
             }
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(interrupted);
-        }
-    }
-
-    private static void sleep(long millis) {
-        try {
-            Thread.sleep(millis);
         } catch (InterruptedException interrupted) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(interrupted);

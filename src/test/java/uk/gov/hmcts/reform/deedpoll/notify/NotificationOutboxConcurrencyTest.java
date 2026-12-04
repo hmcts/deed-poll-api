@@ -40,8 +40,6 @@ class NotificationOutboxConcurrencyTest extends AbstractPostgresContainerTest {
 
     private static final int TIMEOUT_SECONDS = 60;
 
-    private static final long OVERLAP_MILLIS = 500;
-
     private static final UUID PROVIDER_ID = UUID.fromString("64904498-ab1c-47ad-8894-a65754802670");
 
     @Autowired
@@ -68,11 +66,12 @@ class NotificationOutboxConcurrencyTest extends AbstractPostgresContainerTest {
     void concurrentDrainsSendOneEmail() throws Exception {
         final Notification owed = owedNotification();
         CountDownLatch firstSending = new CountDownLatch(1);
-        CountDownLatch secondStarting = new CountDownLatch(1);
+        CountDownLatch secondFinished = new CountDownLatch(1);
         given(sender.prepare(any(Notification.class))).willAnswer(call -> new PreparedNotification.Ready(() -> {
-            firstSending.countDown();
-            await(secondStarting);
-            sleep(OVERLAP_MILLIS);
+            if (firstSending.getCount() > 0) {
+                firstSending.countDown();
+                await(secondFinished);
+            }
             return SendOutcome.sent(PROVIDER_ID, StubNotify.TEMPLATE_VERSION);
         }));
 
@@ -81,8 +80,11 @@ class NotificationOutboxConcurrencyTest extends AbstractPostgresContainerTest {
             Future<Integer> first = pool.submit(() -> outbox.drain(1));
             Future<Integer> second = pool.submit(() -> {
                 await(firstSending);
-                secondStarting.countDown();
-                return outbox.drain(1);
+                try {
+                    return outbox.drain(1);
+                } finally {
+                    secondFinished.countDown();
+                }
             });
 
             assertThat(first.get(TIMEOUT_SECONDS, TimeUnit.SECONDS)
@@ -124,15 +126,6 @@ class NotificationOutboxConcurrencyTest extends AbstractPostgresContainerTest {
             if (!latch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
                 throw new IllegalStateException("the other drain never reached its signal");
             }
-        } catch (InterruptedException exception) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(exception);
-        }
-    }
-
-    private static void sleep(long millis) {
-        try {
-            Thread.sleep(millis);
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
             throw new IllegalStateException(exception);
