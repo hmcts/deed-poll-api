@@ -71,7 +71,9 @@ class IdamAudienceValidatorTest {
     void refusesEveryTokenWhenUnconfigured() {
         // Not a validation failure: a 401 tells the caller to present a different token, and no token they
         // could present would help. The fault is ours and the status code has to say so.
-        assertThatThrownBy(() -> new IdamAudienceValidator(List.of()).validate(tokenFor(OURS)))
+        var validator = new IdamAudienceValidator(List.of());
+        var token = tokenFor(OURS);
+        assertThatThrownBy(() -> validator.validate(token))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("IDAM_API_AUDIENCES");
     }
