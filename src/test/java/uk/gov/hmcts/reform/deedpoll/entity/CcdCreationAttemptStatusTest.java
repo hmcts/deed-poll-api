@@ -47,7 +47,7 @@ class CcdCreationAttemptStatusTest {
     @Test
     @DisplayName("allows exactly the moves the table lists, and refuses every other pair")
     void allowsExactlyTheListedMoves() {
-        assertThat(ALLOWED).containsOnlyKeys(CcdCreationAttemptStatus.values());
+        assertThat(CcdCreationAttemptStatus.values()).containsExactlyInAnyOrderElementsOf(ALLOWED.keySet());
         for (CcdCreationAttemptStatus from : CcdCreationAttemptStatus.values()) {
             for (CcdCreationAttemptStatus to : CcdCreationAttemptStatus.values()) {
                 assertThat(from.canMoveTo(to))

@@ -319,7 +319,7 @@ class JudicialSecurityTest {
                 .hasSize(ROUTED_OPERATIONS);
             // And every route is one of the gated operations above, which is the half that matters: a handler
             // reaching past this service would be the hole, and a gated method with no route yet is not.
-            assertThat(ROUTED_OPERATIONS).isLessThanOrEqualTo(operations().size());
+            assertThat(operations()).hasSizeGreaterThanOrEqualTo(ROUTED_OPERATIONS);
         }
 
         @Test

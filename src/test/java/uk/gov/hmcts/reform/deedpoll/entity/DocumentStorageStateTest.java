@@ -50,7 +50,7 @@ class DocumentStorageStateTest {
     @Test
     @DisplayName("allows exactly the moves the table lists, and refuses every other pair")
     void allowsExactlyTheListedMoves() {
-        assertThat(ALLOWED).containsOnlyKeys(DocumentStorageState.values());
+        assertThat(DocumentStorageState.values()).containsExactlyInAnyOrderElementsOf(ALLOWED.keySet());
         for (DocumentStorageState from : DocumentStorageState.values()) {
             for (DocumentStorageState to : DocumentStorageState.values()) {
                 assertThat(from.canMoveTo(to))

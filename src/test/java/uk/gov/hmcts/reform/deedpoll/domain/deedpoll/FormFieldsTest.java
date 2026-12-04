@@ -104,7 +104,7 @@ class FormFieldsTest {
         List<String> names = FormFields.allFields().stream().map(FieldDef::name).toList();
 
         assertThat(names).doesNotHaveDuplicates();
-        assertThat(FormFields.FIELD_BY_NAME).hasSameSizeAs(names);
+        assertThat(FormFields.FIELD_BY_NAME.keySet()).containsExactlyInAnyOrderElementsOf(names);
     }
 
     @Test

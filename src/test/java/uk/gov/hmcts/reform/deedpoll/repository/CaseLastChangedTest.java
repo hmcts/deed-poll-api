@@ -17,8 +17,10 @@ class CaseLastChangedTest {
     @Test
     @DisplayName("the read actions written out are exactly AuditAction's read members")
     void readActionsAreAuditActionsReadMembers() {
-        assertThat(CaseLastChanged.READ_ACTIONS).containsExactlyInAnyOrderElementsOf(
-            Arrays.stream(AuditAction.values()).filter(AuditAction::isRead).map(AuditAction::name).toList());
+        assertThat(CaseLastChanged.READ_ACTIONS)
+            .as("audit read action names used by the last-change query")
+            .containsExactlyInAnyOrderElementsOf(
+                Arrays.stream(AuditAction.values()).filter(AuditAction::isRead).map(AuditAction::name).toList());
     }
 
     @Test

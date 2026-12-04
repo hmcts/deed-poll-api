@@ -67,9 +67,11 @@ class PreviewBoundaryTest {
     @Test
     @DisplayName("the upload allowlist and ceiling are as they were before previews")
     void uploadPolicyIsUnchanged() {
-        assertThat(UploadPolicy.MAX_UPLOAD_BYTES).isEqualTo(25L * 1024 * 1024);
-        assertThat(UploadPolicy.ALLOWED_UPLOAD_MIME_TYPES).isEqualTo(Set.of(
+        assertThat(UploadPolicy.MAX_UPLOAD_BYTES)
+            .as("document upload ceiling in bytes")
+            .isEqualTo(25L * 1024 * 1024);
+        assertThat(UploadPolicy.ALLOWED_UPLOAD_MIME_TYPES).containsExactlyInAnyOrder(
             "application/pdf", "image/jpeg", "image/png", "image/tiff",
-            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"));
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document");
     }
 }

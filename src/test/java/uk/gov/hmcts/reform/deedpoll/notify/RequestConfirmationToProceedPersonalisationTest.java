@@ -259,6 +259,7 @@ class RequestConfirmationToProceedPersonalisationTest {
             Map<String, Object> personalisation = resolved().toMap();
 
             assertThat(RequestConfirmationToProceedPersonalisation.RESOLVED_KEYS)
+                .as("declared confirmation template keys")
                 .noneMatch(key -> key.contains("direction"));
             assertThat(personalisation.keySet()).doesNotContain("directions_text", "directionsText", "direction");
             // The one place the direction is allowed: the editable slot, whose value the caseworker approved.
