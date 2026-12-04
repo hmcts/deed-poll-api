@@ -70,14 +70,16 @@ class NoteSchemasTest {
         @Test
         @DisplayName("rejects an empty note")
         void rejectsAnEmptyNote() {
-            assertThatThrownBy(() -> NoteSchemas.parseCreateNote(payload("note", "")))
+            Map<String, Object> input = payload("note", "");
+            assertThatThrownBy(() -> NoteSchemas.parseCreateNote(input))
                 .isInstanceOf(InvalidInputError.class);
         }
 
         @Test
         @DisplayName("rejects a non-string note")
         void rejectsANonStringNote() {
-            assertThatThrownBy(() -> NoteSchemas.parseCreateNote(payload("note", 42)))
+            Map<String, Object> input = payload("note", 42);
+            assertThatThrownBy(() -> NoteSchemas.parseCreateNote(input))
                 .isInstanceOf(InvalidInputError.class);
         }
 
@@ -87,7 +89,8 @@ class NoteSchemasTest {
             String padded = "  " + "a".repeat(2000) + "  ";
 
             assertThat(NoteSchemas.parseCreateNote(payload("note", padded)).note()).hasSize(2000);
-            assertThatThrownBy(() -> NoteSchemas.parseCreateNote(payload("note", "a".repeat(2001))))
+            Map<String, Object> input = payload("note", "a".repeat(2001));
+            assertThatThrownBy(() -> NoteSchemas.parseCreateNote(input))
                 .isInstanceOf(InvalidInputError.class);
         }
 
@@ -130,7 +133,8 @@ class NoteSchemasTest {
         @Test
         @DisplayName("still applies the note rule when the field is present")
         void stillAppliesTheNoteRuleWhenTheFieldIsPresent() {
-            assertThatThrownBy(() -> NoteSchemas.parseUpdateNote(payload("note", "  ")))
+            Map<String, Object> input = payload("note", "  ");
+            assertThatThrownBy(() -> NoteSchemas.parseUpdateNote(input))
                 .isInstanceOf(InvalidInputError.class);
         }
 

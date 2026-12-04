@@ -146,7 +146,8 @@ class WitnessServiceTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("404s creating a witness on a missing case")
     void refusesToCreateAWitnessOnAMissingCase() {
-        assertThatThrownBy(() -> witnessService.createWitness("nope", create()))
+        CreateWitnessInput input = create();
+        assertThatThrownBy(() -> witnessService.createWitness("nope", input))
             .isInstanceOf(NotFoundError.class);
 
         assertThat(witnesses.count()).isZero();
@@ -214,7 +215,8 @@ class WitnessServiceTest extends AbstractPostgresContainerTest {
         String other = storedCase();
         String witnessId = witnessService.createWitness(owner, create()).getId();
 
-        assertThatThrownBy(() -> witnessService.updateWitness(other, witnessId, update("declarant", true)))
+        UpdateWitnessInput input = update("declarant", true);
+        assertThatThrownBy(() -> witnessService.updateWitness(other, witnessId, input))
             .isInstanceOf(NotFoundError.class);
 
         assertThat(stored(witnessId).isDeclarant()).isFalse();
@@ -343,7 +345,8 @@ class WitnessServiceTest extends AbstractPostgresContainerTest {
         CurrentUser caller = CurrentUser.currentUser(List.of(role), ADMIN.name(), ADMIN.userId());
         // The role check runs first, so it has to be shown not to have absorbed the not-found: an admin
         // addressing a witness that was never stored still gets the absence, not a success.
-        assertThatThrownBy(() -> witnessService.removeWitness(storedCase(), "nope", caller))
+        String caseId = storedCase();
+        assertThatThrownBy(() -> witnessService.removeWitness(caseId, "nope", caller))
             .isInstanceOf(NotFoundError.class);
     }
 
@@ -355,7 +358,8 @@ class WitnessServiceTest extends AbstractPostgresContainerTest {
         // witness from a non-existent one by which error came back -- an existence oracle over rows they may
         // not touch. Paired with the test above: the same missing witness is a 404 for an Administrator and a
         // refusal for everybody else.
-        assertThatThrownBy(() -> witnessService.removeWitness(storedCase(), "nope", CASEWORKER))
+        String caseId = storedCase();
+        assertThatThrownBy(() -> witnessService.removeWitness(caseId, "nope", CASEWORKER))
             .isInstanceOf(ForbiddenError.class);
     }
 
