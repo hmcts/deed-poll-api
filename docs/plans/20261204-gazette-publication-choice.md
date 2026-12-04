@@ -186,13 +186,21 @@ as the signal and stops the run.
 
 ### Task 2: Storage and the field
 
-- [ ] Add the migration (next free V-number), the entity columns, and declare the two stored fields everywhere a new case
+- [x] Add the migration (next free V-number), the entity columns, and declare the two stored fields everywhere a new case
   column is declared (readers and writers, schemas, the readable/writable/queryable decisions, both detail responses,
   `CaseResponseFields`), with `DeedPollColumnsTest` green.
-- [ ] Add the derived writable `gazettePublication` and its tests: reading all three values from the two columns;
+- [x] Add the derived writable `gazettePublication` and its tests: reading all three values from the two columns;
   writing each; a contradictory `publishToLondonGazette`; a patch with only the old boolean.
-- [ ] Put the new fields on the Enrolment tab in `FormFields` and take `publishToLondonGazette` off the Referral tab,
+- [x] Put the new fields on the Enrolment tab in `FormFields` and take `publishToLondonGazette` off the Referral tab,
   keeping it readable and writable on the wire. Check what `FormFields` and `EditView` drive before changing either.
+
+Done as: V57 adds both columns with no UPDATE. `gazetteCustomised` is a column but deliberately NOT a readable field
+(a named exemption in `DeedPollColumnsTest`): the choice is one fact, carried by the derived writable
+`gazettePublication`, so the wire holds one name for it and a patch cannot contradict itself. `gazetteDetails` and
+`gazettePublication` are not queryable or sortable (`DeedPollFields.queryableFields`). `publishToLondonGazette` is off
+the Referral tab but stays resolvable by name in `FIELD_BY_NAME` (read-only), so queries, sorts and list columns that
+name it keep working. A patch with only `gazettePublication` is expanded to carry the boolean in `DeedPollSchemas`, so
+every later gate reads one fact; a contradicting boolean is a 400 on `gazettePublication`.
 
 ### Task 3: The write path
 

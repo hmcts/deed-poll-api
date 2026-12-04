@@ -349,6 +349,16 @@ public class DeedPoll {
     @Column(name = "publishToLondonGazette", nullable = false)
     private boolean publishToLondonGazette = true;
 
+    // --- Gazette publication choice (V57) ---
+    // With publishToLondonGazette this holds the three-way choice: Customise is publish = true with this set. The
+    // choice is read and written as the derived field gazettePublication, so nothing else reads this column.
+    @Column(name = "gazetteCustomised", nullable = false)
+    private boolean gazetteCustomised;
+
+    // GazetteColumn.code of each sheet column a Customise case publishes. Empty rather than null, like iShall.
+    @Column(name = "gazetteDetails")
+    private Integer[] gazetteDetails = new Integer[0];
+
     // --- Current referral state, denormalised ---
     // NOT part of the ported block above, and not maintained by anything that writes it. This is a
     // read-model of "deedpoll_referral".state, maintained by the referral state machine so that the

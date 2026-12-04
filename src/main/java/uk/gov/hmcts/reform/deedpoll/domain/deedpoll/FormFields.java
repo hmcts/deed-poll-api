@@ -173,8 +173,7 @@ public final class FormFields {
             textarea("masterDirections", "Master directions", FULL),
             enumField("masterDecision", "Master decision", "masterDecision", LEFT),
             date("masterDateOfDecision", "Master date of decision", LEFT),
-            date("dateDecisionDirectionsReceived", "Date decision/directions received", LEFT),
-            bool("publishToLondonGazette", "Publish to London Gazette", LEFT)))));
+            date("dateDecisionDirectionsReceived", "Date decision/directions received", LEFT)))));
 
     /** Signature tab. */
     private static final TabDef SIGNATURE_TAB = TabDef.of("signature", "Signature", List.of(
@@ -193,6 +192,10 @@ public final class FormFields {
         new SectionDef("Enrolment", List.of(
             date("dateEnroled", "Date enroled", LEFT),
             number("daysReceivedToEnroled", "Days received to enroled", LEFT).asReadOnly(),
+            // The Gazette choice and the details a Customise case publishes: they replace the Referral tab's
+            // single Publish tick-box. gazettePublication carries publishToLondonGazette and gazetteCustomised.
+            enumField("gazettePublication", "Gazette publication", "gazettePublication", LEFT),
+            multiselect("gazetteDetails", "Details to publish", "gazetteDetails", LEFT),
             date("dateNoticeSentToLondonGazette", "Date notice sent to London Gazette", LEFT)))));
 
     /** Return tab. */
@@ -212,6 +215,12 @@ public final class FormFields {
             number("refundAmount", "Refund amount", LEFT),
             date("dateOfRefund", "Date of refund", LEFT),
             text("refundReference", "Refund reference", LEFT)))));
+
+    /**
+     * The old Publish tick-box, kept resolvable by name (see {@link #FIELD_BY_NAME}) though no tab shows it.
+     */
+    private static final FieldDef PUBLISH_FLAG =
+        bool("publishToLondonGazette", "Publish to London Gazette", LEFT).asReadOnly();
 
     /** All form tabs in source order. Subgrid tabs carry no data-entry sections. */
     public static final List<TabDef> FORM_TABS = List.of(
@@ -267,6 +276,9 @@ public final class FormFields {
     private static Map<String, FieldDef> fieldByName() {
         Map<String, FieldDef> byName = new LinkedHashMap<>();
         allFields().forEach(field -> byName.put(field.name(), field));
+        // Not on any tab since the Gazette choice replaced it, but still a stored, readable and writable column that
+        // the ready list reads and saved queries and list columns name. Read-only here so the form never writes it.
+        byName.put(PUBLISH_FLAG.name(), PUBLISH_FLAG);
         return Collections.unmodifiableMap(byName);
     }
 

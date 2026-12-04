@@ -61,11 +61,19 @@ class DeedPollColumnsTest {
      */
     private static final String REFERENCE = "ccdCaseReference";
 
+    /**
+     * {@code gazetteCustomised} (V57): half of the Gazette choice. The choice is one fact, read and written as
+     * {@code gazettePublication}, so a second name for half of it is not declared: it could be patched to
+     * contradict the boolean beside it, and the wire would carry the same answer twice.
+     */
+    private static final String CUSTOMISED = "gazetteCustomised";
+
     private static final Map<String, String> EXEMPT = exemptions();
 
     private static Map<String, String> exemptions() {
         Map<String, String> exempt = new LinkedHashMap<>();
         CITIZEN_JOURNEY.forEach(name -> exempt.put(name, "the citizen journey's, not this API's"));
+        exempt.put(CUSTOMISED, "carried by the derived gazettePublication, which is the only way to read or set it");
         exempt.put(REFERENCE, "bound once by the linking operation; never patched, queried or published");
         return exempt;
     }
