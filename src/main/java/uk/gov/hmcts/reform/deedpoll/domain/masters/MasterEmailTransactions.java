@@ -65,6 +65,10 @@ public class MasterEmailTransactions {
      */
     @Transactional
     public boolean enqueue(UUID masterId, MasterEmailKind kind, String periodKey, List<UUID> referralIds) {
+        return enqueueEmail(masterId, kind, periodKey, referralIds);
+    }
+
+    private boolean enqueueEmail(UUID masterId, MasterEmailKind kind, String periodKey, List<UUID> referralIds) {
         return emails.enqueue(UUID.randomUUID(), masterId, kind, periodKey, referralIds, stateFor(kind),
                               AuditClock.now());
     }
@@ -86,7 +90,7 @@ public class MasterEmailTransactions {
     @Transactional(propagation = Propagation.MANDATORY)
     public void enqueueSent(UUID sendId, Map<UUID, List<UUID>> byMaster) {
         for (Map.Entry<UUID, List<UUID>> master : byMaster.entrySet()) {
-            if (!enqueue(master.getKey(), MasterEmailKind.SENT, sendPeriod(sendId), master.getValue())) {
+            if (!enqueueEmail(master.getKey(), MasterEmailKind.SENT, sendPeriod(sendId), master.getValue())) {
                 throw new IllegalStateException("A send's key was used twice");
             }
         }
@@ -99,7 +103,7 @@ public class MasterEmailTransactions {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public void enqueueReassigned(UUID masterId, UUID referralId, LocalDateTime assignedAt) {
-        enqueue(masterId, MasterEmailKind.SENT, reassignmentPeriod(referralId, assignedAt), List.of(referralId));
+        enqueueEmail(masterId, MasterEmailKind.SENT, reassignmentPeriod(referralId, assignedAt), List.of(referralId));
     }
 
     /**
@@ -143,7 +147,7 @@ public class MasterEmailTransactions {
         List<UUID> due = emails.claimDueReminders(now, interval);
         Set<UUID> byMaster = new LinkedHashSet<>(due);
         for (UUID master : byMaster) {
-            if (!enqueue(master, MasterEmailKind.REMINDER, periodKey, emails.outstandingFor(master))) {
+            if (!enqueueEmail(master, MasterEmailKind.REMINDER, periodKey, emails.outstandingFor(master))) {
                 throw new IllegalStateException("A reminder run's key was used twice");
             }
         }
