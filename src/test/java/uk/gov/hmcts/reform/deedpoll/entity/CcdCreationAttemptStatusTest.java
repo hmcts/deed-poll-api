@@ -89,8 +89,7 @@ class CcdCreationAttemptStatusTest {
         // been made, so the walk takes the one conditional edge only where the rule allows it with that fact set.
         Set<CcdCreationAttemptStatus> reachable = reachableFrom(AwaitingConfirmation, true);
 
-        assertThat(reachable).doesNotContain(Pending, Claimed);
-        assertThat(reachable).contains(Linked, NeedsRepair);
+        assertThat(reachable).doesNotContain(Pending, Claimed).contains(Linked, NeedsRepair);
     }
 
     @Test

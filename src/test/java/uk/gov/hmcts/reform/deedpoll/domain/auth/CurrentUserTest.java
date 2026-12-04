@@ -147,7 +147,7 @@ class CurrentUserTest {
             // 401 rather than 403: the caller has not been identified well enough to be refused for who they
             // are. Every authorisation decision about an owned resource reads it through this method, so the
             // fail-closed answer is stated once rather than at each call site.
-            assertThatThrownBy(() -> CurrentUser.ANONYMOUS.requireUserId())
+            assertThatThrownBy(CurrentUser.ANONYMOUS::requireUserId)
                 .isInstanceOf(UnauthorizedError.class);
         }
 
