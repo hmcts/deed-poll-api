@@ -7,9 +7,13 @@ import org.springframework.context.annotation.Configuration;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 
-@Configuration
+@Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(StagingPolicy.class)
 public class StagingConfiguration {
+
+    private StagingConfiguration() {
+    }
+
     @Configuration
     @EnableScheduling
     @ConditionalOnProperty(name = "deedpoll.documents.staging.enabled", havingValue = "true")
