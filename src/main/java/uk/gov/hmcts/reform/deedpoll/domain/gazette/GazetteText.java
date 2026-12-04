@@ -17,20 +17,17 @@ final class GazetteText {
         // Excel decodes _x0041_ as A, even in a string cell. Escape its leading underscore first.
         String literal = ESCAPE.matcher(text).replaceAll("_x005F_");
         StringBuilder result = new StringBuilder(literal.length());
-        for (int index = 0; index < literal.length(); index++) {
-            char character = literal.charAt(index);
-            if (Character.isHighSurrogate(character)) {
-                if (index + 1 >= literal.length() || !Character.isLowSurrogate(literal.charAt(index + 1))) {
-                    throw invalidUnicode();
-                }
-                result.append(character).append(literal.charAt(++index));
-            } else if (Character.isLowSurrogate(character)) {
+        var codePoints = literal.codePoints().iterator();
+        while (codePoints.hasNext()) {
+            int codePoint = codePoints.nextInt();
+            if (codePoint >= Character.MIN_SURROGATE && codePoint <= Character.MAX_SURROGATE) {
                 throw invalidUnicode();
-            } else if ((character < 0x20 && character != '\t' && character != '\n' && character != '\r')
-                || character == 0xFFFE || character == 0xFFFF) {
-                result.append(String.format(Locale.ROOT, "_x%04X_", (int) character));
+            }
+            if ((codePoint < 0x20 && codePoint != '\t' && codePoint != '\n' && codePoint != '\r')
+                || codePoint == 0xFFFE || codePoint == 0xFFFF) {
+                result.append(String.format(Locale.ROOT, "_x%04X_", codePoint));
             } else {
-                result.append(character);
+                result.appendCodePoint(codePoint);
             }
         }
         return result.toString();

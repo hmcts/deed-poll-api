@@ -22,7 +22,10 @@ public class GazetteConfiguration {
         if (!enabled || notify.apiKey().isBlank() || notify.retention().isEmpty()) {
             throw new GazetteRefusal(GazetteRefusal.Code.GAZETTE_UNAVAILABLE);
         }
-        String group = adults > 0 && minors > 0 ? "mixed" : adults > 0 ? "adult" : "minor";
+        String group = adults > 0 ? "adult" : "minor";
+        if (adults > 0 && minors > 0) {
+            group = "mixed";
+        }
         try {
             String template = notify.templateId("gazette-" + group);
             String replyTo = notify.emailReplyToId();
