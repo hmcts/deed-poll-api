@@ -85,6 +85,9 @@ import java.util.Set;
 @Configuration
 public class OpenAPIWriteBodies {
 
+    private static final String OBJECT_TYPE = "object";
+    private static final String CASE_IDS = "caseIds";
+
     private static final String CREATE_CASE = "CreateCaseRequest";
     private static final String UPDATE_CASE = "UpdateCaseRequest";
     private static final String CREATE_NOTE = "CreateNoteRequest";
@@ -175,16 +178,16 @@ public class OpenAPIWriteBodies {
             if (body == null) {
                 continue;
             }
-            body.setType("object");
+            body.setType(OBJECT_TYPE);
             body.setProperties(null);
-            body.addProperty("caseIds", new ArraySchema().items(new StringSchema().minLength(1).maxLength(255))
+            body.addProperty(CASE_IDS, new ArraySchema().items(new StringSchema().minLength(1).maxLength(255))
                 .minItems(1).maxItems(100).uniqueItems(true));
-            body.setRequired(java.util.List.of("caseIds"));
+            body.setRequired(java.util.List.of(CASE_IDS));
             if (name.equals("SubmitGazetteRequest")) {
                 body.addProperty("selectionFingerprint", new StringSchema().minLength(1).maxLength(512)
                     .description("Exact opaque token returned by preview; retain it with the same key on a retry."));
                 body.addProperty("recipientRevision", new IntegerSchema().minimum(java.math.BigDecimal.ZERO));
-                body.setRequired(java.util.List.of("caseIds", "selectionFingerprint", "recipientRevision"));
+                body.setRequired(java.util.List.of(CASE_IDS, "selectionFingerprint", "recipientRevision"));
             }
             body.setAdditionalProperties(false);
         }
@@ -195,7 +198,7 @@ public class OpenAPIWriteBodies {
         if (settings == null) {
             return;
         }
-        settings.setType("object");
+        settings.setType(OBJECT_TYPE);
         settings.setProperties(null);
         settings.addProperty("recipientEmail", new StringSchema()
             .maxLength(GazetteSettingsService.MAX_EMAIL_LENGTH)
@@ -213,7 +216,7 @@ public class OpenAPIWriteBodies {
         if (settings == null) {
             return;
         }
-        settings.setType("object");
+        settings.setType(OBJECT_TYPE);
         settings.setProperties(null);
         settings.addProperty(ProcessSettings.REFERRAL_CLAIM_EXPIRY_MINUTES, wholeNumber(
             ProcessSettingsService.MIN_REFERRAL_CLAIM_EXPIRY_MINUTES,
@@ -252,7 +255,7 @@ public class OpenAPIWriteBodies {
                 continue;
             }
             boolean create = name.startsWith("Create");
-            body.setType("object");
+            body.setType(OBJECT_TYPE);
             body.setProperties(null);
             body.addProperty(MasterService.NAME, new StringSchema().minLength(1)
                 .maxLength(MasterService.MAX_NAME_LENGTH)
@@ -280,7 +283,7 @@ public class OpenAPIWriteBodies {
         if (body == null) {
             return;
         }
-        body.setType("object");
+        body.setType(OBJECT_TYPE);
         body.setProperties(null);
         body.addProperty(BankHolidays.DATE, new StringSchema().format("date")
             .description("yyyy-MM-dd. A date already listed returns 409."));
@@ -299,7 +302,7 @@ public class OpenAPIWriteBodies {
         if (body == null) {
             return;
         }
-        body.setType("object");
+        body.setType(OBJECT_TYPE);
         body.setProperties(null);
         StringSchema reason = new StringSchema();
         reason.setDescription("Why the application is being deleted. Matched exactly.");
@@ -339,7 +342,7 @@ public class OpenAPIWriteBodies {
         if (body == null) {
             return;
         }
-        body.setType("object");
+        body.setType(OBJECT_TYPE);
         body.setProperties(null);
         body.addProperty(DocumentDeletionReason.FIELD, new StringSchema().minLength(1)
             .maxLength(DocumentDeletionReason.MAX_LENGTH)
@@ -388,7 +391,7 @@ public class OpenAPIWriteBodies {
             if (body == null) {
                 continue;
             }
-            body.setType("object");
+            body.setType(OBJECT_TYPE);
             body.setProperties(null);
             DeedPollSchemas.writeBodyFields().forEach((field, described) ->
                 body.addProperty(field, fieldSchema(described)));
@@ -458,7 +461,7 @@ public class OpenAPIWriteBodies {
     private void describeNoteBodies(OpenAPI openApi) {
         Schema<?> create = schema(openApi, CREATE_NOTE);
         if (create != null) {
-            create.setType("object");
+            create.setType(OBJECT_TYPE);
             create.setProperties(null);
             create.addProperty(NOTE_FIELD, noteText());
             create.addRequiredItem(NOTE_FIELD);
@@ -470,7 +473,7 @@ public class OpenAPIWriteBodies {
 
         Schema<?> update = schema(openApi, UPDATE_NOTE);
         if (update != null) {
-            update.setType("object");
+            update.setType(OBJECT_TYPE);
             update.setProperties(null);
             update.addProperty(NOTE_FIELD, noteText());
             update.setAdditionalProperties(true);
@@ -502,7 +505,7 @@ public class OpenAPIWriteBodies {
     private void describeWitnessBodies(OpenAPI openApi) {
         Schema<?> create = schema(openApi, CREATE_WITNESS);
         if (create != null) {
-            create.setType("object");
+            create.setType(OBJECT_TYPE);
             create.setProperties(null);
             witnessFields(create);
             // All four, because all four columns are NOT NULL and a witness is entered from a completed
@@ -521,7 +524,7 @@ public class OpenAPIWriteBodies {
 
         Schema<?> update = schema(openApi, UPDATE_WITNESS);
         if (update != null) {
-            update.setType("object");
+            update.setType(OBJECT_TYPE);
             update.setProperties(null);
             witnessFields(update);
             update.setAdditionalProperties(true);
@@ -563,7 +566,7 @@ public class OpenAPIWriteBodies {
     private void describeSavedQueryBodies(OpenAPI openApi) {
         Schema<?> create = schema(openApi, CREATE_SAVED_QUERY);
         if (create != null) {
-            create.setType("object");
+            create.setType(OBJECT_TYPE);
             create.setProperties(null);
             savedQueryFields(create);
             create.addRequiredItem(NAME_FIELD);
@@ -577,7 +580,7 @@ public class OpenAPIWriteBodies {
 
         Schema<?> update = schema(openApi, UPDATE_SAVED_QUERY);
         if (update != null) {
-            update.setType("object");
+            update.setType(OBJECT_TYPE);
             update.setProperties(null);
             savedQueryFields(update);
             update.setAdditionalProperties(true);
@@ -658,7 +661,7 @@ public class OpenAPIWriteBodies {
         if (create == null) {
             return;
         }
-        create.setType("object");
+        create.setType(OBJECT_TYPE);
         create.setProperties(null);
 
         StringSchema reason = new StringSchema();
@@ -707,7 +710,7 @@ public class OpenAPIWriteBodies {
     private void describeAssignment(OpenAPI openApi) {
         Schema<?> body = schema(openApi, ASSIGN_REFERRAL);
         if (body != null) {
-            body.setType("object");
+            body.setType(OBJECT_TYPE);
             body.setProperties(null);
             body.addProperty(ReferralSchemas.MASTER_ID, masterId("The Masters-list entry to assign the referral to."));
             body.setRequired(java.util.List.of(ReferralSchemas.MASTER_ID));
@@ -739,7 +742,7 @@ public class OpenAPIWriteBodies {
                     .description("A referral waiting in the queue (Open)."))
                 .addProperty(ReferralSchemas.MASTER_ID, masterId("The Masters-list entry to send it to."));
             allocation.setRequired(java.util.List.of(ReferralSchemas.REFERRAL_ID, ReferralSchemas.MASTER_ID));
-            body.setType("object");
+            body.setType(OBJECT_TYPE);
             body.setProperties(null);
             body.addProperty(ReferralSchemas.ALLOCATIONS, new ArraySchema().items(allocation).minItems(1)
                 .maxItems(ProcessSettingsService.MAX_WINDOW_CAP)
@@ -816,7 +819,7 @@ public class OpenAPIWriteBodies {
         if (confirmation == null) {
             return;
         }
-        confirmation.setType("object");
+        confirmation.setType(OBJECT_TYPE);
         confirmation.setProperties(null);
 
         StringSchema outcome = new StringSchema();
@@ -875,7 +878,7 @@ public class OpenAPIWriteBodies {
         if (direction == null) {
             return;
         }
-        direction.setType("object");
+        direction.setType(OBJECT_TYPE);
         direction.setProperties(null);
 
         StringSchema decision = new StringSchema();
@@ -937,7 +940,7 @@ public class OpenAPIWriteBodies {
             if (body == null) {
                 continue;
             }
-            body.setType("object");
+            body.setType(OBJECT_TYPE);
             body.setProperties(null);
             Arrays.stream(EmailSlot.values()).forEach(slot ->
                 body.addProperty(slot.placeholder(), slotSchema(slot)));

@@ -14,9 +14,12 @@ import java.util.List;
  */
 public record GazetteInput(String caseId, String referenceNumber, String kind, LocalDateTime dateEnroled,
                            String state, boolean publish, LocalDateTime noticeSent, List<Object> values) {
+
+    private static final String ADULT_KIND = "adult";
+
     public GazetteInput {
-        if (!("adult".equals(kind) || "minor".equals(kind)) || values == null
-            || values.size() != GazetteColumn.columns(kind.equals("adult")).size()
+        if (!(ADULT_KIND.equals(kind) || "minor".equals(kind)) || values == null
+            || values.size() != GazetteColumn.columns(kind.equals(ADULT_KIND)).size()
             || values.stream().anyMatch(value -> value != null && !(value instanceof String)
                 && !(value instanceof LocalDateTime))) {
             throw new IllegalArgumentException("Invalid Gazette mapped input");
@@ -26,14 +29,14 @@ public record GazetteInput(String caseId, String referenceNumber, String kind, L
 
     static GazetteInput from(DeedPoll row) {
         String group = switch (row.getType()) {
-            case Adult, AdultTransgender -> "adult";
+            case Adult, AdultTransgender -> ADULT_KIND;
             case Minor, MinorTransgender -> "minor";
             default -> throw new IllegalArgumentException("Unsupported Gazette input type");
         };
         return new GazetteInput(row.getId(), row.getDisplayReference(), group, row.getDateEnroled(),
             row.getState() == null ? null : row.getState().name(), row.isPublishToLondonGazette(),
             row.getDateNoticeSentToLondonGazette(),
-            GazetteColumn.columns(group.equals("adult")).stream().map(column -> column.value(row)).toList());
+            GazetteColumn.columns(group.equals(ADULT_KIND)).stream().map(column -> column.value(row)).toList());
     }
 
     @Override

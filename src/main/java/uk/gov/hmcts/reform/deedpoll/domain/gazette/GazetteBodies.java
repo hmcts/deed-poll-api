@@ -8,13 +8,16 @@ import java.util.Set;
 
 /** Strict JSON shapes; strings and fractional numbers are never coerced into revisions or case IDs. */
 public final class GazetteBodies {
+
+    private static final String CASE_IDS = "caseIds";
+
     private GazetteBodies() {
     }
 
     public static List<String> selection(Map<String, Object> fields, boolean admission) {
         Set<String> keys = admission
-            ? Set.of("caseIds", "selectionFingerprint", "recipientRevision") : Set.of("caseIds");
-        if (!fields.keySet().equals(keys) || !(fields.get("caseIds") instanceof List<?> ids)
+            ? Set.of(CASE_IDS, "selectionFingerprint", "recipientRevision") : Set.of(CASE_IDS);
+        if (!fields.keySet().equals(keys) || !(fields.get(CASE_IDS) instanceof List<?> ids)
             || ids.stream().anyMatch(id -> !(id instanceof String))) {
             throw new InvalidInputError("Invalid Gazette request fields.");
         }
