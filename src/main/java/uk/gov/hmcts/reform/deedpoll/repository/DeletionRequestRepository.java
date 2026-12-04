@@ -27,6 +27,8 @@ import java.util.UUID;
 @Repository
 public class DeletionRequestRepository {
 
+    private static final String SELECT = "select ";
+
     private static final String COLUMNS = """
         id, case_id, idempotency_key, reason, note, fingerprint, expected_last_changed_on, requested_by_subject,
         requested_by_name, requested_at, ccd_case_reference, restorable_until, status, failure, attempts, owner,
@@ -107,13 +109,13 @@ public class DeletionRequestRepository {
     }
 
     public Optional<DeletionRequest> findById(UUID id) {
-        return jdbc.query("select " + COLUMNS + " from deedpoll_deletion_request where id = ?", REQUEST, id)
+        return jdbc.query(SELECT + COLUMNS + " from deedpoll_deletion_request where id = ?", REQUEST, id)
             .stream().findFirst();
     }
 
     /** The case's one request, whether or not the case still exists. */
     public Optional<DeletionRequest> findByCase(String caseId) {
-        return jdbc.query("select " + COLUMNS + " from deedpoll_deletion_request where case_id = ?", REQUEST, caseId)
+        return jdbc.query(SELECT + COLUMNS + " from deedpoll_deletion_request where case_id = ?", REQUEST, caseId)
             .stream().findFirst();
     }
 
@@ -125,7 +127,7 @@ public class DeletionRequestRepository {
      * skips a locked request rather than waiting.
      */
     public Optional<DeletionRequest> lockByIdUnlessHeld(UUID id) {
-        return jdbc.query("select " + COLUMNS + " from deedpoll_deletion_request where id = ? for update skip locked",
+        return jdbc.query(SELECT + COLUMNS + " from deedpoll_deletion_request where id = ? for update skip locked",
                           REQUEST, id).stream().findFirst();
     }
 

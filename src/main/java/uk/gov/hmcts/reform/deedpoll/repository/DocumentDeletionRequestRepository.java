@@ -27,6 +27,8 @@ import java.util.UUID;
 @Repository
 public class DocumentDeletionRequestRepository {
 
+    private static final String SELECT = "select ";
+
     private static final String COLUMNS = """
         id, case_id, document_id, idempotency_key, reason, document_name, fingerprint, expected_document_version,
         requested_by_subject, requested_by_name, requested_at, status, failure, attempts, owner, lease_until,
@@ -106,26 +108,26 @@ public class DocumentDeletionRequestRepository {
 
     /** The request with this id, whichever case it is of: the work's own read, never a caller's. */
     public Optional<DocumentDeletionRequest> findById(UUID id) {
-        return jdbc.query("select " + COLUMNS + " from deedpoll_document_deletion_request where id = ?",
+        return jdbc.query(SELECT + COLUMNS + " from deedpoll_document_deletion_request where id = ?",
                           REQUEST, id).stream().findFirst();
     }
 
     /** The request with this id, but only as the named case's: a status read is case-scoped. */
     public Optional<DocumentDeletionRequest> findByCaseAndId(String caseId, UUID id) {
-        return jdbc.query("select " + COLUMNS + " from deedpoll_document_deletion_request where case_id = ? and id = ?",
+        return jdbc.query(SELECT + COLUMNS + " from deedpoll_document_deletion_request where case_id = ? and id = ?",
                           REQUEST, caseId, id).stream().findFirst();
     }
 
     /** The case's request under this key, whichever document it named: a replay's lookup. */
     public Optional<DocumentDeletionRequest> findByCaseAndKey(String caseId, UUID idempotencyKey) {
-        return jdbc.query("select " + COLUMNS
+        return jdbc.query(SELECT + COLUMNS
                               + " from deedpoll_document_deletion_request where case_id = ? and idempotency_key = ?",
                           REQUEST, caseId, idempotencyKey).stream().findFirst();
     }
 
     /** The document's one request, if it has one. */
     public Optional<DocumentDeletionRequest> findByDocument(String documentId) {
-        return jdbc.query("select " + COLUMNS + " from deedpoll_document_deletion_request where document_id = ?",
+        return jdbc.query(SELECT + COLUMNS + " from deedpoll_document_deletion_request where document_id = ?",
                           REQUEST, documentId).stream().findFirst();
     }
 
