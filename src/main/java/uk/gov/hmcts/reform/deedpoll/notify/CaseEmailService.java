@@ -382,7 +382,7 @@ public class CaseEmailService {
             .filter(EmailAvailability::applicable)
             .map(entry -> slotDefaults(entry.template(), deedPoll, newestRefusal))
             .toList();
-        return new CaseEmailOverview(availability, correspondence(deedPollId), defaults);
+        return new CaseEmailOverview(availability, readCorrespondence(deedPollId), defaults);
     }
 
     /**
@@ -397,6 +397,10 @@ public class CaseEmailService {
      */
     @Transactional(readOnly = true)
     public List<CaseCorrespondence> correspondence(String deedPollId) {
+        return readCorrespondence(deedPollId);
+    }
+
+    private List<CaseCorrespondence> readCorrespondence(String deedPollId) {
         requireCase(deedPollId);
         List<Notification> history = notifications.findByDeedPollIdOrderByCreatedOnDesc(deedPollId);
         if (history.isEmpty()) {
@@ -407,10 +411,10 @@ public class CaseEmailService {
             documents.findByDeedPollIdOrderByCreatedOnAsc(deedPollId).stream()
                 .collect(Collectors.toMap(DeedPollSupportingDocument::getId, Function.identity()));
 
-        return history.stream().map(notification -> correspondence(notification, caseDocuments)).toList();
+        return history.stream().map(notification -> toCorrespondence(notification, caseDocuments)).toList();
     }
 
-    private static CaseCorrespondence correspondence(
+    private static CaseCorrespondence toCorrespondence(
         Notification notification,
         Map<String, DeedPollSupportingDocument> caseDocuments
     ) {
