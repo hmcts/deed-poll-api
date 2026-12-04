@@ -355,12 +355,16 @@ class RateLimitFilterTest {
         assertThat(run(filter, upload()).getRequest()).as("an upload that succeeds").isNotNull();
         assertThat(run(filter, upload()).getRequest()).as("the next, after the success").isNotNull();
 
-        assertThatThrownBy(() -> filter.doFilter(upload(), new MockHttpServletResponse(), (request, response) -> {
+        var failedUpload = upload();
+        var failedResponse = new MockHttpServletResponse();
+        assertThatThrownBy(() -> filter.doFilter(failedUpload, failedResponse, (request, response) -> {
             throw new IllegalStateException("the controller failed");
         })).isInstanceOf(IllegalStateException.class);
         assertThat(run(filter, upload()).getRequest()).as("the next, after the failure").isNotNull();
 
-        assertThatThrownBy(() -> filter.doFilter(upload(), new MockHttpServletResponse(), (request, response) -> {
+        var interruptedUpload = upload();
+        var interruptedResponse = new MockHttpServletResponse();
+        assertThatThrownBy(() -> filter.doFilter(interruptedUpload, interruptedResponse, (request, response) -> {
             throw new IOException("the client went away");
         })).isInstanceOf(IOException.class);
         assertThat(run(filter, upload()).getRequest()).as("the next, after an I/O failure").isNotNull();
