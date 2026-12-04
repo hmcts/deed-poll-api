@@ -39,22 +39,33 @@ import java.util.Set;
  */
 public final class DeedPollValidation {
 
+    private static final String IN_PERSON = "inPerson";
+    private static final String MARITAL_STATUS = "maritalStatus";
+    private static final String AGE_OF_MINOR = "ageOfMinor";
+    private static final String AGE_OF_MINOR_MONTHS = "ageOfMinorMonths";
+    private static final String PARENTS = "parents";
+    private static final String MINOR_DATE_OF_BIRTH = "minorDateOfBirth";
+    private static final String URGENCY = "urgency";
+    private static final String NATIONALITY = "nationality";
+    private static final String NATIONALITY_SECTION = "nationalitySection";
+    private static final String DATE_NOTICE_SENT_TO_LONDON_GAZETTE = "dateNoticeSentToLondonGazette";
+
     /** The fields whose visibility and mandatoriness vary by Type. */
     private static final List<String> RULED_FIELDS = List.of(
-        "inPerson",
-        "maritalStatus",
-        "ageOfMinor",
-        "ageOfMinorMonths",
-        "parents",
-        "minorDateOfBirth",
-        "urgency",
-        "nationality",
-        "nationalitySection",
+        IN_PERSON,
+        MARITAL_STATUS,
+        AGE_OF_MINOR,
+        AGE_OF_MINOR_MONTHS,
+        PARENTS,
+        MINOR_DATE_OF_BIRTH,
+        URGENCY,
+        NATIONALITY,
+        NATIONALITY_SECTION,
         "nationalitySectionOther",
         "oldForename",
         "oldMiddleName",
         "oldSurname",
-        "dateNoticeSentToLondonGazette");
+        DATE_NOTICE_SENT_TO_LONDON_GAZETTE);
 
     /**
      * Fields whose mandatoriness the source relaxes to optional when Migrated Record = Yes,
@@ -62,14 +73,14 @@ public final class DeedPollValidation {
      * Migrated Record", the migrated branch).
      */
     private static final List<String> MIGRATED_RELAXED_FIELDS = List.of(
-        "inPerson",
-        "maritalStatus",
-        "ageOfMinor",
-        "ageOfMinorMonths",
-        "parents",
-        "urgency",
-        "nationality",
-        "nationalitySection");
+        IN_PERSON,
+        MARITAL_STATUS,
+        AGE_OF_MINOR,
+        AGE_OF_MINOR_MONTHS,
+        PARENTS,
+        URGENCY,
+        NATIONALITY,
+        NATIONALITY_SECTION);
 
     /**
      * The four fields the source's "Show hide and mandate fields for Minors" workflow shows only for
@@ -79,18 +90,18 @@ public final class DeedPollValidation {
      * omitted in the reference, leaving that one field stranded on an Adult case's General card.
      */
     private static final List<String> MINOR_ONLY_FIELDS =
-        List.of("minorDateOfBirth", "ageOfMinor", "ageOfMinorMonths", "parents");
+        List.of(MINOR_DATE_OF_BIRTH, AGE_OF_MINOR, AGE_OF_MINOR_MONTHS, PARENTS);
 
     /** The fields a relinquishment hides beyond the minor ones. */
     private static final List<String> RELINQUISHMENT_HIDDEN_FIELDS = List.of(
         "oldForename",
         "oldMiddleName",
         "oldSurname",
-        "maritalStatus",
-        "nationality",
-        "nationalitySection",
+        MARITAL_STATUS,
+        NATIONALITY,
+        NATIONALITY_SECTION,
         "nationalitySectionOther",
-        "dateNoticeSentToLondonGazette");
+        DATE_NOTICE_SENT_TO_LONDON_GAZETTE);
 
     private static final Set<DeedPollType> MINOR_TYPES =
         EnumSet.of(DeedPollType.Minor, DeedPollType.MinorTransgender);
@@ -133,29 +144,29 @@ public final class DeedPollValidation {
 
         if (isAdult(type)) {
             // Adult / Adult Transgender: identity plus classification required, no minor fields.
-            setRequired(rules, "inPerson", true);
-            setRequired(rules, "maritalStatus", true);
-            setRequired(rules, "urgency", true);
-            setRequired(rules, "nationality", true);
-            setRequired(rules, "nationalitySection", true);
+            setRequired(rules, IN_PERSON, true);
+            setRequired(rules, MARITAL_STATUS, true);
+            setRequired(rules, URGENCY, true);
+            setRequired(rules, NATIONALITY, true);
+            setRequired(rules, NATIONALITY_SECTION, true);
             MINOR_ONLY_FIELDS.forEach(field -> setVisible(rules, field, false));
         } else if (isMinor(type)) {
             // Minor / Minor Transgender: everything the adult needs plus the minor fields.
-            setRequired(rules, "inPerson", true);
-            setRequired(rules, "maritalStatus", true);
-            setRequired(rules, "ageOfMinor", true);
-            setRequired(rules, "ageOfMinorMonths", true);
-            setRequired(rules, "parents", true);
-            setRequired(rules, "urgency", true);
-            setRequired(rules, "nationality", true);
-            setRequired(rules, "nationalitySection", true);
+            setRequired(rules, IN_PERSON, true);
+            setRequired(rules, MARITAL_STATUS, true);
+            setRequired(rules, AGE_OF_MINOR, true);
+            setRequired(rules, AGE_OF_MINOR_MONTHS, true);
+            setRequired(rules, PARENTS, true);
+            setRequired(rules, URGENCY, true);
+            setRequired(rules, NATIONALITY, true);
+            setRequired(rules, NATIONALITY_SECTION, true);
         } else if (isRelinquishment(type)) {
             // Deed of Relinquishment: only In Person and Urgency required; old-name and
             // marital/nationality/section fields hidden; Gazette date hidden. The minor fields are
             // hidden too -- the Minors workflow's condition is "Type = Minor or Minor Transgender", so
             // its else branch covers relinquishment as much as it covers Adult.
-            setRequired(rules, "inPerson", true);
-            setRequired(rules, "urgency", true);
+            setRequired(rules, IN_PERSON, true);
+            setRequired(rules, URGENCY, true);
             RELINQUISHMENT_HIDDEN_FIELDS.forEach(field -> setVisible(rules, field, false));
             MINOR_ONLY_FIELDS.forEach(field -> setVisible(rules, field, false));
         }
@@ -172,7 +183,7 @@ public final class DeedPollValidation {
         // forces publish = No, so this is consistent with it). The matching CLEAR of a stored value
         // happens on the write path in applyGazetteGate().
         if (!publishToGazette) {
-            setVisible(rules, "dateNoticeSentToLondonGazette", false);
+            setVisible(rules, DATE_NOTICE_SENT_TO_LONDON_GAZETTE, false);
         }
 
         return Collections.unmodifiableMap(rules);
@@ -187,7 +198,7 @@ public final class DeedPollValidation {
      */
     public static Map<String, Object> applyGazetteGate(ValidationInput input) {
         if (Boolean.FALSE.equals(input.publishToLondonGazette())) {
-            return nulls("dateNoticeSentToLondonGazette");
+            return nulls(DATE_NOTICE_SENT_TO_LONDON_GAZETTE);
         }
         return Map.of();
     }
@@ -220,7 +231,7 @@ public final class DeedPollValidation {
         if (!hidesMinorFields) {
             return Map.of();
         }
-        return nulls("minorDateOfBirth", "ageOfMinor", "ageOfMinorMonths", "parents");
+        return nulls(MINOR_DATE_OF_BIRTH, AGE_OF_MINOR, AGE_OF_MINOR_MONTHS, PARENTS);
     }
 
     /**
@@ -236,7 +247,7 @@ public final class DeedPollValidation {
     public static Map<String, Object> applyCreateDefaults(ValidationInput input) {
         Map<String, Object> patch = new LinkedHashMap<>();
         if (isMinor(input.type()) && input.maritalStatus() == null) {
-            patch.put("maritalStatus", MaritalStatus.Single);
+            patch.put(MARITAL_STATUS, MaritalStatus.Single);
         }
         if (isRelinquishment(input.type())) {
             if (input.referToMasterChoice() == null) {
