@@ -31,11 +31,11 @@ final class ExifOrientation {
                 continue;
             }
             if (marker == START_OF_SCAN || marker == 0xD9) {
-                break;
+                return Orientation.TOP_LEFT;
             }
             int length = unsigned16(jpeg, at + 2, false);
             if (length < 2 || at + 2 + length > jpeg.length) {
-                break;
+                return Orientation.TOP_LEFT;
             }
             int segment = at + 4;
             if (marker == APP1 && startsWithExif(jpeg, segment, length - 2)) {
