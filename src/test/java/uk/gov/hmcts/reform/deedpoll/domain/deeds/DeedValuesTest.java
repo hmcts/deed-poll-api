@@ -32,8 +32,7 @@ class DeedValuesTest {
     @Test
     @DisplayName("an unset date prints nothing, so the applicant can complete the line in wet ink")
     void anUnsetDatePrintsNothing() {
-        // Deliberate: no fallback to createdOn and no clock. A blank is what the paper form always offered;
-        // a plausible wrong date on a legal instrument is not recoverable by the person holding it.
+        // A blank date matches the paper form and lets the recipient supply the correct date.
         assertThat(DeedValues.date(null)).isEmpty();
     }
 
