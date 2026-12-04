@@ -187,7 +187,8 @@ class SavedQuerySchemasTest {
         @Test
         @DisplayName("carries one summary message for the whole refusal")
         void carriesOneSummaryMessage() {
-            assertThatThrownBy(() -> SavedQuerySchemas.parseCreateSavedQuery(payload()))
+            Map<String, Object> input = payload();
+            assertThatThrownBy(() -> SavedQuerySchemas.parseCreateSavedQuery(input))
                 .isInstanceOf(InvalidInputError.class)
                 .hasMessage("Saved query is not valid");
         }
@@ -517,7 +518,8 @@ class SavedQuerySchemasTest {
         @Test
         @DisplayName("carries the same summary message a create refusal does")
         void carriesTheSameSummaryMessage() {
-            assertThatThrownBy(() -> SavedQuerySchemas.parseUpdateSavedQuery(payload("name", null)))
+            Map<String, Object> input = payload("name", null);
+            assertThatThrownBy(() -> SavedQuerySchemas.parseUpdateSavedQuery(input))
                 .isInstanceOf(InvalidInputError.class)
                 .hasMessage("Saved query is not valid");
         }
