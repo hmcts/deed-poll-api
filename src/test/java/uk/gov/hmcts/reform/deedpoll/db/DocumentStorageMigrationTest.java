@@ -158,7 +158,8 @@ class DocumentStorageMigrationTest extends AbstractPostgresContainerTest {
         migrate();
         String id = existingRow(null);
 
-        assertThatThrownBy(() -> setState(id, "Uploaded", UUID.randomUUID(), null, 1))
+        UUID cdamId = UUID.randomUUID();
+        assertThatThrownBy(() -> setState(id, "Uploaded", cdamId, null, 1))
             .isInstanceOf(DataIntegrityViolationException.class);
     }
 
