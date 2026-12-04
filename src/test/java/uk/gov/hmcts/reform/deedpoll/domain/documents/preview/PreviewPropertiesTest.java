@@ -60,7 +60,8 @@ class PreviewPropertiesTest {
             .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new PreviewProperties(null, null, null, null, null, null, Duration.ZERO, null))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new PreviewProperties(null, null, null, null, null, null, Duration.ofMinutes(2), null))
+        Duration overBudget = Duration.ofMinutes(2);
+        assertThatThrownBy(() -> new PreviewProperties(null, null, null, null, null, null, overBudget, null))
             .isInstanceOf(IllegalArgumentException.class);
     }
 

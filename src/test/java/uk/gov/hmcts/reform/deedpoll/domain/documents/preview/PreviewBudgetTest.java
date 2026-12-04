@@ -35,7 +35,8 @@ class PreviewBudgetTest {
         clock.advance(Duration.ofSeconds(25));
         assertThatThrownBy(budget::checkpoint).isInstanceOfSatisfying(PreviewError.class,
             error -> assertThat(error.failure()).isEqualTo(PreviewFailure.LIMIT_EXCEEDED));
-        assertThatThrownBy(() -> budget.deadlineFor(Duration.ofSeconds(3))).isInstanceOf(PreviewError.class);
+        Duration configured = Duration.ofSeconds(3);
+        assertThatThrownBy(() -> budget.deadlineFor(configured)).isInstanceOf(PreviewError.class);
     }
 
     @Test
