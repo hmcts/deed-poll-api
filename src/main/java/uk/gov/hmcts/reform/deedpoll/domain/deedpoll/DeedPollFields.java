@@ -296,9 +296,9 @@ public final class DeedPollFields {
         writers.put("urgency", (e, v) -> e.setUrgency(enumOf(Urgency.class, v)));
         writers.put("urgencyreason", (e, v) -> e.setUrgencyreason(str(v)));
         writers.put("postCounter", (e, v) -> e.setPostCounter(enumOf(PostCounter.class, v)));
-        writers.put("inPerson", (e, v) -> e.setInPerson(bool(v)));
-        writers.put("migratedRecord", (e, v) -> e.setMigratedRecord(Boolean.TRUE.equals(bool(v))));
-        writers.put("retainPermanently", (e, v) -> e.setRetainPermanently(Boolean.TRUE.equals(bool(v))));
+        writers.put("inPerson", (e, v) -> e.setInPerson(v == null ? null : bool(v)));
+        writers.put("migratedRecord", (e, v) -> e.setMigratedRecord(bool(v)));
+        writers.put("retainPermanently", (e, v) -> e.setRetainPermanently(bool(v)));
         writers.put("maritalStatus", (e, v) -> e.setMaritalStatus(enumOf(MaritalStatus.class, v)));
         writers.put("feeReference", (e, v) -> e.setFeeReference(str(v)));
         writers.put("onlineApplicationReference", (e, v) -> e.setOnlineApplicationReference(str(v)));
@@ -368,7 +368,7 @@ public final class DeedPollFields {
         writers.put("masterDateOfDecision", (e, v) -> e.setMasterDateOfDecision(dateTime(v)));
         writers.put("dateDecisionDirectionsReceived", (e, v) -> e.setDateDecisionDirectionsReceived(dateTime(v)));
         writers.put("referralNotes", (e, v) -> e.setReferralNotes(str(v)));
-        writers.put("publishToLondonGazette", (e, v) -> e.setPublishToLondonGazette(Boolean.TRUE.equals(bool(v))));
+        writers.put("publishToLondonGazette", (e, v) -> e.setPublishToLondonGazette(bool(v)));
 
         // --- Return / refund ---
         writers.put("returnReason", (e, v) -> e.setReturnReason(str(v)));
@@ -387,14 +387,8 @@ public final class DeedPollFields {
         return value == null ? null : String.valueOf(value);
     }
 
-    private static Boolean bool(Object value) {
-        if (value == null) {
-            return null;
-        }
-        if (value instanceof Boolean flag) {
-            return flag;
-        }
-        return Boolean.valueOf(String.valueOf(value));
+    private static boolean bool(Object value) {
+        return value instanceof Boolean flag ? flag : Boolean.parseBoolean(String.valueOf(value));
     }
 
     /**

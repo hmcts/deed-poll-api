@@ -95,10 +95,36 @@ class DeedPollColumnsTest {
     }
 
     @Test
+    void nullableInPersonCanBeSetAndCleared() {
+        var deedPoll = new DeedPoll();
+
+        DeedPollFields.write(deedPoll, "inPerson", true);
+        assertThat(deedPoll.getInPerson()).isTrue();
+
+        DeedPollFields.write(deedPoll, "inPerson", null);
+        assertThat(deedPoll.getInPerson()).isNull();
+    }
+
+    @Test
+    void requiredBooleanWritersCoerceStringsAndKeepFalseForNull() {
+        var deedPoll = new DeedPoll();
+        List<String> fields = List.of("migratedRecord", "retainPermanently", "publishToLondonGazette");
+
+        fields.forEach(field -> DeedPollFields.write(deedPoll, field, "TRUE"));
+        assertThat(DeedPollFields.readAll(deedPoll)).containsAllEntriesOf(
+            Map.of("migratedRecord", true, "retainPermanently", true, "publishToLondonGazette", true));
+
+        fields.forEach(field -> DeedPollFields.write(deedPoll, field, null));
+        assertThat(DeedPollFields.readAll(deedPoll)).containsAllEntriesOf(
+            Map.of("migratedRecord", false, "retainPermanently", false, "publishToLondonGazette", false));
+    }
+
+    @Test
     @DisplayName("the CCD reference cannot be patched")
     void theReferenceCannotBePatched() {
         assertThat(DeedPollFields.isWritable(REFERENCE)).isFalse();
-        assertThatThrownBy(() -> DeedPollFields.write(new DeedPoll(), REFERENCE, "1234567890123456"))
+        DeedPoll deedPoll = new DeedPoll();
+        assertThatThrownBy(() -> DeedPollFields.write(deedPoll, REFERENCE, "1234567890123456"))
             .isInstanceOf(IllegalArgumentException.class);
     }
 
@@ -107,9 +133,11 @@ class DeedPollColumnsTest {
     void theReferenceCannotBeQueriedOrSorted() {
         assertThat(CaseSort.sortableFields()).doesNotContain(REFERENCE);
         assertThatThrownBy(() -> CaseSort.parse(REFERENCE)).isInstanceOf(InvalidInputError.class);
-        assertThatThrownBy(() -> CaseQuery.parse(List.of(REFERENCE + ":eq:1234567890123456")))
+        List<String> exactMatch = List.of(REFERENCE + ":eq:1234567890123456");
+        assertThatThrownBy(() -> CaseQuery.parse(exactMatch))
             .isInstanceOf(InvalidInputError.class);
-        assertThatThrownBy(() -> CaseQuery.parse(List.of(REFERENCE + ":isEmpty")))
+        List<String> emptyMatch = List.of(REFERENCE + ":isEmpty");
+        assertThatThrownBy(() -> CaseQuery.parse(emptyMatch))
             .isInstanceOf(InvalidInputError.class);
     }
 

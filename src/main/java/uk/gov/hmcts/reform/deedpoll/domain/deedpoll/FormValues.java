@@ -3,6 +3,7 @@ package uk.gov.hmcts.reform.deedpoll.domain.deedpoll;
 import java.util.Collection;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 
 /**
  * Reading one value out of a submitted form body.
@@ -52,7 +53,7 @@ final class FormValues {
         List<Object> raw = asList(value);
         return raw.stream()
             .map(FormValues::toInteger)
-            .filter(number -> number != null)
+            .filter(Objects::nonNull)
             .toList();
     }
 
