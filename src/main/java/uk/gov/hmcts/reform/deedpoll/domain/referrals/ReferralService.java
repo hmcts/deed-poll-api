@@ -188,6 +188,12 @@ import java.util.stream.Collectors;
 @Service
 public class ReferralService {
 
+    private static final String STATE_FIELD = "state";
+    private static final String DECISION_FIELD = "decision";
+    private static final String DIRECTIONS_TEXT_FIELD = "directionsText";
+    private static final String PUBLICATION_CHANGES_FIELD = "changesToStandardPublication";
+    private static final String REFERRAL_PREFIX = "Referral ";
+
     /**
      * The states a referral can be in and still be in play.
      *
@@ -288,7 +294,7 @@ public class ReferralService {
 
         Referral saved = referrals.save(referral);
         audit(AuditAction.REFERRAL_CREATED, caller, deedPollId, saved, null, List.of(
-            AuditValue.created("state", saved.getState()),
+            AuditValue.created(STATE_FIELD, saved.getState()),
             AuditValue.created("reasons", String.join(",", saved.getReasons())),
             AuditValue.created("notes", saved.getNotes()),
             AuditValue.created("urgency", saved.getUrgency()),
@@ -347,7 +353,7 @@ public class ReferralService {
             throw new ConflictError(SEND_FROM_THE_QUEUE);
         }
         if (fromState != ReferralState.Claimed) {
-            throw new ConflictError("Referral " + referral.getId() + " is " + fromState
+            throw new ConflictError(REFERRAL_PREFIX + referral.getId() + " is " + fromState
                 + ": only a referral waiting for a direction can be assigned");
         }
         if (masterId.equals(referral.getAssignedMasterId())) {
@@ -362,7 +368,7 @@ public class ReferralService {
 
         Referral saved = referrals.save(referral);
         audit(AuditAction.REFERRAL_ASSIGNED, caller, deedPollId, saved, fromState, List.of(
-            AuditValue.of("state", fromState, saved.getState()),
+            AuditValue.of(STATE_FIELD, fromState, saved.getState()),
             AuditValue.of("claimedBy", fromName, saved.getClaimedBy()),
             AuditValue.of("assignedAt", fromAssignedAt, saved.getAssignedAt())));
         notes.createNote(deedPollId, new CreateNoteInput(ReferralNotes.reassigned(saved, fromName, master.name())),
@@ -400,7 +406,7 @@ public class ReferralService {
 
         Referral saved = referrals.save(locked);
         audit(AuditAction.REFERRAL_SENT, caller, deedPollId, saved, ReferralState.Open, List.of(
-            AuditValue.of("state", ReferralState.Open, saved.getState()),
+            AuditValue.of(STATE_FIELD, ReferralState.Open, saved.getState()),
             AuditValue.of("claimedBy", fromName, saved.getClaimedBy()),
             AuditValue.of("assignedAt", fromAssignedAt, saved.getAssignedAt())));
         notes.createNote(deedPollId, new CreateNoteInput(ReferralNotes.sent(saved, master.name())),
@@ -463,7 +469,7 @@ public class ReferralService {
     public Referral findReferral(String deedPollId, String id) {
         return identifier(id)
             .flatMap(referralId -> referrals.findByIdAndDeedPollId(referralId, deedPollId))
-            .orElseThrow(() -> new NotFoundError("Referral " + id + " not found"));
+            .orElseThrow(() -> referralNotFound(id));
     }
 
     /**
@@ -525,7 +531,7 @@ public class ReferralService {
     private Referral findReferralForUpdate(String deedPollId, String id) {
         Referral locked = identifier(id)
             .flatMap(referralId -> referrals.findByIdAndDeedPollIdForUpdate(referralId, deedPollId))
-            .orElseThrow(() -> new NotFoundError("Referral " + id + " not found"));
+            .orElseThrow(() -> referralNotFound(id));
         // Read the paragraph above before removing this: the row is locked from here, and this is what makes the
         // loaded copy of it say what the locked row says.
         entityManager.refresh(locked);
@@ -575,7 +581,7 @@ public class ReferralService {
 
         Referral saved = referrals.save(referral);
         audit(AuditAction.REFERRAL_WITHDRAWN, caller, deedPollId, saved, fromState,
-              List.of(AuditValue.of("state", fromState, saved.getState())));
+              List.of(AuditValue.of(STATE_FIELD, fromState, saved.getState())));
         notes.createNote(deedPollId, new CreateNoteInput(ReferralNotes.withdrawn(saved)), caller.noteAuthor());
         // Withdrawn is terminal, so this normally writes NULL: the case has no referral in play again, and is
         // referable again. A push that set the case to Withdrawn would be the drift CurrentReferralState warns of.
@@ -629,7 +635,7 @@ public class ReferralService {
 
         Referral referral = findReferralForUpdate(deedPollId, id);
         if (referral.getState() != ReferralState.Open) {
-            throw new ConflictError("Referral " + id + " is " + referral.getState()
+            throw new ConflictError(REFERRAL_PREFIX + id + " is " + referral.getState()
                 + " and can only be claimed while it is " + ReferralState.Open);
         }
 
@@ -649,7 +655,7 @@ public class ReferralService {
 
         Referral saved = referrals.save(referral);
         audit(AuditAction.REFERRAL_CLAIMED, caller, deedPollId, saved, fromState,
-              List.of(AuditValue.of("state", fromState, saved.getState())));
+              List.of(AuditValue.of(STATE_FIELD, fromState, saved.getState())));
         // The claiming judge, not the service account: a person did this, and noteAuthor() is what puts their
         // name in createdBy -- which is why the prose says "claimed by a Master" rather than naming them
         // a second time.
@@ -743,9 +749,9 @@ public class ReferralService {
         LocalDateTime now = AuditClock.now();
         final ReferralState fromState = referral.getState();
         final List<AuditValue> before = List.of(
-            AuditValue.of("decision", referral.getDecision(), direction.decision()),
-            AuditValue.of("directionsText", referral.getDirectionsText(), direction.directionsText().orElse(null)),
-            AuditValue.of("changesToStandardPublication", referral.getChangesToStandardPublication(),
+            AuditValue.of(DECISION_FIELD, referral.getDecision(), direction.decision()),
+            AuditValue.of(DIRECTIONS_TEXT_FIELD, referral.getDirectionsText(), direction.directionsText().orElse(null)),
+            AuditValue.of(PUBLICATION_CHANGES_FIELD, referral.getChangesToStandardPublication(),
                 direction.changesToStandardPublication()));
         referral.setState(ReferralState.Decided);
         referral.setDecision(direction.decision());
@@ -763,7 +769,7 @@ public class ReferralService {
         referral.setModifiedOn(now);
 
         Referral saved = referrals.save(referral);
-        List<AuditValue> values = new ArrayList<>(List.of(AuditValue.of("state", fromState, saved.getState())));
+        List<AuditValue> values = new ArrayList<>(List.of(AuditValue.of(STATE_FIELD, fromState, saved.getState())));
         values.addAll(before);
         audit(AuditAction.REFERRAL_DIRECTED, caller, deedPollId, saved, fromState, values);
         // Composed from the saved referral rather than from the input, so the note reads the decision and the
@@ -822,10 +828,10 @@ public class ReferralService {
         LocalDateTime now = AuditClock.now();
         final ReferralState fromState = referral.getState();
         final List<AuditValue> values = List.of(
-            AuditValue.of("state", fromState, fromState),
-            AuditValue.of("decision", referral.getDecision(), direction.decision()),
-            AuditValue.of("directionsText", referral.getDirectionsText(), direction.directionsText().orElse(null)),
-            AuditValue.of("changesToStandardPublication", referral.getChangesToStandardPublication(),
+            AuditValue.of(STATE_FIELD, fromState, fromState),
+            AuditValue.of(DECISION_FIELD, referral.getDecision(), direction.decision()),
+            AuditValue.of(DIRECTIONS_TEXT_FIELD, referral.getDirectionsText(), direction.directionsText().orElse(null)),
+            AuditValue.of(PUBLICATION_CHANGES_FIELD, referral.getChangesToStandardPublication(),
                 direction.changesToStandardPublication()));
         referral.setDecision(direction.decision());
         referral.setDirectionsText(direction.directionsText().orElse(null));
@@ -888,10 +894,10 @@ public class ReferralService {
         final LocalDateTime now = AuditClock.now();
         final ReferralState fromState = referral.getState();
         final List<AuditValue> values = List.of(
-            AuditValue.of("state", fromState, ReferralState.Claimed),
-            AuditValue.of("decision", referral.getDecision(), null),
-            AuditValue.of("directionsText", referral.getDirectionsText(), null),
-            AuditValue.of("changesToStandardPublication", referral.getChangesToStandardPublication(), null));
+            AuditValue.of(STATE_FIELD, fromState, ReferralState.Claimed),
+            AuditValue.of(DECISION_FIELD, referral.getDecision(), null),
+            AuditValue.of(DIRECTIONS_TEXT_FIELD, referral.getDirectionsText(), null),
+            AuditValue.of(PUBLICATION_CHANGES_FIELD, referral.getChangesToStandardPublication(), null));
         // Composed before the columns are cleared: the note says which direction is no longer the judge's answer.
         final String note = ReferralNotes.directionWithdrawn(referral);
         referral.setState(ReferralState.Claimed);
@@ -971,7 +977,7 @@ public class ReferralService {
     public Referral close(String deedPollId, String id, CurrentUser caller) {
         Referral referral = findReferralForUpdate(deedPollId, id);
         if (referral.getState() != ReferralState.Decided) {
-            throw new ConflictError("Referral " + id + " is " + referral.getState()
+            throw new ConflictError(REFERRAL_PREFIX + id + " is " + referral.getState()
                 + " and can only be closed once it is " + ReferralState.Decided);
         }
 
@@ -984,7 +990,7 @@ public class ReferralService {
 
         Referral saved = referrals.save(referral);
         audit(AuditAction.REFERRAL_CLOSED, caller, deedPollId, saved, fromState,
-              List.of(AuditValue.of("state", fromState, saved.getState())));
+              List.of(AuditValue.of(STATE_FIELD, fromState, saved.getState())));
         // The caseworker who actioned the direction, not the judge who gave it: decidedBy on the row still says
         // who directed it, and this note's createdBy is who carried it out.
         notes.createNote(deedPollId,
@@ -1056,7 +1062,7 @@ public class ReferralService {
             throw new ConflictError(alreadyConfirmed(id, referral));
         }
         if (referral.getConfirmationRequestedAt() == null) {
-            throw new ConflictError("Referral " + id + " has not been asked to confirm whether the applicant"
+            throw new ConflictError(REFERRAL_PREFIX + id + " has not been asked to confirm whether the applicant"
                 + " wants to proceed, so there is no answer to record");
         }
 
@@ -1289,7 +1295,7 @@ public class ReferralService {
     private static Referral requireHeldBy(Referral referral, String id, CurrentUser caller) {
         if (referral.getState() != ReferralState.Claimed
             || !caller.requireUserId().equals(referral.getClaimedById())) {
-            throw new ConflictError("Referral " + id + " is not claimed by " + caller.name()
+            throw new ConflictError(REFERRAL_PREFIX + id + " is not claimed by " + caller.name()
                 + " -- it is " + referral.getState());
         }
         return referral;
@@ -1306,11 +1312,11 @@ public class ReferralService {
      */
     private static Referral requireDirectedBy(Referral referral, String id, String attempted, CurrentUser caller) {
         if (!JudicialReferralService.visibleTo(referral, caller)) {
-            throw invisibleToJudge(id);
+            throw referralNotFound(id);
         }
         // Visible and Decided means decidedById is this caller's subject: that is what visibleTo admits.
         if (referral.getState() != ReferralState.Decided) {
-            throw new ConflictError("Referral " + id + " is " + referral.getState()
+            throw new ConflictError(REFERRAL_PREFIX + id + " is " + referral.getState()
                 + " and its direction can only be " + attempted + " while it is " + ReferralState.Decided
                 + " by the judge who gave it");
         }
@@ -1318,13 +1324,13 @@ public class ReferralService {
     }
 
     /**
-     * The judicial surface's one refusal for a referral a judge may not see, in the words an unknown id gets.
+     * The same refusal for a missing referral and one a judge may no longer see.
      *
-     * <p>The same text as the lookup's own 404, so a judge cannot tell a referral closed under them from one that
-     * never existed, exactly as {@code JudicialReferralService.visible} promises.
+     * <p>Using the lookup's 404 text also preserves the visibility guarantee in
+     * {@code JudicialReferralService.visible}.
      */
-    private static NotFoundError invisibleToJudge(String id) {
-        return new NotFoundError("Referral " + id + " not found");
+    private static NotFoundError referralNotFound(String id) {
+        return new NotFoundError(REFERRAL_PREFIX + id + " not found");
     }
 
     /**
@@ -1337,11 +1343,11 @@ public class ReferralService {
      */
     private static String refusedWithdrawal(String id, ReferralState state) {
         if (state == ReferralState.Decided) {
-            return "Referral " + id + " is " + state
+            return REFERRAL_PREFIX + id + " is " + state
                 + " -- a direction has been recorded on it and must be actioned and the referral closed,"
                 + " rather than withdrawn";
         }
-        return "Referral " + id + " is already " + state + " and cannot be withdrawn";
+        return REFERRAL_PREFIX + id + " is already " + state + " and cannot be withdrawn";
     }
 
     /**
@@ -1362,7 +1368,7 @@ public class ReferralService {
         // this service -- and a refusal that threw while composing itself would answer 500 for a state it is
         // supposed to explain, so the null says so instead.
         String when = recorded == null ? "a date that was not recorded" : DAY.format(recorded);
-        return "Referral " + id + " already has a confirmation outcome of " + referral.getConfirmationOutcome()
+        return REFERRAL_PREFIX + id + " already has a confirmation outcome of " + referral.getConfirmationOutcome()
             + ", recorded on " + when
             + ". Recording a second answer would overwrite it, so it is refused";
     }
