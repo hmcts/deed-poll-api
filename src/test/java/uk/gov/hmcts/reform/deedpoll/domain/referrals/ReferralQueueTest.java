@@ -192,7 +192,7 @@ class ReferralQueueTest extends AbstractPostgresContainerTest {
             String id = openReferral(Urgency.Normal, T1);
 
             Referral row = queue.list(ReferralState.Open, CasePaging.FIRST, at("2026-10-28T09:00")).referrals().get(0);
-            assertThat(row.getId().toString()).isEqualTo(id);
+            assertThat(row.getId()).hasToString(id);
             assertThat(row.getDeedPoll().getNewSurname()).isEqualTo("Newname");
             assertThat(row.getDeedPoll().getDisplayReference()).startsWith("DP-");
         }
@@ -212,8 +212,8 @@ class ReferralQueueTest extends AbstractPostgresContainerTest {
             okafor = master("Master Okafor", true);
             sullivan = master("Master Sullivan", true);
             final UUID away = master("Master Away", false);
-            // Wednesday morning: two to Sullivan (one since withdrawn), one to Okafor (since directed), one to a
-            // Master since made unavailable. Wednesday afternoon and Tuesday morning count towards neither.
+            // The Wednesday morning window contains two referrals to Sullivan, including one withdrawn, and one
+            // each to Okafor and an unavailable Master. Referrals in other windows do not count here.
             sentReferral(ReferralState.Claimed, Urgency.Normal, sullivan, T1, WEDNESDAY, WindowSlot.AM);
             sentReferral(ReferralState.Withdrawn, Urgency.Normal, sullivan, T1, WEDNESDAY, WindowSlot.AM);
             sentReferral(ReferralState.Decided, Urgency.Normal, okafor, T1, WEDNESDAY, WindowSlot.AM);
