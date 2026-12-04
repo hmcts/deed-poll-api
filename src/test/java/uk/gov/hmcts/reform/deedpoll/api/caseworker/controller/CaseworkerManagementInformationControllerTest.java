@@ -234,8 +234,7 @@ class CaseworkerManagementInformationControllerTest extends AbstractPostgresCont
         assertThat(components).as("every component these responses use is their own")
             .allSatisfy(ref -> assertThat(ref.substring(ref.lastIndexOf('/') + 1))
                 .matches("Mi[A-Z].*|DeedPollType|StageInterval|MiGranularity"));
-        assertThat(names).isNotEmpty().contains("received", "medianDays", "excluded");
-        assertThat(names).allSatisfy(name -> {
+        assertThat(names).isNotEmpty().contains("received", "medianDays", "excluded").allSatisfy(name -> {
             String lower = name.toLowerCase();
             assertThat(lower).as(name).doesNotEndWith("id").doesNotContain("reference", "name", "subject", "email",
                 "note", "text", "case");
