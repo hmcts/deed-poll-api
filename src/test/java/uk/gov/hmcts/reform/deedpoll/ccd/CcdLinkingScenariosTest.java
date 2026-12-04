@@ -881,32 +881,52 @@ class CcdLinkingScenariosTest extends AbstractPostgresContainerTest {
         final Duration stall = CREATE_MAX_WAIT.multipliedBy(2);
         FAKE.startDelay = stall;
         String caseId = null;
+        final long started = System.nanoTime();
+        Throwable failure = null;
         try {
-            long started = System.nanoTime();
             caseId = createCase().path("id").asText();
             Duration took = Duration.ofNanos(System.nanoTime() - started);
 
             assertThat(took).isLessThan(stall);
             assertThat(boundReference(caseId)).isNull();
+        } catch (Throwable thrown) {
+            failure = thrown;
+            throw thrown;
         } finally {
             // Carried on in the background: wait for it whatever the assertions above said, so a failure here
-            // cannot leave a link running into the next test's clean-up.
+            // cannot leave a link running into the next test's clean-up. A wait that times out must not replace
+            // the failure that was already in flight, so it is attached to it instead.
             try {
-                if (caseId != null) {
-                    String pendingCase = caseId;
-                    await("the background CCD link to finish")
-                        .pollInterval(Duration.ofMillis(100))
-                        .atMost(Duration.ofSeconds(20))
-                        .until(() -> status(pendingCase) == CcdCreationAttemptStatus.Linked);
+                awaitBackgroundLink(caseId);
+            } catch (RuntimeException | Error waited) {
+                if (failure == null) {
+                    throw waited;
                 }
+                failure.addSuppressed(waited);
             } finally {
                 FAKE.startDelay = Duration.ZERO;
             }
         }
+        // The link can only finish once the stalled start answers. If the fake stopped stalling, the bounded-create
+        // assertion above would pass for the wrong reason, so prove the stall happened.
+        assertThat(Duration.ofNanos(System.nanoTime() - started))
+            .as("the link finished only after CCD's stalled answer")
+            .isGreaterThanOrEqualTo(stall);
         // Linked once CCD answers, and once only.
         assertThat(status(caseId)).isEqualTo(CcdCreationAttemptStatus.Linked);
         assertThat(cases()).isOne();
         assertThat(FAKE.starts.get()).isOne();
+    }
+
+    /** Waits for the record's background CCD link to finish; nothing to wait for when the create never returned. */
+    private void awaitBackgroundLink(String caseId) {
+        if (caseId == null) {
+            return;
+        }
+        await("the background CCD link to finish")
+            .pollInterval(Duration.ofMillis(100))
+            .atMost(Duration.ofSeconds(20))
+            .until(() -> status(caseId) == CcdCreationAttemptStatus.Linked);
     }
 
     /** POST /caseworker/cases as a caseworker, which must answer 201; its body. */
