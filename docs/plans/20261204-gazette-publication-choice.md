@@ -204,8 +204,15 @@ every later gate reads one fact; a contradicting boolean is a 400 on `gazettePub
 
 ### Task 3: The write path
 
-- [ ] Extend the gate and the validation as described, with a real-PATCH test for each rule and each order case listed
+- [x] Extend the gate and the validation as described, with a real-PATCH test for each rule and each order case listed
   under "The write path", and the audit test.
+
+Done as: `GazetteChoiceGate` (domain/deedpoll, called through `DeedPollValidation.applyGazetteChoiceGate` and
+`gazetteChoiceErrors`) judges the MERGED record, the boolean deciding first, so clearing and refusal share one view
+whatever the patch touched. The ported `applyGazetteGate` is unchanged (conformance tests pin it). Unknown option
+numbers are not refused (option sets never check membership); the gate drops any number the type's sheet cannot
+publish. `GazetteChoiceWritePathTest` parses bodies as the controller does and covers each rule, each order case and
+the audit rows.
 
 ### Task 4: The sheet and what api publishes
 

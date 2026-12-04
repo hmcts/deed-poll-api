@@ -168,7 +168,9 @@ public class DeedPollService {
         // "Show or hide Date Notice Sent to London Gazette": publish = No clears the notice date. Applied
         // after the create defaults so relinquishment, which forces publish = No, also clears any
         // supplied date.
+        requireUsableGazetteChoice(merged(null, data));
         data.merge(DeedPollValidation.applyGazetteGate(merged(null, data)));
+        data.merge(DeedPollValidation.applyGazetteChoiceGate(merged(null, data)));
         // "Show hide and mandate fields for Minors": a non-minor type clears the four minor fields, so
         // they cannot be logged against an Adult case in the first place. A create with no type supplied
         // leaves them alone.
@@ -458,7 +460,9 @@ public class DeedPollService {
 
         // "Show or hide Date Notice Sent to London Gazette": if the merged record has publish = No, clear
         // the notice date -- whether the No or the date came from this patch or already existed.
+        requireUsableGazetteChoice(merged);
         data.merge(DeedPollValidation.applyGazetteGate(merged));
+        data.merge(DeedPollValidation.applyGazetteChoiceGate(merged));
 
         // "Show hide and mandate fields for Minors": clear the four minor fields when the MERGED type is
         // not a minor type, so converting Minor to Adult drops the now-meaningless minor data, while a
@@ -662,6 +666,13 @@ public class DeedPollService {
         }
         values.putAll(data.values());
         return ValidationInput.of(values);
+    }
+
+    private static void requireUsableGazetteChoice(ValidationInput merged) {
+        List<FieldError> errors = DeedPollValidation.gazetteChoiceErrors(merged);
+        if (!errors.isEmpty()) {
+            throw new InvalidInputError("Gazette publication is not valid", errors);
+        }
     }
 
     private static void requireConsistentDates(ValidationInput merged) {

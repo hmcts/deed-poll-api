@@ -193,6 +193,25 @@ public final class DeedPollValidation {
     }
 
     /**
+     * Write-path gate keeping the Gazette choice and its ticked details coherent.
+     *
+     * <p>NOT a port, so kept apart from {@link #applyGazetteGate}, which the conformance tests pin to the source.
+     * See {@link GazetteChoiceGate}.
+     */
+    public static Map<String, Object> applyGazetteChoiceGate(ValidationInput input) {
+        return Collections.unmodifiableMap(GazetteChoiceGate.clearing(input));
+    }
+
+    /**
+     * Refuses a Customise with nothing left to publish, judged on the merged record.
+     *
+     * <p>NOT a port. Addressed to {@code gazetteDetails}; see {@link GazetteChoiceGate}.
+     */
+    public static List<FieldError> gazetteChoiceErrors(ValidationInput input) {
+        return GazetteChoiceGate.errors(input);
+    }
+
+    /**
      * Write-path half of "Show hide and mandate fields for Minors".
      *
      * <p>When Type is not Minor or Minor Transgender, the source's else branch clears all four minor
