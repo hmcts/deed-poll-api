@@ -45,7 +45,8 @@ public class GazetteDelivery {
             password = protection.newPassword();
             files = spreadsheets.generateInputs(reservation.inputs()).stream()
                 .map(file -> protection.protect(file, password)).toList();
-            prepared = notify.prepare(row, files);
+            prepared = notify.prepare(row, files, password, reservation.inputs().stream().collect(
+                java.util.stream.Collectors.toMap(input -> input.group().key(), input -> 1, Integer::sum)));
         } catch (RuntimeException failed) {
             settle(row.id(), () -> ledger.preparationFailed(claim));
             return;

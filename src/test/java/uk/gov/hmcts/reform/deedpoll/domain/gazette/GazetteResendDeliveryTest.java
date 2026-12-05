@@ -38,8 +38,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
     "deedpoll.gazette.enabled=true",
     "notify.email-reply-to-id=10000000-0000-0000-0000-000000000001", "notify.document-retention-weeks=4",
-    "notify.templates.gazette-adult=20000000-0000-0000-0000-000000000001",
-    "notify.templates.gazette-minor=20000000-0000-0000-0000-000000000002",
+    "notify.templates.gazette=20000000-0000-0000-0000-000000000001",
     "notify.templates.gazette-mixed=20000000-0000-0000-0000-000000000003"
 })
 class GazetteResendDeliveryTest extends AbstractPostgresContainerTest {
@@ -115,24 +114,28 @@ class GazetteResendDeliveryTest extends AbstractPostgresContainerTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"1,0,1", "0,1,2", "1,1,3"})
-    void eachVariantUsesItsOwnTemplateAndCarriesTheStoredBytes(String spec) throws Exception {
+    void oneTemplateCarriesTheStoredBytesAndTheStoredPassword(String spec) throws Exception {
         String[] parts = spec.split(",");
         int adults = Integer.parseInt(parts[0]);
         int minors = Integer.parseInt(parts[1]);
         UUID batch = sentBatch(adults, minors);
         final Map<String, Object> before = batchEvidence(batch);
-        UUID id = delivery.submit(TEAM_LEADER, batch, UUID.randomUUID(), 1);
+        final UUID id = delivery.submit(TEAM_LEADER, batch, UUID.randomUUID(), 1);
 
         assertThat(NOTIFY.emailRequests()).hasSize(1);
         JsonNode body = JSON.readTree(NOTIFY.emailRequests().getFirst().getBody());
-        assertThat(body.get("template_id").asText()).isEqualTo("20000000-0000-0000-0000-00000000000" + parts[2]);
+        assertThat(body.get("template_id").asText()).isEqualTo("20000000-0000-0000-0000-000000000001");
+        assertThat(body.at("/personalisation/password").asText()).isEqualTo("Stored23Password");
+        for (String absent : List.of("adult_referred", "minor_referred")) {
+            assertThat(body.at("/personalisation/" + absent + "_spreadsheet").asText()).isEqualTo("None in this batch");
+        }
         assertThat(body.get("email_address").asText()).isEqualTo("gazette@example.com");
         assertThat(body.get("reference").asText()).isEqualTo(id.toString());
         assertThat(body.at("/personalisation/case_count").asInt()).isEqualTo(adults + minors);
-        for (String kind : List.of("adult", "minor")) {
-            JsonNode upload = body.at("/personalisation/" + kind + "_spreadsheet");
-            if ((kind.equals("adult") ? adults : minors) == 0) {
-                assertThat(upload.isMissingNode()).isTrue();
+        for (String kind : List.of("adult-not-referred", "minor-not-referred")) {
+            JsonNode upload = body.at("/personalisation/" + kind.replace('-', '_') + "_spreadsheet");
+            if ((kind.startsWith("adult") ? adults : minors) == 0) {
+                assertThat(upload.asText()).isEqualTo("None in this batch");
                 continue;
             }
             byte[] sent = Base64.getDecoder().decode(upload.get("file").asText());

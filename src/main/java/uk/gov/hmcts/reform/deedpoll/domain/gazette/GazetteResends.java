@@ -101,7 +101,7 @@ public class GazetteResends {
                 throw new GazetteRefusal(GazetteRefusal.Code.FILES_UNAVAILABLE);
             }
             final GazetteDeliveryConfiguration frozen = Objects.requireNonNull(
-                configuration.forGroups(batch.adultCount(), batch.minorCount()));
+                configuration.forBatch());
             if (resends.live(batchId)) {
                 throw new GazetteRefusal(GazetteRefusal.Code.RESEND_IN_PROGRESS);
             }

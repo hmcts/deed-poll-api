@@ -36,8 +36,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
     "deedpoll.gazette.enabled=true", "notify.api-key=synthetic-not-used",
     "notify.email-reply-to-id=10000000-0000-0000-0000-000000000001", "notify.document-retention-weeks=4",
-    "notify.templates.gazette-adult=20000000-0000-0000-0000-000000000001",
-    "notify.templates.gazette-minor=20000000-0000-0000-0000-000000000002",
+    "notify.templates.gazette=20000000-0000-0000-0000-000000000001",
     "notify.templates.gazette-mixed=20000000-0000-0000-0000-000000000003"
 })
 class GazetteResendsTest extends AbstractPostgresContainerTest {
@@ -108,13 +107,11 @@ class GazetteResendsTest extends AbstractPostgresContainerTest {
     }
 
     @Test
-    void eachBatchVariantFreezesItsOwnTemplate() {
-        assertThat(resends.admit(TEAM_LEADER, sentBatch(1, 0), UUID.randomUUID(), 1).resend()
-            .configuration().templateId().toString()).endsWith("1");
-        assertThat(resends.admit(TEAM_LEADER, sentBatch(0, 1), UUID.randomUUID(), 1).resend()
-            .configuration().templateId().toString()).endsWith("2");
-        assertThat(resends.admit(TEAM_LEADER, sentBatch(1, 1), UUID.randomUUID(), 1).resend()
-            .configuration().templateId().toString()).endsWith("3");
+    void everyBatchVariantFreezesTheSingleTemplate() {
+        for (int[] spec : new int[][] {{1, 0}, {0, 1}, {1, 1}}) {
+            assertThat(resends.admit(TEAM_LEADER, sentBatch(spec[0], spec[1]), UUID.randomUUID(), 1).resend()
+                .configuration().templateId().toString()).endsWith("1");
+        }
     }
 
     @Test

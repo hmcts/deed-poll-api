@@ -337,18 +337,28 @@ extra group, wrong count, no password), `GazetteResendsTest` (legacy, missing pa
 
 ### Task 4: Notify, the single template, send and resend
 
-- [ ] `GazetteConfiguration`: one `gazette` template key and no-argument provisioning; update `GazetteConfigurationTest`
+- [x] `GazetteConfiguration`: one `gazette` template key and no-argument provisioning; update `GazetteConfigurationTest`
   and `NotifyConfigurationTest`. Remove the three old keys from `application.yaml`; add `gazette:
   ${NOTIFY_TEMPLATE_GAZETTE:DEED_POLL_PLACEHOLDER}`.
-- [ ] `GazetteNotify.prepare` and `GazetteResendDelivery` as Design says. Tests (`GazetteNotifyTest`,
+- [x] `GazetteNotify.prepare` and `GazetteResendDelivery` as Design says. Tests (`GazetteNotifyTest`,
   `GazetteDeliveryApiTest`, `GazetteResendDeliveryTest`, `GazettePreviewApiTest`, `GazetteRequestLedgerTest`): the email
   body sent to the fake Notify carries `password` and exactly the four placeholders, with a link object for present
   groups and `None in this batch` for absent ones; the downloaded bytes decrypt with that password and hold only that
   group's cases; a resend carries the **same** password and the same files; a legacy batch with no password refuses
   `FILES_UNAVAILABLE` on resend; an uncertain or refused send behaves exactly as before; the password appears in no log
   line, exception message, case note or audit entry (assert on captured output for one full send).
-- [ ] Prove the UI contract: the preview and status responses still carry `adultCount` and `minorCount` as totals across
+- [x] Prove the UI contract: the preview and status responses still carry `adultCount` and `minorCount` as totals across
   the referred and not-referred groups, and the OpenAPI publisher test is green with no schema change.
+
+Done as: `GazetteConfiguration.forBatch()` resolves the single `gazette` template (`NOTIFY_TEMPLATE_GAZETTE`, placeholder
+default in `application.yaml`); the three old keys are gone. `GazetteNotify.prepare(row, files, password, groupCounts)`
+needs one file per non-empty group with the right count, puts a link object for present groups and `None in this batch`
+for absent ones, plus `case_count` and `password`. `GazetteDelivery` passes the per-group counts from the admitted
+inputs; `GazetteResendDelivery` passes the stored password and `groupCounts(batch)`. The chart's one variable was set to
+the placeholder now (Task 5 covers the rest of the chart). `SdkMigrationOrderTest` now pins V1 to V60. Tests updated:
+`GazetteNotifyTest`, `GazetteDeliveryApiTest` (decrypts with the sent password; the password is in no note, audit row or
+response), `GazetteResendDeliveryTest`, `GazetteResendsTest`, `GazettePreviewApiTest`, `GazetteConfigurationTest`,
+`NotifyConfigurationTest`; `GazetteReferredTest` proves the preview's adultCount/minorCount stay totals across groups.
 
 ### Task 5: Chart, docs and the final gate
 

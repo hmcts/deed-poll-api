@@ -110,7 +110,7 @@ public class GazetteRequestLedger {
             GazetteConfirmation.verify(fingerprint, inputs);
             int adults = (int) inputs.stream().filter(input -> input.kind().equals("adult")).count();
             GazetteDeliveryConfiguration frozenConfiguration = Objects.requireNonNull(
-                configuration.forGroups(adults, inputs.size() - adults));
+                configuration.forBatch());
             LocalDateTime now = AuditClock.now();
             GazetteRequest row = new GazetteRequest(UUID.randomUUID(), key, identity, subject, caller.name(), now,
                 settings.recipientEmail(), settings.revision(), adults, members.size() - adults, frozenConfiguration,

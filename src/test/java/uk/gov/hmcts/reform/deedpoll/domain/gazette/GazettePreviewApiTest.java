@@ -52,8 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
     "deedpoll.gazette.enabled=true", "notify.api-key=synthetic-not-used",
     "notify.email-reply-to-id=10000000-0000-0000-0000-000000000001", "notify.document-retention-weeks=4",
-    "notify.templates.gazette-adult=20000000-0000-0000-0000-000000000001",
-    "notify.templates.gazette-minor=20000000-0000-0000-0000-000000000002",
+    "notify.templates.gazette=20000000-0000-0000-0000-000000000001",
     "notify.templates.gazette-mixed=20000000-0000-0000-0000-000000000003"
 })
 @AutoConfigureMockMvc
@@ -390,7 +389,7 @@ class GazettePreviewApiTest extends AbstractPostgresContainerTest {
         jdbc.update("UPDATE deedpoll_deedpoll SET \"applicantAddress1\" = 'Not exported' WHERE id = ?", minor);
         var admitted = admit(DELIVERY_MANAGER, UUID.randomUUID(), preview, minor, adult);
         assertThat(admitted.request().configuration().templateId().toString())
-            .isEqualTo("20000000-0000-0000-0000-000000000003");
+            .isEqualTo("20000000-0000-0000-0000-000000000001");
         assertThat(admitted.inputs()).hasSize(2);
         jdbc.update("UPDATE deedpoll_deedpoll SET \"displayReference\" = 'Changed later' WHERE id = ?", adult);
         authorised(get(ROOT + "/" + admitted.request().id() + "/cases"))
@@ -477,7 +476,7 @@ class GazettePreviewApiTest extends AbstractPostgresContainerTest {
         String id = ready("Adult");
         GazettePreview preview = previews.preview(DELIVERY_MANAGER, List.of(id));
         org.mockito.Mockito.doThrow(new GazetteRefusal(GazetteRefusal.Code.GAZETTE_UNAVAILABLE))
-            .when(configuration).forGroups(1, 0);
+            .when(configuration).forBatch();
         submit(UUID.randomUUID(), preview, id).andExpect(status().isServiceUnavailable())
             .andExpect(jsonPath("$.code").value("GAZETTE_UNAVAILABLE"));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_gazette_request_case WHERE deed_poll_id = ?",

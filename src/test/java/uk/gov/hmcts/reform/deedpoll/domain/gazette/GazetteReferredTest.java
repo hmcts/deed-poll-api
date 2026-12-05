@@ -31,8 +31,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
     "deedpoll.gazette.enabled=true", "notify.api-key=synthetic-not-used",
     "notify.email-reply-to-id=10000000-0000-0000-0000-000000000001", "notify.document-retention-weeks=4",
-    "notify.templates.gazette-adult=20000000-0000-0000-0000-000000000001",
-    "notify.templates.gazette-minor=20000000-0000-0000-0000-000000000001",
+    "notify.templates.gazette=20000000-0000-0000-0000-000000000001",
     "notify.templates.gazette-mixed=20000000-0000-0000-0000-000000000001"
 })
 class GazetteReferredTest extends AbstractPostgresContainerTest {
@@ -138,6 +137,20 @@ class GazetteReferredTest extends AbstractPostgresContainerTest {
             assertThat(referred(legacy, ref(LOW, "Closed", null, 0))).as(String.valueOf(legacy))
                 .isEqualTo("Approved".equals(legacy));
         }
+    }
+
+    @Test
+    void previewCountsStayTotalsAcrossTheReferredAndNotReferredGroups() {
+        String adultReferred = fixture("Adult", null);
+        referral(adultReferred, ref(LOW, "Closed", "Approved", 0));
+        String adultPlain = fixture("Adult", null);
+        String minorReferred = fixture("Minor", null);
+        referral(minorReferred, ref(LOW, "Closed", "Approved", 0));
+        GazettePreview preview = previews.preview(DELIVERY_MANAGER,
+            List.of(adultReferred, adultPlain, minorReferred));
+        assertThat(preview.adultCount()).isEqualTo(2);
+        assertThat(preview.minorCount()).isEqualTo(1);
+        assertThat(preview.caseCount()).isEqualTo(3);
     }
 
     @Test

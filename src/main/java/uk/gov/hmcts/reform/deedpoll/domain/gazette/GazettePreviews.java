@@ -52,7 +52,7 @@ public class GazettePreviews {
         rows.forEach(row -> inputs.add(GazetteInput.from(row, referred.contains(row.getId()))));
         inputs.sort(order());
         int adults = (int) inputs.stream().filter(input -> input.kind().equals("adult")).count();
-        configuration.forGroups(adults, inputs.size() - adults);
+        configuration.forBatch();
         LocalDateTime expiry = AuditClock.now().plusMinutes(30).withNano(0);
         return new GazettePreview(recipient.recipientEmail(), recipient.revision(), inputs.size(), adults,
             inputs.size() - adults,

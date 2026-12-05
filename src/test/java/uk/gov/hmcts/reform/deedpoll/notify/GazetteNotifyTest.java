@@ -23,6 +23,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class GazetteNotifyTest {
+    private static final String PASSWORD = "Pw7Kx9Rm4Tq2Vz8H";
     private final StubNotify stub = new StubNotify();
     private GazetteNotify sender;
     private GazetteRequest row;
@@ -37,8 +38,9 @@ class GazetteNotifyTest {
             "gazette@example.com", 1, 1, 0, new GazetteDeliveryConfiguration(UUID.fromString(StubNotify.TEMPLATE_ID),
                 UUID.fromString(StubNotify.REPLY_TO_ID), 4), UUID.randomUUID(), now.plusMinutes(5),
             GazetteRequestState.Sending, now, null, null);
-        files = sender.prepare(row, List.of(new GeneratedGazetteSpreadsheet("gazette-adult.xlsx", 1,
-            "synthetic file".getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+        files = sender.prepare(row, List.of(new GeneratedGazetteSpreadsheet("gazette-adult-not-referred.xlsx", 1,
+            "synthetic file".getBytes(java.nio.charset.StandardCharsets.UTF_8))), PASSWORD,
+            java.util.Map.of("adult-not-referred", 1));
     }
 
     @AfterEach
@@ -55,6 +57,36 @@ class GazetteNotifyTest {
         assertThat(files.evidence().getFirst().byteSize()).isEqualTo(14);
         assertThat(sender.send(row, files).notificationId()).isEqualTo(StubNotify.NOTIFICATION_ID);
         assertThat(stub.emailRequests()).hasSize(1);
+    }
+
+    @Test
+    void personalisationCarriesFourPlaceholdersAndThePassword() {
+        assertThat(files.values()).containsOnlyKeys("case_count", "adult_referred_spreadsheet",
+            "adult_not_referred_spreadsheet", "minor_referred_spreadsheet", "minor_not_referred_spreadsheet",
+            "password");
+        assertThat(files.values()).containsEntry("adult_referred_spreadsheet", "None in this batch")
+            .containsEntry("minor_referred_spreadsheet", "None in this batch")
+            .containsEntry("minor_not_referred_spreadsheet", "None in this batch")
+            .containsEntry("password", PASSWORD).containsEntry("case_count", 1);
+        assertThat(files.values().get("adult_not_referred_spreadsheet")).isInstanceOf(org.json.JSONObject.class);
+        assertThat(files.evidence().getFirst().kind()).isEqualTo("adult-not-referred");
+    }
+
+    @Test
+    void refusesAMissingExtraOrWrongSizedGroupAndABlankPassword() {
+        GeneratedGazetteSpreadsheet file = new GeneratedGazetteSpreadsheet("gazette-adult-not-referred.xlsx", 1,
+            new byte[] {1});
+        assertThatThrownBy(() -> sender.prepare(row, List.of(file), PASSWORD,
+            java.util.Map.of("adult-not-referred", 1, "minor-referred", 1)))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> sender.prepare(row, List.of(file), PASSWORD,
+            java.util.Map.of("adult-not-referred", 2))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> sender.prepare(row, List.of(file), PASSWORD, java.util.Map.of("minor-referred", 1)))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> sender.prepare(row, List.of(file), " ",
+            java.util.Map.of("adult-not-referred", 1))).isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> sender.prepare(row, List.of(file, file), PASSWORD,
+            java.util.Map.of("adult-not-referred", 1))).isInstanceOf(IllegalArgumentException.class);
     }
 
     @ParameterizedTest
