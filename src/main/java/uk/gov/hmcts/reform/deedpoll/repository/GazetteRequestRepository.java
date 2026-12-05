@@ -8,10 +8,17 @@ import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteFileEvidence;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteRequest;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteRequestState;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteSettings;
+import uk.gov.hmcts.reform.deedpoll.entity.DeedPoll;
+import uk.gov.hmcts.reform.deedpoll.entity.enums.MasterDecision;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /** All writes participate in the ledger's short transaction; no method calls a remote service. */
@@ -80,6 +87,39 @@ public class GazetteRequestRepository {
     public boolean lockCase(String id) {
         return !jdbc.query("SELECT id FROM deedpoll_deedpoll WHERE id = ? FOR NO KEY UPDATE",
             (row, index) -> row.getString(1), id).isEmpty();
+    }
+
+    /**
+     * The ids among these cases that count as referred: the latest directed referral was Approved. Directed means
+     * Decided or Closed with a decision; latest is the greatest decisionDate (none is oldest), then the greatest
+     * referral id, which is how {@code PublicationDirection} orders them. Only a case with no directed referral
+     * at all (a migrated one, whose referral V7 closed with no decision) falls back to its own masterDecision.
+     *
+     * <p>A plain read, never FOR UPDATE: a referral write locks the referral and then the case, and admission
+     * already holds the case lock, so taking a referral lock here would invert that order.
+     */
+    public Set<String> referred(Collection<DeedPoll> rows) {
+        List<String> ids = rows.stream().map(DeedPoll::getId).toList();
+        Map<String, Boolean> latestApproved = new HashMap<>();
+        if (!ids.isEmpty()) {
+            jdbc.query("""
+                SELECT DISTINCT ON ("deedPollId") "deedPollId", "decision"::text AS decision
+                FROM "deedpoll_referral"
+                WHERE "deedPollId" = ANY (?) AND "state" IN ('Decided', 'Closed') AND "decision" IS NOT NULL
+                ORDER BY "deedPollId", "decisionDate" DESC NULLS LAST, "id" DESC
+                """,
+                row -> {
+                    latestApproved.put(row.getString("deedPollId"), "Approved".equals(row.getString("decision")));
+                }, (Object) ids.toArray(new String[0]));
+        }
+        Set<String> referred = new HashSet<>();
+        for (DeedPoll row : rows) {
+            Boolean latest = latestApproved.get(row.getId());
+            if (latest != null ? latest : row.getMasterDecision() == MasterDecision.Approved) {
+                referred.add(row.getId());
+            }
+        }
+        return referred;
     }
 
     public boolean reserved(String id) {

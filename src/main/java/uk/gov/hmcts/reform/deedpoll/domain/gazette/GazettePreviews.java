@@ -15,6 +15,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Set;
 
 @Service
 public class GazettePreviews {
@@ -40,12 +41,15 @@ public class GazettePreviews {
         if (recipient.recipientEmail() == null) {
             throw new GazetteRefusal(GazetteRefusal.Code.RECIPIENT_NOT_CONFIGURED);
         }
-        List<GazetteInput> inputs = new ArrayList<>();
+        List<DeedPoll> rows = new ArrayList<>();
         for (String id : ids) {
             DeedPoll row = cases.findById(id).orElse(null);
             GazetteSelection.ready(id, row, requests.reserved(id));
-            inputs.add(GazetteInput.from(row));
+            rows.add(row);
         }
+        Set<String> referred = requests.referred(rows);
+        List<GazetteInput> inputs = new ArrayList<>();
+        rows.forEach(row -> inputs.add(GazetteInput.from(row, referred.contains(row.getId()))));
         inputs.sort(order());
         int adults = (int) inputs.stream().filter(input -> input.kind().equals("adult")).count();
         configuration.forGroups(adults, inputs.size() - adults);

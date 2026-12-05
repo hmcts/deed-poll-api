@@ -54,8 +54,8 @@ public class GazetteSpreadsheet {
             }
         }
         List<GazetteInput> inputs = new ArrayList<>();
-        adults.forEach(row -> inputs.add(GazetteInput.from(row)));
-        minors.forEach(row -> inputs.add(GazetteInput.from(row)));
+        adults.forEach(row -> inputs.add(GazetteInput.from(row, false)));
+        minors.forEach(row -> inputs.add(GazetteInput.from(row, false)));
         return generateInputs(inputs);
     }
 

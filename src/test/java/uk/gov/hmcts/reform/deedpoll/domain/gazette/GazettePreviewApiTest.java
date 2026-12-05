@@ -435,7 +435,7 @@ class GazettePreviewApiTest extends AbstractPostgresContainerTest {
     void expiryReadinessAndRecipientRevisionAreRecheckedBeforeAdmission() {
         String id = ready("Adult");
         GazettePreview preview = previews.preview(DELIVERY_MANAGER, List.of(id));
-        var input = GazetteInput.from(cases.findById(id).orElseThrow());
+        var input = GazetteInput.from(cases.findById(id).orElseThrow(), false);
         String expired = GazetteConfirmation.issue(List.of(input), AuditClock.now().minusSeconds(1));
         assertThatThrownBy(() -> ledger.admit(DELIVERY_MANAGER, UUID.randomUUID(), List.of(id), expired, 1))
             .isInstanceOfSatisfying(GazetteRefusal.class,

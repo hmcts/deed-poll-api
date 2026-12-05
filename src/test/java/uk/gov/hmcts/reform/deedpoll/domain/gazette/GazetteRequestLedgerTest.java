@@ -572,7 +572,7 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
                         case Adult, AdultTransgender, Minor, MinorTransgender -> true;
                         default -> false;
                     }) {
-                    inputs.add(GazetteInput.from(row));
+                    inputs.add(GazetteInput.from(row, requestRepository.referred(List.of(row)).contains(id)));
                 }
             }
             return GazetteConfirmation.issue(inputs, AuditClock.now().plusMinutes(30).withNano(0));

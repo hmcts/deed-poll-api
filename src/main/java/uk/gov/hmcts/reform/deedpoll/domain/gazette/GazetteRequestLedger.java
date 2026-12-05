@@ -33,6 +33,7 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -100,7 +101,10 @@ public class GazetteRequestLedger {
                 GazetteSelection.ready(id, record, requests.reserved(id));
                 members.add(record);
             }
-            List<GazetteInput> inputs = members.stream().map(GazetteInput::from)
+            // Under the case locks taken above, as a plain read: see GazetteRequestRepository.referred.
+            Set<String> referred = requests.referred(members);
+            List<GazetteInput> inputs = members.stream()
+                .map(member -> GazetteInput.from(member, referred.contains(member.getId())))
                 .sorted(GazettePreviews.order()).toList();
             GazetteConfirmation.verify(fingerprint, inputs);
             int adults = (int) inputs.stream().filter(input -> input.kind().equals("adult")).count();

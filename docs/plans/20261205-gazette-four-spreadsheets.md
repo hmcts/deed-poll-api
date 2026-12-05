@@ -260,19 +260,29 @@ environment) and records the counts from the XML, not from Gradle's summary.
 
 ### Task 1: The group model and the referred lookup
 
-- [ ] Add `GazetteGroup` with its table test (key, filename, placeholder, layout for all four; round trip from the key;
+- [x] Add `GazetteGroup` with its table test (key, filename, placeholder, layout for all four; round trip from the key;
   legacy `adult`/`minor` are not groups). Add `referred` to `GazetteInput` (and its constructor guard and redacted
   `toString`), `group()`, and let `GazetteFileEvidence` accept the four new kinds as well as the two legacy ones, with
   `of(file)` mapping the four new filenames and `filename()` returning the right one for each.
-- [ ] Add the referral query to `GazetteRequestRepository` and wire it into `GazettePreviews.preview` and
+- [x] Add the referral query to `GazetteRequestRepository` and wire it into `GazettePreviews.preview` and
   `GazetteRequestLedger.admit` (under the case locks), calling `GazetteInput.from(row, referred)`. Add `referred` to the
   fields `GazetteConfirmation.issue` hashes.
-- [ ] Tests, through the real repository against Postgres: **every row of Decision 1's table**; plus Approved in
+- [x] Tests, through the real repository against Postgres: **every row of Decision 1's table**; plus Approved in
   Decided and in Closed; Open, Claimed and Withdrawn alone are not referred; a withdrawn direction (back to Claimed,
   columns cleared) does not count; a migrated case (Closed, NULL `decision`) follows its `masterDecision`; `dateReferred`
   alone is not referred; this query and `PublicationDirection` order the same fixtures identically. And: recording,
   revising and withdrawing a direction between preview and admission each make admission refuse `SELECTION_CHANGED`,
   and a property-style test that every selected case lands in exactly one group.
+
+Done as: `GazetteGroup` (enum, declaration order = file order); `GazetteInput.from(row, referred)` with `group()`;
+`GazetteFileEvidence` accepts the four new kinds plus the legacy two. `GazetteRequestRepository.referred(rows)` runs one
+`DISTINCT ON` query over the referral table (Decided/Closed with a decision, latest by decisionDate DESC NULLS LAST then
+id DESC) and falls back to each row's own `masterDecision` only for a case with no directed referral. It is a plain
+read with no lock: a direction takes the referral lock first and the case lock last, and admission already holds the
+case lock. `referred` is hashed in `GazetteConfirmation`. Stored kinds on `request_case` stay `adult`/`minor` until
+Task 3's migration. `GazetteSpreadsheet.generate(List<DeedPoll>)` passes false for now; Task 2 resolves it.
+Tests: `GazetteReferredTest` (table, states, withdrawn, migrated, dateReferred, SELECTION_CHANGED for record, revise and
+withdraw, exactly-one-group) and `GazetteReferredAgreementTest` (agrees with `PublicationDirection`).
 
 ### Task 2: Four workbooks, encrypted
 
