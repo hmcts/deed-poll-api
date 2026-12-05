@@ -28,6 +28,7 @@ import java.security.NoSuchAlgorithmException;
 import java.time.LocalDateTime;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.UUID;
 import java.util.function.Supplier;
@@ -93,14 +94,19 @@ public class GazetteResends {
             if (batch.state() != GazetteRequestState.Sent) {
                 throw new GazetteRefusal(GazetteRefusal.Code.BATCH_NOT_SENT);
             }
+            // A batch sent before the four groups holds unencrypted adult/minor files and no password: the new
+            // template would mislabel them, so it is refused before any configuration is read.
+            Map<String, Integer> groups = requests.groupCounts(batchId);
+            if (groups.isEmpty() || groups.keySet().stream().anyMatch(kind -> GazetteGroup.fromKey(kind).isEmpty())) {
+                throw new GazetteRefusal(GazetteRefusal.Code.FILES_UNAVAILABLE);
+            }
             final GazetteDeliveryConfiguration frozen = Objects.requireNonNull(
-                configuration.forGroups(batch.adultCount(), batch.minorCount()));
+                configuration.forBatch());
             if (resends.live(batchId)) {
                 throw new GazetteRefusal(GazetteRefusal.Code.RESEND_IN_PROGRESS);
             }
             LocalDateTime now = AuditClock.now();
-            int required = (batch.adultCount() > 0 ? 1 : 0) + (batch.minorCount() > 0 ? 1 : 0);
-            if (resends.heldFiles(batchId, now) != required) {
+            if (resends.heldFiles(batchId, now) != groups.size() || requests.storedPassword(batchId, now).isEmpty()) {
                 throw new GazetteRefusal(GazetteRefusal.Code.FILES_UNAVAILABLE);
             }
             GazetteSettings settings = requests.lockSettings();

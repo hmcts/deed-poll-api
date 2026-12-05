@@ -103,7 +103,7 @@ public class GazetteResendRepository {
             row.owner(), row.leaseUntil());
     }
 
-    /** The batch's stored workbooks (unexpired only, whether or not the sweep has reached them), adult first. */
+    /** The batch's stored workbooks (unexpired only, whether or not the sweep has reached them), in key order. */
     public List<GeneratedGazetteSpreadsheet> storedFiles(UUID batch, LocalDateTime now) {
         return jdbc.query("""
             SELECT f.filename, f.case_count, c.content FROM deedpoll_gazette_request_file f

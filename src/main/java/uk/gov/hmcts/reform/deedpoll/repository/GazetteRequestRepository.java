@@ -8,10 +8,17 @@ import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteFileEvidence;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteRequest;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteRequestState;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteSettings;
+import uk.gov.hmcts.reform.deedpoll.entity.DeedPoll;
+import uk.gov.hmcts.reform.deedpoll.entity.enums.MasterDecision;
 
 import java.time.LocalDateTime;
+import java.util.Collection;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /** All writes participate in the ledger's short transaction; no method calls a remote service. */
@@ -82,6 +89,39 @@ public class GazetteRequestRepository {
             (row, index) -> row.getString(1), id).isEmpty();
     }
 
+    /**
+     * The ids among these cases that count as referred: the latest directed referral was Approved. Directed means
+     * Decided or Closed with a decision; latest is the greatest decisionDate (none is oldest), then the greatest
+     * referral id, which is how {@code PublicationDirection} orders them. Only a case with no directed referral
+     * at all (a migrated one, whose referral V7 closed with no decision) falls back to its own masterDecision.
+     *
+     * <p>A plain read, never FOR UPDATE: a referral write locks the referral and then the case, and admission
+     * already holds the case lock, so taking a referral lock here would invert that order.
+     */
+    public Set<String> referred(Collection<DeedPoll> rows) {
+        List<String> ids = rows.stream().map(DeedPoll::getId).toList();
+        Map<String, Boolean> latestApproved = new HashMap<>();
+        if (!ids.isEmpty()) {
+            jdbc.query("""
+                SELECT DISTINCT ON ("deedPollId") "deedPollId", "decision"::text AS decision
+                FROM "deedpoll_referral"
+                WHERE "deedPollId" = ANY (?) AND "state" IN ('Decided', 'Closed') AND "decision" IS NOT NULL
+                ORDER BY "deedPollId", "decisionDate" DESC NULLS LAST, "id" DESC
+                """,
+                row -> {
+                    latestApproved.put(row.getString("deedPollId"), "Approved".equals(row.getString("decision")));
+                }, (Object) ids.toArray(new String[0]));
+        }
+        Set<String> referred = new HashSet<>();
+        for (DeedPoll row : rows) {
+            Boolean latest = latestApproved.get(row.getId());
+            if (latest != null ? latest : row.getMasterDecision() == MasterDecision.Approved) {
+                referred.add(row.getId());
+            }
+        }
+        return referred;
+    }
+
     public boolean reserved(String id) {
         // The legacy read also protects fixtures/imports added after the migration's backfill.
         return Boolean.TRUE.equals(jdbc.queryForObject("""
@@ -119,9 +159,29 @@ public class GazetteRequestRepository {
             batch, file.kind(), file.filename(), file.caseCount(), file.byteSize(), file.sha256());
     }
 
-    public void fileContent(UUID batch, String kind, byte[] content, String sha256, LocalDateTime expiresAt) {
-        jdbc.update("INSERT INTO deedpoll_gazette_request_file_content (batch_id, kind, content, sha256, expires_at) "
-            + "VALUES (?, ?, ?, ?, ?)", batch, kind, content, sha256, expiresAt);
+    /** Stores the encrypted bytes with the batch's password, which no statement ever updates afterwards. */
+    public void fileContent(UUID batch, String kind, byte[] content, String sha256, LocalDateTime expiresAt,
+                            String password) {
+        jdbc.update("INSERT INTO deedpoll_gazette_request_file_content "
+            + "(batch_id, kind, content, sha256, expires_at, file_password) VALUES (?, ?, ?, ?, ?, ?)",
+            batch, kind, content, sha256, expiresAt, password);
+    }
+
+    /** The batch's stored password; empty when no unexpired file row holds one (a legacy batch, or expired). */
+    public Optional<String> storedPassword(UUID batch, LocalDateTime now) {
+        return jdbc.query("SELECT file_password FROM deedpoll_gazette_request_file_content "
+            + "WHERE batch_id = ? AND expires_at > ? AND file_password IS NOT NULL ORDER BY kind LIMIT 1",
+            (row, index) -> row.getString(1), batch, now).stream().findFirst();
+    }
+
+    /** The batch's members per stored kind (a group key, or a legacy kind); an empty group has no entry. */
+    public Map<String, Integer> groupCounts(UUID batch) {
+        Map<String, Integer> counts = new java.util.TreeMap<>();
+        jdbc.query("SELECT kind, count(*) AS members FROM deedpoll_gazette_request_case WHERE batch_id = ? "
+            + "GROUP BY kind", row -> {
+                counts.put(row.getString("kind"), row.getInt("members"));
+            }, batch);
+        return counts;
     }
 
     /** The stored workbook, or empty when it was never stored, has expired (swept or not) or the batch is unknown. */
