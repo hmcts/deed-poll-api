@@ -286,16 +286,25 @@ withdraw, exactly-one-group) and `GazetteReferredAgreementTest` (agrees with `Pu
 
 ### Task 2: Four workbooks, encrypted
 
-- [ ] Change `GazetteSpreadsheet.generateInputs` to one workbook per non-empty group in the stated order, named by the
+- [x] Change `GazetteSpreadsheet.generateInputs` to one workbook per non-empty group in the stated order, named by the
   group. Resolve `generate(List<DeedPoll>)` as the Design says. Update `GazetteSpreadsheetTest` and
   `GazetteCustomisedSheetTest` (which checks mapped inputs, not workbook bytes, so it needs only the new `referred`
   argument and no decryption): every group alone and all four together; an empty group produces no file; input order
   within a file; each file's header and cells are exactly what the old adult/minor file held for the same cases.
-- [ ] Add the protection component and its tests: a file encrypted with the generated password opens with that password
+- [x] Add the protection component and its tests: a file encrypted with the generated password opens with that password
   (via `WorkbookFactory.create(stream, password)`) and its cells equal the unencrypted workbook's; it does not open with
   another password or none; two encryptions of the same input differ; the password is 16 characters from the alphabet
   and two calls differ. Check the encrypted size stays far below the 2 MB `byte_size` limit for 100 cases of the widest
   rows and record the figure in "Done as".
+
+Done as: `GazetteSpreadsheet.generateInputs` makes one workbook per non-empty `GazetteGroup` in declaration order, named by
+`group.filename()`. `generate(List<DeedPoll>)` is kept for tests only (nothing in production calls it) and now takes the
+referral answer as `Set<String> referredIds`, never defaulting it. `GazetteWorkbookProtection` makes the 16-character
+password (SecureRandom, no look-alikes) and encrypts a file with POI Agile encryption, dropping the cause from its
+exception. Encrypted size for 100 adult cases with 100-character forenames: 16,896 bytes, far below the 2 MB limit.
+Tests: `GazetteSpreadsheetTest` (four groups, empty group, order), `GazetteWorkbookProtectionTest`. Known and expected:
+`GazetteDeliveryApiTest` fails until Tasks 3 and 4, because the ledger kinds and `GazetteNotify`'s filename switch still
+know only `gazette-adult.xlsx` and `gazette-minor.xlsx`.
 
 ### Task 3: Storage, the ledger and the lifecycle
 

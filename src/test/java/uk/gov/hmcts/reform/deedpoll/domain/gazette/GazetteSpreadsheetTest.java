@@ -25,6 +25,7 @@ import java.time.LocalDateTime;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Set;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipInputStream;
 
@@ -39,9 +40,9 @@ class GazetteSpreadsheetTest {
 
     @Test
     void mixedBatchMatchesEverySampleCellAndTheExactVisibleColumnOrder() throws IOException {
-        List<GeneratedGazetteSpreadsheet> files = generator.generate(samples());
+        List<GeneratedGazetteSpreadsheet> files = generate(samples());
         assertThat(files).extracting(GeneratedGazetteSpreadsheet::filename)
-            .containsExactly("gazette-adult.xlsx", "gazette-minor.xlsx");
+            .containsExactly("gazette-adult-not-referred.xlsx", "gazette-minor-not-referred.xlsx");
         for (int index = 0; index < files.size(); index++) {
             String kind = index == 0 ? "adult" : "minor";
             List<List<String>> expected;
@@ -90,19 +91,52 @@ class GazetteSpreadsheetTest {
     void singleGroupProducesOnlyItsOwnFile(DeedPollType type) throws IOException {
         DeedPoll record = samples().getFirst();
         record.setType(type);
-        var files = generator.generate(List.of(record));
+        var files = generate(List.of(record));
         boolean adult = type == DeedPollType.Adult || type == DeedPollType.AdultTransgender;
         assertThat(files).hasSize(1);
-        assertThat(files.getFirst().filename()).isEqualTo(adult ? "gazette-adult.xlsx" : "gazette-minor.xlsx");
+        assertThat(files.getFirst().filename()).isEqualTo(adult ? "gazette-adult-not-referred.xlsx"
+            : "gazette-minor-not-referred.xlsx");
         try (XSSFWorkbook workbook = open(files.getFirst())) {
             assertThat(workbook.getSheetAt(0).getLastRowNum()).isEqualTo(1);
         }
     }
 
     @Test
+    void fourGroupsMakeFourFilesInOrderEachHoldingOnlyItsOwnCases() throws IOException {
+        List<DeedPoll> cases = samples();
+        var files = generator.generate(cases, Set.of("synthetic-1", "synthetic-3"));
+        assertThat(files).extracting(GeneratedGazetteSpreadsheet::filename).containsExactly(
+            "gazette-adult-referred.xlsx", "gazette-adult-not-referred.xlsx",
+            "gazette-minor-referred.xlsx", "gazette-minor-not-referred.xlsx");
+        assertThat(files).extracting(GeneratedGazetteSpreadsheet::caseCount).containsExactly(1, 1, 1, 1);
+        String[] references = {"KBDP2026-00002", "KBDP2026-00001", "KBDP2026-00004", "KBDP2026-00003"};
+        for (int index = 0; index < 4; index++) {
+            try (XSSFWorkbook workbook = open(files.get(index))) {
+                assertThat(workbook.getSheetAt(0).getLastRowNum()).isEqualTo(1);
+                assertThat(workbook.getSheetAt(0).getRow(1).getCell(0).getStringCellValue())
+                    .isEqualTo(references[index]);
+            }
+        }
+    }
+
+    @Test
+    void anEmptyGroupMakesNoFileAndEveryGroupAloneMakesOne() throws IOException {
+        List<DeedPoll> cases = samples();
+        var referredAdultsOnly = generator.generate(List.of(cases.get(0)), Set.of("synthetic-0"));
+        assertThat(referredAdultsOnly).extracting(GeneratedGazetteSpreadsheet::filename)
+            .containsExactly("gazette-adult-referred.xlsx");
+        var minorsReferred = generator.generate(List.of(cases.get(2)), Set.of("synthetic-2"));
+        assertThat(minorsReferred).extracting(GeneratedGazetteSpreadsheet::filename)
+            .containsExactly("gazette-minor-referred.xlsx");
+        var mixed = generator.generate(List.of(cases.get(0), cases.get(2)), Set.of("synthetic-2"));
+        assertThat(mixed).extracting(GeneratedGazetteSpreadsheet::filename)
+            .containsExactly("gazette-adult-not-referred.xlsx", "gazette-minor-referred.xlsx");
+    }
+
+    @Test
     void preservesSelectionOrderWithinEachGroup() throws IOException {
         List<DeedPoll> cases = samples();
-        var files = generator.generate(List.of(cases.get(3), cases.get(1), cases.get(2), cases.get(0)));
+        var files = generate(List.of(cases.get(3), cases.get(1), cases.get(2), cases.get(0)));
         try (XSSFWorkbook adults = open(files.get(0)); XSSFWorkbook minors = open(files.get(1))) {
             assertThat(adults.getSheetAt(0).getRow(1).getCell(0).getStringCellValue()).isEqualTo("KBDP2026-00002");
             assertThat(adults.getSheetAt(0).getRow(2).getCell(0).getStringCellValue()).isEqualTo("KBDP2026-00001");
@@ -117,18 +151,18 @@ class GazetteSpreadsheetTest {
     void refusesTheWholeSelectionForAnExcludedOrUnclassifiedCase(DeedPollType type) throws IOException {
         List<DeedPoll> cases = samples();
         cases.getLast().setType(type);
-        assertThatThrownBy(() -> generator.generate(cases)).isInstanceOf(ConflictError.class);
+        assertThatThrownBy(() -> generate(cases)).isInstanceOf(ConflictError.class);
     }
 
     @Test
     void refusesEmptyDuplicateAndMissingCases() throws IOException {
         DeedPoll record = samples().getFirst();
-        assertThatThrownBy(() -> generator.generate(List.of())).isInstanceOf(InvalidInputError.class);
-        assertThatThrownBy(() -> generator.generate(null)).isInstanceOf(InvalidInputError.class);
-        assertThatThrownBy(() -> generator.generate(List.of(record, record))).isInstanceOf(InvalidInputError.class);
-        assertThatThrownBy(() -> generator.generate(Arrays.asList(record, null))).isInstanceOf(InvalidInputError.class);
+        assertThatThrownBy(() -> generate(List.of())).isInstanceOf(InvalidInputError.class);
+        assertThatThrownBy(() -> generate(null)).isInstanceOf(InvalidInputError.class);
+        assertThatThrownBy(() -> generate(List.of(record, record))).isInstanceOf(InvalidInputError.class);
+        assertThatThrownBy(() -> generate(Arrays.asList(record, null))).isInstanceOf(InvalidInputError.class);
         record.setId(null);
-        assertThatThrownBy(() -> generator.generate(List.of(record))).isInstanceOf(InvalidInputError.class);
+        assertThatThrownBy(() -> generate(List.of(record))).isInstanceOf(InvalidInputError.class);
     }
 
     @ParameterizedTest
@@ -137,7 +171,7 @@ class GazetteSpreadsheetTest {
     void preservesLiteralTextWithoutFormulasOrLinks(String value) throws IOException {
         DeedPoll record = samples().getFirst();
         record.setNewForename(value);
-        try (XSSFWorkbook workbook = open(generator.generate(List.of(record)).getFirst())) {
+        try (XSSFWorkbook workbook = open(generate(List.of(record)).getFirst())) {
             var cell = workbook.getSheetAt(0).getRow(1).getCell(4);
             assertThat(cell.getCellType()).isEqualTo(CellType.STRING);
             assertThat(cell.getStringCellValue()).isEqualTo(value);
@@ -153,7 +187,7 @@ class GazetteSpreadsheetTest {
         record.setDateReceived(LocalDateTime.of(2026, 1, 1, 12, 0));
         record.setDateEnroled(LocalDateTime.of(2026, 10, 8, 23, 59));
         record.setNationality(Nationality.Unknown);
-        try (XSSFWorkbook workbook = open(generator.generate(List.of(record)).getFirst())) {
+        try (XSSFWorkbook workbook = open(generate(List.of(record)).getFirst())) {
             var row = workbook.getSheetAt(0).getRow(1);
             assertThat(row.getCell(0).getCellType()).isEqualTo(CellType.BLANK);
             assertThat(row.getCell(1).getCellType()).isEqualTo(CellType.BLANK);
@@ -167,7 +201,7 @@ class GazetteSpreadsheetTest {
     void refusesUnrepresentableDatesInsteadOfChangingThem(int year) throws IOException {
         DeedPoll record = samples().getFirst();
         record.setDateOfApplication(LocalDateTime.of(year, 1, 1, 0, 0));
-        assertThatThrownBy(() -> generator.generate(List.of(record))).isInstanceOf(ConflictError.class);
+        assertThatThrownBy(() -> generate(List.of(record))).isInstanceOf(ConflictError.class);
     }
 
     @ParameterizedTest
@@ -175,7 +209,7 @@ class GazetteSpreadsheetTest {
     void refusesMalformedUnicodeInsteadOfCorruptingTheWorkbook(int value) throws IOException {
         DeedPoll record = samples().getFirst();
         record.setNewForename("bad" + (char) value);
-        assertThatThrownBy(() -> generator.generate(List.of(record))).isInstanceOf(ConflictError.class);
+        assertThatThrownBy(() -> generate(List.of(record))).isInstanceOf(ConflictError.class);
     }
 
     @ParameterizedTest
@@ -183,7 +217,7 @@ class GazetteSpreadsheetTest {
     void absentTextStaysBlank(String value) throws IOException {
         DeedPoll record = samples().getFirst();
         record.setNewMiddleName(value);
-        try (XSSFWorkbook workbook = open(generator.generate(List.of(record)).getFirst())) {
+        try (XSSFWorkbook workbook = open(generate(List.of(record)).getFirst())) {
             assertThat(workbook.getSheetAt(0).getRow(1).getCell(5).getCellType()).isEqualTo(CellType.BLANK);
         }
     }
@@ -196,7 +230,7 @@ class GazetteSpreadsheetTest {
         record.setType(type);
         record.setRepresentativeEmail("not-exported@example.com");
         record.setRepresentativeTelephone("not-exported");
-        try (XSSFWorkbook workbook = open(generator.generate(List.of(record)).getFirst())) {
+        try (XSSFWorkbook workbook = open(generate(List.of(record)).getFirst())) {
             var row = workbook.getSheetAt(0).getRow(1);
             int count = type == DeedPollType.Adult ? 27 : 21;
             assertThat(row.getLastCellNum()).isEqualTo((short) count);
@@ -222,6 +256,10 @@ class GazetteSpreadsheetTest {
                     "xl/worksheets/_rels/sheet1.xml.rels", "xl/tables/table1.xml");
             }
         }
+    }
+
+    private List<GeneratedGazetteSpreadsheet> generate(List<DeedPoll> cases) {
+        return generator.generate(cases, Set.of());
     }
 
     private List<DeedPoll> samples() throws IOException {
