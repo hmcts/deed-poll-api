@@ -16,11 +16,14 @@ public class GazetteDelivery {
     private final GazetteRequestLedger ledger;
     private final GazetteSpreadsheet spreadsheets;
     private final GazetteNotify notify;
+    private final GazetteWorkbookProtection protection;
 
-    public GazetteDelivery(GazetteRequestLedger ledger, GazetteSpreadsheet spreadsheets, GazetteNotify notify) {
+    public GazetteDelivery(GazetteRequestLedger ledger, GazetteSpreadsheet spreadsheets, GazetteNotify notify,
+                           GazetteWorkbookProtection protection) {
         this.ledger = ledger;
         this.spreadsheets = spreadsheets;
         this.notify = notify;
+        this.protection = protection;
     }
 
     public UUID submit(CurrentUser caller, UUID key, List<String> ids, String fingerprint, int revision) {
@@ -36,15 +39,19 @@ public class GazetteDelivery {
         GazetteRequestLedger.Claim claim = reservation.claim();
         GazetteNotify.Prepared prepared;
         List<GeneratedGazetteSpreadsheet> files;
+        String password;
         try {
-            files = spreadsheets.generateInputs(reservation.inputs());
+            // Encrypted once, here: the hash and the stored evidence are of these bytes and nothing re-encrypts.
+            password = protection.newPassword();
+            files = spreadsheets.generateInputs(reservation.inputs()).stream()
+                .map(file -> protection.protect(file, password)).toList();
             prepared = notify.prepare(row, files);
         } catch (RuntimeException failed) {
             settle(row.id(), () -> ledger.preparationFailed(claim));
             return;
         }
         try {
-            if (!ledger.startSend(claim, files)) {
+            if (!ledger.startSend(claim, files, password)) {
                 settle(row.id(), () -> ledger.expire(row.id()));
                 return;
             }

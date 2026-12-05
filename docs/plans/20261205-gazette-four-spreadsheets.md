@@ -308,10 +308,10 @@ know only `gazette-adult.xlsx` and `gazette-minor.xlsx`.
 
 ### Task 3: Storage, the ledger and the lifecycle
 
-- [ ] Write the migration as Design describes. Extend `GazetteLedgerUpgradeTest`: legacy rows with kind `adult`/`minor`
+- [x] Write the migration as Design describes. Extend `GazetteLedgerUpgradeTest`: legacy rows with kind `adult`/`minor`
   and no password survive the upgrade unchanged and still satisfy the checks; a new kind and a password insert; a new
   kind with a NULL password is refused; an unknown kind is refused; the sha-of-content check still bites on encrypted bytes.
-- [ ] Update `GazetteRequestRepository` (`member` stores the group key; `fileContent` stores the password;
+- [x] Update `GazetteRequestRepository` (`member` stores the group key; `fileContent` stores the password;
   `storedPassword`; per-group member counts), `requireFiles`, and `startSend(claim, files, password)`. Update
   `GazetteDelivery.deliver` to generate and apply the password between `generateInputs` and `prepare`. Update
   `GazetteResends.admit` (required held-file count from the batch's non-empty groups, the single template, the early
@@ -319,6 +319,21 @@ know only `gazette-adult.xlsx` and `gazette-minor.xlsx`.
   one, two, three and four groups; counts per group enforced; a missing or extra group is refused as today; the stored
   bytes' hash equals the evidence's; the password is stored once per file row and removed with them by
   `GazetteFileExpiry`; `FilesNotStored` still releases the batch with no send.
+
+Done as: V60 widens `kind` to varchar(24) on the three tables, replaces each check with the six allowed kinds (the file
+content's FK is dropped and re-added around the type change) and adds `file_password varchar(64)` with the
+password-required check for the four new kinds; it updates no row. `GazetteRequestRepository`: `member` stores the group
+key (`input.group().key()`), `fileContent` takes the password, new `storedPassword(batch, now)` and `groupCounts(batch)`.
+`requireFiles` compares each file with the per-group member counts and requires exactly one file per non-empty group.
+`startSend(claim, files, password)` throws `FilesNotStored` for a null or blank password before storing anything, so
+`GazetteDelivery` releases the batch with no send. `GazetteDelivery.deliver` makes the password and encrypts each file
+between `generateInputs` and `prepare`. `GazetteResends.admit` refuses a batch with any legacy or unknown kind, or no
+held password, as `FILES_UNAVAILABLE`, the legacy check coming before configuration is read; the held-file count is the
+number of non-empty groups. `GazettePreviews.preview` needed no change (it reads the totals only). The configuration
+still resolves its template through `forGroups` and `GazetteNotify` is untouched: both are Task 4's, so
+`GazetteDeliveryApiTest` (28) and `GazetteResendDeliveryTest` (8) fail until then. Tests: `GazetteLedgerUpgradeTest`,
+`GazetteRequestLedgerTest` (one to four groups, password stored on every row and removed by the expiry delete, missing or
+extra group, wrong count, no password), `GazetteResendsTest` (legacy, missing password).
 
 ### Task 4: Notify, the single template, send and resend
 

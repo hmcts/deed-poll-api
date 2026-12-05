@@ -258,7 +258,8 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
                 call.callRealMethod();
             }
             throw new IllegalStateException("lost commit acknowledgement");
-        }).when(ledger).startSend(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyList());
+        }).when(ledger).startSend(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyList(),
+            org.mockito.ArgumentMatchers.anyString());
         String id = ready("Adult");
         JsonNode result = json(submit(UUID.randomUUID(), previews.preview(DELIVERY_MANAGER, List.of(id)), id)
             .andExpect(status().isAccepted()));
@@ -323,8 +324,8 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
             String id = ready("Adult");
             var row = admit(DELIVERY_MANAGER, UUID.randomUUID(), previews.preview(DELIVERY_MANAGER, List.of(id)), id);
             if (index % 2 == 0) {
-                ledger.startSend(row.claim(), List.of(new GeneratedGazetteSpreadsheet("gazette-adult.xlsx", 1,
-                    new byte[] {1, 2, 3})));
+                ledger.startSend(row.claim(), List.of(new GeneratedGazetteSpreadsheet(
+                    "gazette-adult-not-referred.xlsx", 1, new byte[] {1, 2, 3})), "stored-password");
             }
             age(row.request().id());
             batches.add(row.request().id());

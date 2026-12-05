@@ -159,9 +159,29 @@ public class GazetteRequestRepository {
             batch, file.kind(), file.filename(), file.caseCount(), file.byteSize(), file.sha256());
     }
 
-    public void fileContent(UUID batch, String kind, byte[] content, String sha256, LocalDateTime expiresAt) {
-        jdbc.update("INSERT INTO deedpoll_gazette_request_file_content (batch_id, kind, content, sha256, expires_at) "
-            + "VALUES (?, ?, ?, ?, ?)", batch, kind, content, sha256, expiresAt);
+    /** Stores the encrypted bytes with the batch's password, which no statement ever updates afterwards. */
+    public void fileContent(UUID batch, String kind, byte[] content, String sha256, LocalDateTime expiresAt,
+                            String password) {
+        jdbc.update("INSERT INTO deedpoll_gazette_request_file_content "
+            + "(batch_id, kind, content, sha256, expires_at, file_password) VALUES (?, ?, ?, ?, ?, ?)",
+            batch, kind, content, sha256, expiresAt, password);
+    }
+
+    /** The batch's stored password; empty when no unexpired file row holds one (a legacy batch, or expired). */
+    public Optional<String> storedPassword(UUID batch, LocalDateTime now) {
+        return jdbc.query("SELECT file_password FROM deedpoll_gazette_request_file_content "
+            + "WHERE batch_id = ? AND expires_at > ? AND file_password IS NOT NULL ORDER BY kind LIMIT 1",
+            (row, index) -> row.getString(1), batch, now).stream().findFirst();
+    }
+
+    /** The batch's members per stored kind (a group key, or a legacy kind); an empty group has no entry. */
+    public Map<String, Integer> groupCounts(UUID batch) {
+        Map<String, Integer> counts = new java.util.TreeMap<>();
+        jdbc.query("SELECT kind, count(*) AS members FROM deedpoll_gazette_request_case WHERE batch_id = ? "
+            + "GROUP BY kind", row -> {
+                counts.put(row.getString("kind"), row.getInt("members"));
+            }, batch);
+        return counts;
     }
 
     /** The stored workbook, or empty when it was never stored, has expired (swept or not) or the batch is unknown. */

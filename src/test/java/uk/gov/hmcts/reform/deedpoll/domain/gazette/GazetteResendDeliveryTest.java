@@ -281,8 +281,8 @@ class GazetteResendDeliveryTest extends AbstractPostgresContainerTest {
         jdbc.update("INSERT INTO deedpoll_gazette_notice_batch "
             + "VALUES (?, now() - interval '2 days', ?, 'Sender', ?, ?)",
             batch, SUBJECT, UUID.randomUUID(), adults + minors);
-        addKind(batch, "adult", adults);
-        addKind(batch, "minor", minors);
+        addKind(batch, "adult-not-referred", adults);
+        addKind(batch, "minor-not-referred", minors);
         return batch;
     }
 
@@ -297,7 +297,7 @@ class GazetteResendDeliveryTest extends AbstractPostgresContainerTest {
                 INSERT INTO deedpoll_deedpoll (id, "modifiedOn", type, state, "dateEnroled", "displayReference",
                     "dateNoticeSentToLondonGazette")
                 VALUES (?, now(), ?::"DeedPollType", 'Enroled', '2026-01-01', ?, now() - interval '2 days')
-                """, id, kind.equals("adult") ? "Adult" : "Minor", "reference-" + id);
+                """, id, kind.startsWith("adult") ? "Adult" : "Minor", "reference-" + id);
             jdbc.update("INSERT INTO deedpoll_gazette_request_case VALUES (?, ?, ?, ?)",
                 batch, id, "reference-" + id, kind);
             jdbc.update("INSERT INTO deedpoll_gazette_notice_batch_case VALUES (?, ?, ?)",
@@ -310,7 +310,7 @@ class GazetteResendDeliveryTest extends AbstractPostgresContainerTest {
         jdbc.update("INSERT INTO deedpoll_gazette_request_file VALUES (?, ?, ?, ?, ?, ?)",
             batch, kind, "gazette-" + kind + ".xlsx", count, bytes.length, hash);
         jdbc.update("INSERT INTO deedpoll_gazette_request_file_content "
-            + "VALUES (?, ?, ?, ?, now() + interval '88 days')", batch, kind, bytes, hash);
+            + "VALUES (?, ?, ?, ?, now() + interval '88 days', 'Stored23Password')", batch, kind, bytes, hash);
     }
 
     private static String sha256(byte[] bytes) {

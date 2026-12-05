@@ -31,6 +31,7 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
@@ -116,7 +117,7 @@ public class GazetteRequestLedger {
                 UUID.randomUUID(), now.plusMinutes(5), GazetteRequestState.Preparing, null, null, null);
             requests.insert(row, fingerprint);
             for (GazetteInput input : inputs) {
-                requests.member(row.id(), input.caseId(), input.referenceNumber(), input.kind());
+                requests.member(row.id(), input.caseId(), input.referenceNumber(), input.group().key());
                 note(input.caseId(), row, "London Gazette publication request submitted.");
             }
             return new Reservation(row, new Claim(row.id(), row.owner()), inputs);
@@ -158,9 +159,13 @@ public class GazetteRequestLedger {
      * Commits send authority once, after every required file has been prepared. The files' bytes are stored in the
      * same transaction, so a batch that reaches Sending always has them and one that cannot store them never sends.
      */
-    public boolean startSend(Claim claim, List<GeneratedGazetteSpreadsheet> files) {
+    public boolean startSend(Claim claim, List<GeneratedGazetteSpreadsheet> files, String password) {
         if (files == null || files.stream().anyMatch(Objects::isNull)) {
             throw new IllegalArgumentException("Missing Gazette files");
+        }
+        if (password == null || password.isBlank() || password.length() > 64) {
+            // Never stored without its password, and never invented here: the batch is released, nothing is sent.
+            throw new FilesNotStored();
         }
         List<GazetteFileEvidence> evidence = files.stream().map(GazetteFileEvidence::of).toList();
         return commit(() -> {
@@ -168,13 +173,13 @@ public class GazetteRequestLedger {
             if (!active(row, GazetteRequestState.Preparing)) {
                 return false;
             }
-            requireFiles(row, evidence);
+            requireFiles(evidence, requests.groupCounts(row.id()));
             LocalDateTime now = AuditClock.now();
             try {
                 for (int index = 0; index < evidence.size(); index++) {
                     requests.file(row.id(), evidence.get(index));
                     requests.fileContent(row.id(), evidence.get(index).kind(), files.get(index).content(),
-                        evidence.get(index).sha256(), retention.expiryFrom(now));
+                        evidence.get(index).sha256(), retention.expiryFrom(now), password);
                 }
             } catch (DataAccessException unstorable) {
                 throw new FilesNotStored();
@@ -327,17 +332,17 @@ public class GazetteRequestLedger {
         return transaction.execute(status -> action.get());
     }
 
-    private static void requireFiles(GazetteRequest row, List<GazetteFileEvidence> files) {
+    /** Exactly one file per non-empty group, each holding that group's members. */
+    private static void requireFiles(List<GazetteFileEvidence> files, Map<String, Integer> groups) {
         if (files == null || files.stream().anyMatch(Objects::isNull)) {
             throw new IllegalArgumentException("Missing Gazette file evidence");
         }
-        int required = (row.adultCount() > 0 ? 1 : 0) + (row.minorCount() > 0 ? 1 : 0);
-        if (files.size() != required || files.stream().map(GazetteFileEvidence::kind).distinct().count() != required) {
+        if (files.size() != groups.size() || files.stream().map(GazetteFileEvidence::kind).distinct().count()
+            != groups.size()) {
             throw new IllegalArgumentException("Prepare every required Gazette file exactly once");
         }
         for (GazetteFileEvidence file : files) {
-            int expected = file.kind().equals("adult") ? row.adultCount() : row.minorCount();
-            if (file.caseCount() != expected) {
+            if (!Integer.valueOf(file.caseCount()).equals(groups.get(file.kind()))) {
                 throw new IllegalArgumentException("Gazette file membership does not match the request");
             }
         }
