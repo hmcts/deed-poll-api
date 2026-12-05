@@ -1,6 +1,7 @@
 # Gazette delivery and recovery
 
-A batch sends one email with the required adult/minor spreadsheet download links.
+A batch sends one email with up to four password-protected spreadsheet download links: adults referred,
+adults not referred, minors referred and minors not referred, one per non-empty group.
 `Sent` means Notify accepted the email, not that LG received or published it. The
 batch UUID is the Notify reference and the identifier to use for investigation.
 
@@ -12,43 +13,38 @@ Preview and new admission need it plus:
 
 - The recipient saved through the admin Gazette setting (with its current revision).
 - `NOTIFY_API_KEY` and the existing Notify API URL configuration.
-- `NOTIFY_TEMPLATE_GAZETTE_ADULT`, `NOTIFY_TEMPLATE_GAZETTE_MINOR` and
-  `NOTIFY_TEMPLATE_GAZETTE_MIXED`: provision all three for rollout. Each request
-  checks and freezes its required variant only.
+- `NOTIFY_TEMPLATE_GAZETTE`: the one template for every batch. Each request checks and freezes it.
 - The existing `NOTIFY_EMAIL_REPLY_TO_ID` and `NOTIFY_DOCUMENT_RETENTION_WEEKS`
   (1–78 weeks). Download email confirmation is always true.
 
-The agreed template fields are `case_count`, `adult_spreadsheet` and
-`minor_spreadsheet`. Adult-only/minor-only variants omit the absent file field;
-the mixed variant has both. The initial subject is “Enrolled deed polls for
+The template's placeholders are exactly `case_count`, `adult_referred_spreadsheet`,
+`adult_not_referred_spreadsheet`, `minor_referred_spreadsheet`,
+`minor_not_referred_spreadsheet` and `password`. A group with cases is a download link;
+a group with none is the text `None in this batch` and has no file. A case is referred
+when the latest directed referral was Approved (a migrated case with no directed referral
+follows its own `masterDecision`). The password is random per batch, one for all its files,
+and is frozen with them in `file_password`; a resend carries it, never a new one. It is
+never logged, audited or published. **Accepted limitation:** it travels in the same email as the
+links, so it does not protect against access to that mailbox; a separate channel is a later change.
+Resend of a batch sent before this change (legacy `adult`/`minor` files, unencrypted, no password)
+is refused `FILES_UNAVAILABLE`. The initial subject is “Enrolled deed polls for
 publication in The London Gazette”; copy remains editable in Notify. The wording
 draft is `deed-poll-documentation/plans/active/gazette-email-wording.md`. The court
 reply-to mailbox is `kbdeedspoll@justice.gov.uk`; it is not the LG recipient default.
 
-### Non-production template configuration
+### Template configuration
 
-The chart supplies these non-prod template IDs, provided by Steve on 9 October 2026:
-
-| Environment variable | Notify template name | Template ID |
-|---|---|---|
-| `NOTIFY_TEMPLATE_GAZETTE_ADULT` | `gazette_notice_adult` | `1ab4503a-1c1b-4db1-b805-b188b1923e0b` |
-| `NOTIFY_TEMPLATE_GAZETTE_MINOR` | `gazette_notice_minor` | `823518db-0064-4df8-8ddd-2f52bd52e997` |
-| `NOTIFY_TEMPLATE_GAZETTE_MIXED` | `gazette_notice_adults_and_minors` | `d956464f-8fe1-4eb2-9f02-4a309a14636e` |
-
-Read-only `GET /v2/template/{id}` verification using the AAT service credential on
-9 October 2026 confirmed all three are version 1 email templates. Names, subject,
-body and exact placeholders match the agreed wording. No email was sent; this
-does not verify download links, recipient confirmation or deployed API egress.
-Production must override the IDs with templates belonging to its Notify service.
-The chart explicitly keeps `GAZETTE_ENABLED=false`. Its shared 26-week download
-retention is an AAT test value, not an agreed production retention policy.
+Every environment is on the placeholder until the single template exists in Notify. Steve creates
+it, adds its id to the chart, and probes it with Notify's `/preview` using the text value for a
+missing group before Gazette is enabled in AAT first. The shared 26-week download retention is an
+AAT test value, not an agreed production retention policy.
 
 ### Activation checks
 
 Before enabling delivery, record the provisioned identifiers, retention decision,
 monitored support team/escalation contact, evidence-access/retention policy and
-external review. Validate all three variants using synthetic cases and a controlled
-test recipient, including both download links and recipient email confirmation.
+external review. Validate all four groups using synthetic cases and a controlled
+test recipient, including every download link, decryption with the emailed password and recipient email confirmation.
 Confirm that deployment egress permits direct HTTPS to Notify and cannot replay
 POSTs. No explicit/ambient JVM HTTP proxy is used by the Gazette transport. Local
 WireMock evidence does not prove deployed egress behaviour or provision templates.

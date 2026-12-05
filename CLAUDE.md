@@ -610,6 +610,22 @@ alone or a bearer for another client is 401; another service is 403. No role is 
   and never retried), settled by `GazetteRecovery` too. **A resend never writes the batch's own row, its reservations,
   V31 history or any case's `dateNoticeSentToLondonGazette`**; it writes its own row, one case note per case and
   `GAZETTE_NOTICE_RESENT`. See `docs/GAZETTE-RECOVERY.md` before investigating an uncertain request.
+- **A Gazette batch is four password-protected workbooks, one per non-empty `GazetteGroup`** (plan 20261205, Steve
+  2026-12-05): adult/minor layout times referred/not referred, in the order adult referred, adult not referred, minor
+  referred, minor not referred; an empty group has no file and reads `None in this batch` in the one email. **Referred**
+  is frozen at admission by `GazetteRequestRepository.referred`: the latest directed (`Decided`/`Closed` with a
+  `decision`) referral, by `decisionDate` then id, is referred when `Approved`; **only a case with no directed referral
+  follows its legacy `masterDecision`**, because V7 left every migrated referral Closed with a NULL decision and
+  querying referrals alone would put migrated approved cases in the not-referred files. It is a plain read under the
+  case locks, never `FOR UPDATE` (a referral write takes the referral lock first), and is hashed in
+  `GazetteConfirmation`, so a direction changed after preview is `SELECTION_CHANGED`. The batch password
+  (`GazetteWorkbookProtection`, 16 characters, random per batch) encrypts every file with Agile encryption, so the
+  stored SHA-256 and evidence are of the **encrypted** bytes and nothing re-encrypts afterwards. It is stored only in
+  `file_password` (V60), written once by `startSend` (a blank one is `FilesNotStored`, nothing is sent), expires with
+  the files, and a resend reads it back and **never regenerates it or falls back to configuration**. It is never logged,
+  audited, noted, published or put in an exception or `toString`. One template (`NOTIFY_TEMPLATE_GAZETTE`) replaces the
+  three; `adultCount`/`minorCount` stay totals; resend of a legacy `adult`/`minor` batch is `FILES_UNAVAILABLE`. The
+  password shares the email with the links, an accepted limitation.
 - **A case's Gazette publication is a three-way choice, derived and writable, and one rule decides what is withheld**
   (plan 20261204, Steve 2026-12-04). `gazettePublication` (`Publish`, `DoNotPublish`, `Customise`) has no column: it is
   derived from the stored `publishToLondonGazette` (still the ready list's, the forms email's and the notice-date

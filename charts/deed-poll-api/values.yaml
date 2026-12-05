@@ -173,9 +173,9 @@ java:
     # and the retention below — without either they read unprovisioned rather than failing at the drain.
     NOTIFY_TEMPLATE_FORMS_FOR_COMPLETION_ADULT: '{{ if eq .Values.global.environment `prod` }}7080be45-b529-4af6-ae2a-8fc031cd6b13{{ else }}91a89945-bfa6-4423-86f5-be6f1c782aa5{{ end }}'
     NOTIFY_TEMPLATE_FORMS_FOR_COMPLETION_MINOR: '{{ if eq .Values.global.environment `prod` }}fc04e32e-792d-4077-951e-262a42bab68d{{ else }}a2500c11-b282-48c3-a196-9f5700d13c91{{ end }}'
-    # Non-prod Gazette templates supplied by Steve and read back from Notify on 2026-10-09 (all version 1).
-    # Names, subject, body and exact placeholders match the agreed wording; download delivery still needs
-    # controlled acceptance testing. Prod renders placeholders until its own service's ids exist (see above).
+    # One Gazette template replaces the earlier adult, minor and mixed ones (four spreadsheet links and a password).
+    # Its id is Steve's to add once he creates it in Notify, so every environment stays on the placeholder, which
+    # the code refuses as GAZETTE_UNAVAILABLE. Never point it at an old template: they lack the new placeholders.
     # Keep new previews/sends disabled until the rollout checks in docs/GAZETTE-RECOVERY.md are complete.
     GAZETTE_ENABLED: "false"
     NOTIFY_TEMPLATE_GAZETTE: DEED_POLL_PLACEHOLDER

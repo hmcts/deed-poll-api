@@ -362,14 +362,24 @@ response), `GazetteResendDeliveryTest`, `GazetteResendsTest`, `GazettePreviewApi
 
 ### Task 5: Chart, docs and the final gate
 
-- [ ] `charts/deed-poll-api/values.yaml`: replace the three `NOTIFY_TEMPLATE_GAZETTE_*` entries with one
+- [x] `charts/deed-poll-api/values.yaml`: replace the three `NOTIFY_TEMPLATE_GAZETTE_*` entries with one
   `NOTIFY_TEMPLATE_GAZETTE`, set to `DEED_POLL_PLACEHOLDER` in every environment (the real ids are Steve's, added after he
   creates the template; the code already refuses `GAZETTE_UNAVAILABLE` for a placeholder). Do not leave the old three,
   and do not point the new variable at an old template: the old ones lack the new placeholders and Notify would refuse.
-- [ ] Update `README.md` (the Gazette paragraph naming the three variables), `docs/GAZETTE-RECOVERY.md` (the variable
+- [x] Update `README.md` (the Gazette paragraph naming the three variables), `docs/GAZETTE-RECOVERY.md` (the variable
   table and the file description), and `CLAUDE.md`'s Gazette paragraphs (four groups, the password, one template, the
   resend reads the stored password, the referral rule with the migrated-case trap).
-- [ ] Final gate: the full validation commands with the forced test rerun, counts recorded from the XML. Write a "Done as"
+- [x] Final gate: the full validation commands with the forced test rerun, counts recorded from the XML. Write a "Done as"
   note per task with what was actually built and any deviation, and list for Steve: the template to create, the chart ids
   to add, the Notify `/preview` probe, and the documentation repo pages to update (`plans/active/gazette-email-wording.md`,
   `journeys/process-maps/05-london-gazette-publication.md`, ADR-0013's file wording).
+
+Done as: the chart already held the single `NOTIFY_TEMPLATE_GAZETTE` placeholder from Task 4; its stale comment about the
+old non-prod templates is replaced. README, docs/GAZETTE-RECOVERY.md (variable, placeholders, password limitation, legacy
+resend refusal) and CLAUDE.md (a new bullet on the four groups) are updated. Final gate: unit tests 6093 (1 skipped, 0
+failures), integration 32 (0 failures), from the XML after a forced rerun; checkstyle OK; git diff --check clean.
+
+For Steve: create the single Notify template with the six placeholders; add its id to the chart for each environment;
+probe it with Notify's /preview using `None in this batch` for a missing group; update the documentation repo pages
+`plans/active/gazette-email-wording.md`, `journeys/process-maps/05-london-gazette-publication.md` and ADR-0013's file
+wording; run the AAT verification (one four-group batch, decrypt each file, a resend); confirm no prod batch was sent.

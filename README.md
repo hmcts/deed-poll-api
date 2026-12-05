@@ -1161,7 +1161,7 @@ key to work around uncertainty. Subjects, request keys, owner claims and provide
 receipts are not published. Sent means accepted by Notify, not delivered or published.
 
 `GAZETTE_ENABLED` defaults false; provisioned previews also need the configured
-recipient, the required `NOTIFY_TEMPLATE_GAZETTE_ADULT`/`MINOR`/`MIXED` variant and
+recipient, the single `NOTIFY_TEMPLATE_GAZETTE` template and
 existing Notify key/reply-to/retention settings. Disabled or incomplete configuration
 returns 503 `GAZETTE_UNAVAILABLE` before admitting a new request. Existing requests
 remain readable and repeatable while delivery is disabled.
