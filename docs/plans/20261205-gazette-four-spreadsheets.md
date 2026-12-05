@@ -12,11 +12,33 @@ cases it holds changes. The admin UI and the caseworker's process do not change.
 
 Decisions (Steve, 2026-12-05). **Implement them; do not revisit.**
 
-1. **Referred means a judge made a direction that was not a rejection.** A case is *referred* if it has a referral whose
-   `decision` is `Approved`, **or** its own legacy `masterDecision` column is `Approved`. A referral that is Open,
-   Claimed, Withdrawn or Rejected does not count, and `dateReferred` alone does not count. Any one qualifying referral is
-   enough (a case can hold many over its life).
-2. **One email per batch, as today, with the links embedded: four links instead of two.** An empty group gets no file.
+1. **Referred means a judge made a direction that was not a rejection, and the most recent direction decides.** Follow
+   the precedent in `domain/referrals/PublicationDirection` (its "latest directed live referral"): a referral is
+   *directed* when it is `Decided` or `Closed` and carries a `decision`; the **latest** one is the one with the greatest
+   `decisionDate`, ties broken by the greatest referral id, a directed referral with no date being older than any dated
+   one. The case is *referred* when that latest directed referral's `decision` is `Approved`. Open, Claimed and
+   Withdrawn referrals, and a direction the judge withdrew (back to Claimed with its direction columns cleared), are not
+   directed and never count; `dateReferred` alone never counts. **Only when the case has no directed referral at all**
+   (a migrated case: V7 left its referral Closed with a NULL `decision`) does the case's own legacy `masterDecision`
+   decide, `Approved` meaning referred. The decision table, to be pinned by tests:
+
+   | The case's directed referrals (latest last) | Legacy `masterDecision` | Referred? |
+   |---|---|---|
+   | none | none or Rejected | no |
+   | none | Approved | yes |
+   | Approved | any | yes |
+   | Rejected | any | no |
+   | Approved, then Rejected | any | no (the latest decides) |
+   | Rejected, then Approved | any | yes |
+   | Approved, then a later one withdrawn or still open | any | yes (the open/withdrawn one is not directed) |
+   | Approved, same date, Rejected with the greater id | any | no (the tie-break) |
+
+   This differs from "ever approved" deliberately: a rejection after an approval is the judge's latest word.
+2. **One email per batch, as today, with the links embedded: four links in the template where today there are two.**
+   The email carries **up to four spreadsheets: one per non-empty group**, as today's email carries one per non-empty
+   adult/minor group. A group with no cases gets **no file** (no header-only workbook: the Gazette would receive an empty
+   file and the positive case-count checks in the file tables stay as they are) and its line in the email reads
+   `None in this batch`.
 3. **The password goes in the same email, as today** (the business and the Gazette are still deciding something better,
    which is a later change). It is **random per batch**: one password for all of a batch's files, generated at
    preparation, stored with the files, and included in the email as a new `password` placeholder.
@@ -44,6 +66,12 @@ Read these before designing each task (all under `src/main/java/uk/gov/hmcts/ref
   field and value, and admission re-derives the inputs under the case locks and calls `verify`.
 - `domain/gazette/GazetteRequestLedger.java`: `admit` (counts, `requests.member(... input.kind())`), `startSend`
   (stores each file's evidence and bytes in the one transaction that commits send authority), `requireFiles`.
+- **Every place that assumes two groups** (a review found three the first draft missed): `GazetteResends.admit` (it
+  calls `configuration.forGroups(batch.adultCount(), batch.minorCount())` and derives the required held-file count as
+  `(adults > 0) + (minors > 0)`, which would refuse a valid four-file batch as `FILES_UNAVAILABLE`),
+  `GazettePreviews.preview` (`forGroups(adults, ...)`) and `GazetteFileEvidence` (the `kind` guard). Grep
+  `adultCount\|minorCount\|forGroups\|"adult"\|"minor"` over `src/main` and resolve every hit; none may be left deriving
+  a file count from the two totals.
 - `domain/gazette/GazetteDelivery.java` (`deliver`: generate, `notify.prepare`, `startSend`, send),
   `GazetteResends.java` and `GazetteResendDelivery.java` (a resend re-sends the STORED bytes; `asRequest`).
 - `notify/GazetteNotify.java` (`prepare`: filename-to-kind switch, `<kind>_spreadsheet` placeholders, expected-file
@@ -82,12 +110,15 @@ adult layout. `GazetteInput` keeps `kind` (`adult`|`minor`, which picks the colu
 database and in `GazetteFileEvidence`; they are not new groups.
 
 **Referred, frozen at admission.** `GazetteInput.from(row, referred)`. The referral lookup is one repository query
-(`GazetteRequestRepository`, JDBC like its neighbours) over a set of case ids: true when a `deedpoll_referral` row for
-the case has `decision = 'Approved'`, or the case's own `masterDecision = 'Approved'`. Preview reads it in its snapshot;
-admission reads it **under the case locks** it already takes. The value joins the hashed fields in `GazetteConfirmation`
-so a direction recorded between preview and confirm is `SELECTION_CHANGED`, not a silent move to another file. Check how
-a direction is recorded: if it does not take the case's row lock, say so in the task's "Done as" note; the fingerprint
-check is the guard, and admission's read under the lock is the freeze.
+(`GazetteRequestRepository`, JDBC like its neighbours) over a set of case ids that implements Decision 1's rule and its
+table exactly, ordering the directed referrals as `PublicationDirection` does (add a test that the two agree on the
+same fixtures, since they answer related questions and must not drift). Preview reads it in its snapshot; admission
+reads it **under the case locks** it already takes, with a plain read, **never `FOR UPDATE`**: a referral write takes
+the referral lock first and the case lock last, so admission, which already holds a case lock, must not take a referral
+lock and invert that order. The value joins the hashed fields in `GazetteConfirmation`, so recording, revising or
+withdrawing a direction between preview and confirm is `SELECTION_CHANGED`, not a silent move to another file. A
+direction recorded after admission's read simply happened after the batch was frozen. State in "Done as" what you found
+about how a direction takes its locks.
 
 **Files.** `GazetteSpreadsheet.generateInputs` groups by `group()` and returns one workbook per non-empty group, using the
 existing templates (`adult.xlsx` for the adult groups, `minor.xlsx` for the minor ones), the same header check, the same
@@ -109,9 +140,22 @@ refuses an UPDATE of a fenced case, and these tables need none):
   `_request_file_content`, and replace each check with `kind in ('adult','minor','adult-referred',
   'adult-not-referred','minor-referred','minor-not-referred')`; the filename check keeps its `'gazette-' || kind ||
   '.xlsx'` form (the longest, `gazette-minor-not-referred.xlsx`, is 31 characters; confirm `filename varchar(40)`);
-- add `file_password varchar(64)` (nullable) to `deedpoll_gazette_request_file_content`. Every file row of a batch holds
-  the same value. It is deleted with the row by the existing expiry sweep, so it lives exactly as long as the files.
-  Legacy rows keep NULL.
+- add `file_password varchar(64)` (nullable column) to `deedpoll_gazette_request_file_content`, with
+  `check (kind in ('adult', 'minor') or file_password is not null)`: **a new-format file can never be stored without its
+  password**, and only the two legacy kinds may be passwordless. Every file row of a batch holds the same value.
+
+**The password's contract.**
+
+- *Where:* only `file_password`. *Immutable:* written once by `startSend`'s insert; no statement anywhere updates it.
+  *Lifetime:* it is deleted with its row by the existing expiry sweep, exactly as long as the files, and a resend never
+  extends either.
+- *Mandatory:* `startSend` refuses a null or blank password for any new-format file (the batch goes to `NotSent` with
+  `PREPARATION_FAILED`, nothing is sent). A resend whose stored password is missing refuses `FILES_UNAVAILABLE`. **There
+  is no fallback to configuration or to generating a new one, ever.**
+- *Never exposed:* not in any DTO, OpenAPI schema, audit event, case note, log line, exception message or `toString`.
+- *Accepted limitation, to be written into the docs:* the password travels in the same email as the links, so it does not
+  protect against someone with access to that mailbox. It protects a spreadsheet once it has been saved or forwarded
+  without the email. The Gazette and the business are considering a separate channel; that is a later change.
 
 `GazetteRequestRepository.fileContent` takes the password; add `storedPassword(batch, now)` (empty when no unexpired
 row, or NULL). `startSend(claim, files, password)` stores it in the same transaction as the bytes.
@@ -132,8 +176,16 @@ the right count, then builds the personalisation:
 - `password`.
 
 `GazetteResendDelivery` reads the stored files and the stored password and calls the same `prepare`; its group counts
-come from the batch's `request_case` rows. **A resend of a batch with no stored password** (a legacy row) refuses with
-`FILES_UNAVAILABLE` rather than sending an unprotected file; check that code's message reads sensibly for this case.
+come from the batch's `request_case` rows. `GazetteResends.admit` derives the required held-file count from the batch's
+**non-empty groups** (the same `request_case` counts), not from the two totals, and takes the template from the single
+`gazette` key.
+
+**Legacy batches.** A batch sent before this change has `adult`/`minor` file rows, unencrypted bytes and no password.
+The new template shows four group lines and a password, so it would mislabel those files. **Resend of a legacy batch
+is refused with `FILES_UNAVAILABLE`, decided in `admit` before any template or configuration is read**, rather than
+sent unprotected or under the wrong labels. This is acceptable because Gazette has been off in prod and no prod batch
+has been sent; Steve confirms that against the prod database before the deploy (see Rollout). Check that the refusal's
+message reads sensibly for this case, and that the status page still shows a legacy batch's history unchanged.
 
 **Notify template (Steve creates it; the plan only names it).** Placeholders, exactly: `case_count`,
 `adult_referred_spreadsheet`, `adult_not_referred_spreadsheet`, `minor_referred_spreadsheet`,
@@ -142,6 +194,41 @@ come from the batch's `request_case` rows. **A resend of a batch with no stored 
 "Minors – not referred: ((minor_not_referred_spreadsheet))", "Password for all four spreadsheets: ((password))". Subject
 and reply-to stay as `docs` in deed-poll-documentation describes. Before enabling Gazette anywhere, Steve probes it with
 Notify's `/preview` using the text value for a missing group.
+
+## Rollout
+
+- **Order:** merge and deploy the api (the migration is additive, and Gazette is off in prod, so nothing observable
+  changes); then Steve creates the Notify template and the chart gets its real ids; only then is Gazette enabled, in AAT
+  first. Take the migration's V-number at execution; populate a database with legacy-kind rows and run the upgrade
+  against it (`GazetteLedgerUpgradeTest`).
+- **Rolling deploy:** the widened checks are accepted by the old binary's inserts of old kinds, but an old pod cannot
+  read or resend a batch with a new kind. Nothing is sent while Gazette is off; in AAT, do not send a batch across the
+  rollout.
+- **Rollback boundary:** once any new-format batch exists, rolling the binary back strands that batch (an old pod cannot
+  resend it). Before Gazette is enabled in an environment, rollback is free.
+- **Verification a unit test cannot give** (Steve, in AAT, after the template exists): send one real batch containing all
+  four groups to a real mailbox; check Notify accepted the encrypted bytes, the four links download, each file opens in
+  Excel with the emailed password and not without it, and the Gazette's own software can open one. Also check a resend.
+  `src/main/resources/gazette-templates/README.md` already records that an Excel visual check of the sheets is
+  outstanding; this closes it for the encrypted form.
+
+## Acceptance criteria
+
+Every one of these is a named test or a recorded manual check:
+
+- Every selected case lands in exactly one group, the group is the correct one for its type and referral answer, and the
+  aggregate adult and minor totals equal what they were before the change for the same selection.
+- Recording, revising or withdrawing a relevant direction between preview and admission is `SELECTION_CHANGED`.
+  Admission takes no referral lock (the referral-first, case-last order is untouched).
+- Decrypting a file with the emailed password preserves its headers, cell types, dates and the per-case withholding
+  (above all the transgender-minor names); a missing or wrong password does not open it.
+- A resend carries the stored ciphertext (identical bytes and SHA-256) and the original password, whatever has since
+  changed in configuration, the cases or the referrals; the existing checksum assertions in `GazetteResendDeliveryTest`
+  stay and are extended to four groups.
+- If any file or the password cannot be stored, nothing is sent and the batch is released; expiry removes the content and
+  the password together; a resend never extends retention.
+- A controlled Notify test (the repository's fake Notify server) downloads each file from the link in the email request
+  and decrypts it with the `password` value in the same request.
 
 **Out of scope:** admin changes; a separate password email; any change to what a case publishes (the per-case
 publication rule and its blanking stay as master has them); Notify provisioning; flux.
@@ -180,17 +267,19 @@ environment) and records the counts from the XML, not from Gradle's summary.
 - [ ] Add the referral query to `GazetteRequestRepository` and wire it into `GazettePreviews.preview` and
   `GazetteRequestLedger.admit` (under the case locks), calling `GazetteInput.from(row, referred)`. Add `referred` to the
   fields `GazetteConfirmation.issue` hashes.
-- [ ] Tests, through the real repository against Postgres: a case with an Approved referral (Decided, then Closed) is
-  referred; a Rejected one is not; Open, Claimed and Withdrawn are not; a migrated case with `masterDecision` Approved
-  and a Closed referral with NULL `decision` is referred; `masterDecision` Rejected is not; a case with one Rejected and
-  one Approved referral is referred; a case with `dateReferred` set and no direction is not. And: recording a direction
-  between preview and admission makes admission refuse `SELECTION_CHANGED`.
+- [ ] Tests, through the real repository against Postgres: **every row of Decision 1's table**; plus Approved in
+  Decided and in Closed; Open, Claimed and Withdrawn alone are not referred; a withdrawn direction (back to Claimed,
+  columns cleared) does not count; a migrated case (Closed, NULL `decision`) follows its `masterDecision`; `dateReferred`
+  alone is not referred; this query and `PublicationDirection` order the same fixtures identically. And: recording,
+  revising and withdrawing a direction between preview and admission each make admission refuse `SELECTION_CHANGED`,
+  and a property-style test that every selected case lands in exactly one group.
 
 ### Task 2: Four workbooks, encrypted
 
 - [ ] Change `GazetteSpreadsheet.generateInputs` to one workbook per non-empty group in the stated order, named by the
   group. Resolve `generate(List<DeedPoll>)` as the Design says. Update `GazetteSpreadsheetTest` and
-  `GazetteCustomisedSheetTest`: every group alone and all four together; an empty group produces no file; input order
+  `GazetteCustomisedSheetTest` (which checks mapped inputs, not workbook bytes, so it needs only the new `referred`
+  argument and no decryption): every group alone and all four together; an empty group produces no file; input order
   within a file; each file's header and cells are exactly what the old adult/minor file held for the same cases.
 - [ ] Add the protection component and its tests: a file encrypted with the generated password opens with that password
   (via `WorkbookFactory.create(stream, password)`) and its cells equal the unencrypted workbook's; it does not open with
@@ -201,11 +290,13 @@ environment) and records the counts from the XML, not from Gradle's summary.
 ### Task 3: Storage, the ledger and the lifecycle
 
 - [ ] Write the migration as Design describes. Extend `GazetteLedgerUpgradeTest`: legacy rows with kind `adult`/`minor`
-  and no password survive the upgrade unchanged and still satisfy the checks; a new kind and a password insert; an
-  unknown kind is refused; the sha-of-content check still bites on encrypted bytes.
+  and no password survive the upgrade unchanged and still satisfy the checks; a new kind and a password insert; a new
+  kind with a NULL password is refused; an unknown kind is refused; the sha-of-content check still bites on encrypted bytes.
 - [ ] Update `GazetteRequestRepository` (`member` stores the group key; `fileContent` stores the password;
   `storedPassword`; per-group member counts), `requireFiles`, and `startSend(claim, files, password)`. Update
-  `GazetteDelivery.deliver` to generate and apply the password between `generateInputs` and `prepare`. Tests: a batch with
+  `GazetteDelivery.deliver` to generate and apply the password between `generateInputs` and `prepare`. Update
+  `GazetteResends.admit` (required held-file count from the batch's non-empty groups, the single template, the early
+  legacy refusal) and `GazettePreviews.preview`. Tests: a batch with
   one, two, three and four groups; counts per group enforced; a missing or extra group is refused as today; the stored
   bytes' hash equals the evidence's; the password is stored once per file row and removed with them by
   `GazetteFileExpiry`; `FilesNotStored` still releases the batch with no send.
