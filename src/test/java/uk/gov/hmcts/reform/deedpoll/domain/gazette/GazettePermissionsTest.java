@@ -55,15 +55,16 @@ class GazettePermissionsTest {
         GazetteNoticeHistory history = new GazetteNoticeHistory(batches, members);
         UUID key = UUID.randomUUID();
 
-        assertThatThrownBy(() -> ledger.admit(caller, key, List.of("case"), "token", 1))
+        List<String> selection = List.of("case");
+        assertThatThrownBy(() -> ledger.admit(caller, key, selection, "token", 1))
             .isInstanceOf(ForbiddenError.class);
-        assertThatThrownBy(() -> ledger.repeat(caller, key, List.of("case"), "token", 1))
+        assertThatThrownBy(() -> ledger.repeat(caller, key, selection, "token", 1))
             .isInstanceOf(ForbiddenError.class);
         assertThatThrownBy(() -> ledger.read(caller, key)).isInstanceOf(ForbiddenError.class);
-        assertThatThrownBy(() -> previews.preview(caller, List.of("case"))).isInstanceOf(ForbiddenError.class);
+        assertThatThrownBy(() -> previews.preview(caller, selection)).isInstanceOf(ForbiddenError.class);
         assertThatThrownBy(() -> settingsService.get(caller)).isInstanceOf(ForbiddenError.class);
-        assertThatThrownBy(() -> settingsService.update(caller,
-            Map.of("recipientEmail", "gazette@example.com", "revision", 1))).isInstanceOf(ForbiddenError.class);
+        Map<String, Object> recipient = Map.of("recipientEmail", "gazette@example.com", "revision", 1);
+        assertThatThrownBy(() -> settingsService.update(caller, recipient)).isInstanceOf(ForbiddenError.class);
         assertThatThrownBy(() -> history.history(caller, CasePaging.FIRST)).isInstanceOf(ForbiddenError.class);
         verifyNoInteractions(requests, cases, notes, transactions, configuration, settings, batches, members);
     }
@@ -78,8 +79,8 @@ class GazettePermissionsTest {
         assertThat(caller.can(Capability.ACCESS_GAZETTE)).isTrue();
         assertThatThrownBy(() -> settingsService.get(caller)).isInstanceOf(ForbiddenError.class)
             .hasMessageContaining("MANAGE_PROCESS_CONFIG");
-        assertThatThrownBy(() -> settingsService.update(caller,
-            Map.of("recipientEmail", "gazette@example.com", "revision", 1))).isInstanceOf(ForbiddenError.class)
+        Map<String, Object> recipient = Map.of("recipientEmail", "gazette@example.com", "revision", 1);
+        assertThatThrownBy(() -> settingsService.update(caller, recipient)).isInstanceOf(ForbiddenError.class)
             .hasMessageContaining("MANAGE_PROCESS_CONFIG");
         verifyNoInteractions(settings);
     }
@@ -106,7 +107,8 @@ class GazettePermissionsTest {
         assertThatThrownBy(() -> service.findDeedPolls(caller, filter, query)).isInstanceOf(ForbiddenError.class);
         assertThatThrownBy(() -> service.findDeedPolls(caller, filter, query, CaseSort.NEWEST_FIRST, CasePaging.FIRST))
             .isInstanceOf(ForbiddenError.class);
-        assertThatThrownBy(() -> service.findDeedPolls(caller, filter, query, CaseSearch.parse("Smith"),
+        CaseSearch search = CaseSearch.parse("Smith");
+        assertThatThrownBy(() -> service.findDeedPolls(caller, filter, query, search,
             CaseSort.NEWEST_FIRST, CasePaging.FIRST)).isInstanceOf(ForbiddenError.class);
         verifyNoInteractions(cases, references);
     }

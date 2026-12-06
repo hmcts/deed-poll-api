@@ -21,6 +21,8 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import org.springframework.transaction.support.TransactionCallback;
+import org.springframework.transaction.support.TransactionTemplate;
 import uk.gov.hmcts.reform.deedpoll.auth.StubIdam;
 import uk.gov.hmcts.reform.deedpoll.config.AbstractPostgresContainerTest;
 import uk.gov.hmcts.reform.deedpoll.domain.auth.CurrentUser;
@@ -52,8 +54,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @ActiveProfiles("test")
 class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
     private static final String ROOT = "/caseworker/gazette-notices";
-    private static final String PREVIEW = "/caseworker/gazette-notice-previews";
-    private static final String REQUESTS = "/caseworker/gazette-notice-requests";
     private static final String SUBJECT = "gazette-delivery-test";
     private static final CurrentUser DELIVERY_MANAGER =
         CurrentUser.currentUser(List.of(Role.DELIVERY_MANAGER), "Delivery Manager", SUBJECT);
@@ -215,7 +215,8 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
                 .andExpect(status().isOk()).andExpect(jsonPath("$.state").value("Sent"));
             assertThat(NOTIFY.emailRequests()).hasSize(2);
         } else {
-            assertThatThrownBy(() -> previews.preview(DELIVERY_MANAGER, List.of(id)))
+            List<String> selection = List.of(id);
+            assertThatThrownBy(() -> previews.preview(DELIVERY_MANAGER, selection))
                 .isInstanceOf(GazetteRefusal.class);
         }
     }
@@ -370,9 +371,10 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
     void deliveryRefusesAnEnclosingTransactionBeforePreparingOrSending() {
         String id = ready("Adult");
         GazettePreview preview = previews.preview(DELIVERY_MANAGER, List.of(id));
-        assertThatThrownBy(() -> new org.springframework.transaction.support.TransactionTemplate(transactions)
-            .execute(status -> delivery.submit(DELIVERY_MANAGER, UUID.randomUUID(), List.of(id),
-                preview.selectionFingerprint(), 1))).isInstanceOf(IllegalStateException.class);
+        TransactionTemplate transaction = new TransactionTemplate(transactions);
+        TransactionCallback<UUID> submit = status -> delivery.submit(
+            DELIVERY_MANAGER, UUID.randomUUID(), List.of(id), preview.selectionFingerprint(), 1);
+        assertThatThrownBy(() -> transaction.execute(submit)).isInstanceOf(IllegalStateException.class);
         assertThat(NOTIFY.emailRequests()).isEmpty();
     }
 
@@ -396,8 +398,11 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
                 assertThat(sending.await(10, java.util.concurrent.TimeUnit.SECONDS)).isTrue();
                 UUID repeated = delivery.submit(DELIVERY_MANAGER, key, List.of(id), preview.selectionFingerprint(), 1);
                 assertThat(ledger.read(DELIVERY_MANAGER, repeated).state()).isEqualTo(GazetteRequestState.Sending);
-                assertThatThrownBy(() -> delivery.submit(DELIVERY_MANAGER, UUID.randomUUID(), List.of(id),
-                    preview.selectionFingerprint(), 1)).isInstanceOf(GazetteRefusal.class);
+                UUID overlappingKey = UUID.randomUUID();
+                List<String> selection = List.of(id);
+                String fingerprint = preview.selectionFingerprint();
+                assertThatThrownBy(() -> delivery.submit(DELIVERY_MANAGER, overlappingKey, selection, fingerprint, 1))
+                    .isInstanceOf(GazetteRefusal.class);
                 release.countDown();
                 assertThat(first.get(10, java.util.concurrent.TimeUnit.SECONDS)).isEqualTo(repeated);
             } finally {
@@ -442,7 +447,9 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
         String id = ready("Adult");
         UUID key = UUID.randomUUID();
         GazettePreview preview = previews.preview(DELIVERY_MANAGER, List.of(id));
-        assertThatThrownBy(() -> delivery.submit(DELIVERY_MANAGER, key, List.of(id), preview.selectionFingerprint(), 1))
+        List<String> selection = List.of(id);
+        String fingerprint = preview.selectionFingerprint();
+        assertThatThrownBy(() -> delivery.submit(DELIVERY_MANAGER, key, selection, fingerprint, 1))
             .isInstanceOf(AssertionError.class);
         UUID batch = requests.byKey(key).orElseThrow().id();
         age(batch);
@@ -519,11 +526,6 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
         return authorised(post(ROOT).header("Idempotency-Key", key).contentType("application/json")
             .content(JSON.writeValueAsString(Map.of("caseIds", List.of(ids), "selectionFingerprint",
                 preview.selectionFingerprint(), "recipientRevision", preview.recipientRevision()))));
-    }
-
-    private ResultActions previewHttp(String id) throws Exception {
-        return authorised(post(PREVIEW).contentType("application/json")
-            .content(JSON.writeValueAsString(Map.of("caseIds", List.of(id)))));
     }
 
     private ResultActions authorised(MockHttpServletRequestBuilder request) throws Exception {
