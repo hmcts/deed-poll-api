@@ -15,8 +15,8 @@ class GazetteConfigurationTest {
     @Test
     void requiresEnabledKeyReplyRetentionAndTheCorrectGroupTemplate() {
         NotifyProperties complete = properties("synthetic", REPLY, 4, Map.of("gazette-adult", TEMPLATE));
-        assertThat(new GazetteConfiguration(complete, true).forGroups(1, 0).templateId().toString())
-            .isEqualTo(TEMPLATE);
+        var configuration = new GazetteConfiguration(complete, true);
+        assertThat(configuration.forGroups(1, 0).templateId()).hasToString(TEMPLATE);
         for (GazetteConfiguration config : java.util.List.of(new GazetteConfiguration(complete, false),
             new GazetteConfiguration(properties("", REPLY, 4, Map.of("gazette-adult", TEMPLATE)), true),
             new GazetteConfiguration(properties("synthetic", "", 4, Map.of("gazette-adult", TEMPLATE)), true),
@@ -26,9 +26,9 @@ class GazetteConfigurationTest {
             assertThatThrownBy(() -> config.forGroups(1, 0)).isInstanceOfSatisfying(GazetteRefusal.class,
                 error -> assertThat(error.code()).isEqualTo(GazetteRefusal.Code.GAZETTE_UNAVAILABLE));
         }
-        assertThatThrownBy(() -> new GazetteConfiguration(complete, true).forGroups(1, 1))
+        assertThatThrownBy(() -> configuration.forGroups(1, 1))
             .isInstanceOf(GazetteRefusal.class);
-        assertThatThrownBy(() -> new GazetteConfiguration(complete, true).forGroups(0, 1))
+        assertThatThrownBy(() -> configuration.forGroups(0, 1))
             .isInstanceOf(GazetteRefusal.class);
     }
 
