@@ -97,7 +97,7 @@ public class BankHolidays {
             String message = "This date is already a bank holiday.";
             throw new ConflictError(message, List.of(new FieldError(DATE, message)));
         }
-        record(AuditAction.BANK_HOLIDAY_ADDED, caller, date);
+        recordAudit(AuditAction.BANK_HOLIDAY_ADDED, caller, date);
         return new BankHoliday(date, name);
     }
 
@@ -110,10 +110,10 @@ public class BankHolidays {
         if (parsed == null || !repository.delete(parsed)) {
             throw new NotFoundError("No such bank holiday");
         }
-        record(AuditAction.BANK_HOLIDAY_REMOVED, caller, parsed);
+        recordAudit(AuditAction.BANK_HOLIDAY_REMOVED, caller, parsed);
     }
 
-    private void record(AuditAction action, CurrentUser caller, LocalDate date) {
+    private void recordAudit(AuditAction action, CurrentUser caller, LocalDate date) {
         audit.record(AuditEntry.of(action, AuditActor.of(caller), AuditEntities.BANK_HOLIDAY, date.toString(), null)
                          .withFields(List.of(DATE, NAME)),
                      List.of());

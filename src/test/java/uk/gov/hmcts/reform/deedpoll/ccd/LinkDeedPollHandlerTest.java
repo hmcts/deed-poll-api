@@ -57,7 +57,7 @@ class LinkDeedPollHandlerTest {
     @Test
     @DisplayName("locks the record, then binds the reference to it")
     void binds() {
-        record(null, CcdCreationAttemptStatus.Claimed);
+        stubLockedCase(null, CcdCreationAttemptStatus.Claimed);
         when(deedPolls.bindCcdCaseReference(RECORD, "1234567890123456")).thenReturn(1);
 
         SubmitResponse<DeedPollCaseState> response = handler.submit(payload(REFERENCE, RECORD));
@@ -72,7 +72,7 @@ class LinkDeedPollHandlerTest {
     @Test
     @DisplayName("refuses to bind over a different reference the record already holds")
     void refusesARecordLinkedElsewhere() {
-        record("6543210987654321", CcdCreationAttemptStatus.AwaitingConfirmation);
+        stubLockedCase("6543210987654321", CcdCreationAttemptStatus.AwaitingConfirmation);
 
         assertThat(handler.submit(payload(REFERENCE, RECORD)).getErrors())
             .containsExactly(CcdLinkRule.Outcome.RECORD_LINKED_ELSEWHERE.refusal());
@@ -82,7 +82,7 @@ class LinkDeedPollHandlerTest {
     @Test
     @DisplayName("binds nothing again for a record already bound to this reference")
     void alreadyBoundBindsNothing() {
-        record("1234567890123456", CcdCreationAttemptStatus.AwaitingConfirmation);
+        stubLockedCase("1234567890123456", CcdCreationAttemptStatus.AwaitingConfirmation);
 
         assertThat(handler.submit(payload(REFERENCE, RECORD)).getErrors()).isNullOrEmpty();
         verify(deedPolls, never()).bindCcdCaseReference(anyString(), anyString());
@@ -101,7 +101,7 @@ class LinkDeedPollHandlerTest {
     @Test
     @DisplayName("refuses a record whose attempt is only Pending: nothing claimed it for this operation")
     void refusesAPendingAttempt() {
-        record(null, CcdCreationAttemptStatus.Pending);
+        stubLockedCase(null, CcdCreationAttemptStatus.Pending);
 
         assertThat(handler.submit(payload(REFERENCE, RECORD)).getErrors())
             .containsExactly(CcdLinkRule.Outcome.NO_ATTEMPT_IN_PROGRESS.refusal());
@@ -111,7 +111,7 @@ class LinkDeedPollHandlerTest {
     @Test
     @DisplayName("refuses a reference another record holds")
     void refusesATakenReference() {
-        record(null, CcdCreationAttemptStatus.Claimed);
+        stubLockedCase(null, CcdCreationAttemptStatus.Claimed);
         when(deedPolls.findCcdCaseProjection("1234567890123456"))
             .thenReturn(Optional.of(new CcdCaseProjection("someone-else", "KBDP2026-000002")));
 
@@ -135,10 +135,11 @@ class LinkDeedPollHandlerTest {
     @Test
     @DisplayName("throws rather than answering success if the conditional bind changes no row")
     void bindThatChangesNothingThrows() {
-        record(null, CcdCreationAttemptStatus.Claimed);
+        stubLockedCase(null, CcdCreationAttemptStatus.Claimed);
         when(deedPolls.bindCcdCaseReference(RECORD, "1234567890123456")).thenReturn(0);
 
-        assertThatThrownBy(() -> handler.submit(payload(REFERENCE, RECORD)))
+        EventPayload<DeedPollCaseData, DeedPollCaseState> request = payload(REFERENCE, RECORD);
+        assertThatThrownBy(() -> handler.submit(request))
             .isInstanceOf(IllegalStateException.class);
     }
 
@@ -151,7 +152,7 @@ class LinkDeedPollHandlerTest {
         assertThat(transactional.propagation()).isEqualTo(Propagation.MANDATORY);
     }
 
-    private void record(String boundReference, CcdCreationAttemptStatus status) {
+    private void stubLockedCase(String boundReference, CcdCreationAttemptStatus status) {
         DeedPoll deedPoll = mock(DeedPoll.class);
         when(deedPoll.getId()).thenReturn(RECORD);
         when(deedPoll.getCcdCaseReference()).thenReturn(boundReference);

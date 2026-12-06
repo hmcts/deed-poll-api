@@ -30,6 +30,9 @@ import java.util.Set;
 @Component
 public class GazetteSpreadsheet {
 
+    private static final String ADULT_KIND = "adult";
+    private static final String MINOR_KIND = "minor";
+
     /** Files are returned adult first, then minor, omitting absent groups. Input order survives within each file. */
     public List<GeneratedGazetteSpreadsheet> generate(List<DeedPoll> cases) {
         if (cases == null || cases.isEmpty()) {
@@ -38,16 +41,17 @@ public class GazetteSpreadsheet {
         Set<String> ids = new HashSet<>();
         List<DeedPoll> adults = new ArrayList<>();
         List<DeedPoll> minors = new ArrayList<>();
-        for (DeedPoll record : cases) {
-            if (record == null || record.getId() == null || record.getId().isBlank() || !ids.add(record.getId())) {
+        for (DeedPoll deedPoll : cases) {
+            if (deedPoll == null || deedPoll.getId() == null || deedPoll.getId().isBlank()
+                || !ids.add(deedPoll.getId())) {
                 throw new InvalidInputError("Gazette selection must contain distinct cases with IDs.");
             }
-            if (record.getType() == null) {
+            if (deedPoll.getType() == null) {
                 throw unclassified();
             }
-            switch (record.getType()) {
-                case Adult, AdultTransgender -> adults.add(record);
-                case Minor, MinorTransgender -> minors.add(record);
+            switch (deedPoll.getType()) {
+                case Adult, AdultTransgender -> adults.add(deedPoll);
+                case Minor, MinorTransgender -> minors.add(deedPoll);
                 case DeedOfRelinquishment -> throw new ConflictError(
                     "Deeds of Relinquishment cannot be included in Gazette publication.");
                 case Unknown -> throw unclassified();
@@ -65,10 +69,10 @@ public class GazetteSpreadsheet {
             throw new InvalidInputError("Select at least one case for Gazette publication.");
         }
         List<GeneratedGazetteSpreadsheet> files = new ArrayList<>();
-        for (String kind : List.of("adult", "minor")) {
+        for (String kind : List.of(ADULT_KIND, MINOR_KIND)) {
             List<GazetteInput> group = inputs.stream().filter(input -> kind.equals(input.kind())).toList();
             if (!group.isEmpty()) {
-                files.add(workbook(group, kind.equals("adult")));
+                files.add(workbook(group, kind.equals(ADULT_KIND)));
             }
         }
         return List.copyOf(files);
@@ -82,7 +86,7 @@ public class GazetteSpreadsheet {
         if (cases.size() >= SpreadsheetVersion.EXCEL2007.getMaxRows()) {
             throw new InvalidInputError("Gazette selection exceeds the Excel row limit.");
         }
-        String kind = adult ? "adult" : "minor";
+        String kind = adult ? ADULT_KIND : MINOR_KIND;
         List<GazetteColumn> columns = GazetteColumn.columns(adult);
         try (InputStream source = template(kind);
              XSSFWorkbook workbook = new XSSFWorkbook(source);

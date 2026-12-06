@@ -75,8 +75,8 @@ enum GazetteColumn {
         return header;
     }
 
-    Object value(DeedPoll record) {
-        Object value = reader.apply(record);
+    Object value(DeedPoll deedPoll) {
+        Object value = reader.apply(deedPoll);
         if (value instanceof Enum<?> member) {
             String label = DynamicsValues.LABELS.get(field).get(member.name());
             if (label == null) {

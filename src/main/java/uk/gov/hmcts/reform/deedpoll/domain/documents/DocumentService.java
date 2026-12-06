@@ -292,12 +292,12 @@ public class DocumentService {
     private void leaveTombstone(String deedPollId, DeedPollSupportingDocument document) {
         if (document.getStorageState() == DocumentStorageState.Local) {
             if (document.getStorageKey() != null && !document.getStorageKey().isBlank()) {
-                removedDocuments.record(document.getId(), deedPollId, DocumentStorageState.Local.name(),
+                removedDocuments.recordRemoval(document.getId(), deedPollId, DocumentStorageState.Local.name(),
                                         document.getStorageKey(), AuditClock.now());
             }
         } else if (document.getStorageState() == DocumentStorageState.Attached
             && document.getCdamDocumentId() != null) {
-            removedDocuments.record(document.getId(), deedPollId, DocumentStorageState.Attached.name(),
+            removedDocuments.recordRemoval(document.getId(), deedPollId, DocumentStorageState.Attached.name(),
                                     document.getCdamDocumentId().toString(), AuditClock.now());
         }
     }

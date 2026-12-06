@@ -39,7 +39,8 @@ public class RemovedDocumentRepository {
      * @param storageState {@code Local} or {@code Attached}
      * @param locator      the storage key or the CDAM document id
      */
-    public void record(String documentId, String caseId, String storageState, String locator, LocalDateTime now) {
+    public void recordRemoval(String documentId, String caseId, String storageState, String locator,
+                              LocalDateTime now) {
         jdbc.update("""
             INSERT INTO deedpoll_removed_document (id, case_id, storage_state, locator, removed_at)
             VALUES (?, ?, ?, ?, ?)
