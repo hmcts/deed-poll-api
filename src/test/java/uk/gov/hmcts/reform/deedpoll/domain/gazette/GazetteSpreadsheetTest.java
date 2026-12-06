@@ -50,8 +50,6 @@ class GazetteSpreadsheetTest {
             }
             GeneratedGazetteSpreadsheet file = files.get(index);
             assertThat(file.caseCount()).isEqualTo(2);
-            assertThat(file.mimeType()).isEqualTo(
-                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
             try (XSSFWorkbook workbook = open(file)) {
                 assertThat(workbook.getNumberOfSheets()).isEqualTo(1);
                 assertThat(workbook.getAllNames()).isEmpty();

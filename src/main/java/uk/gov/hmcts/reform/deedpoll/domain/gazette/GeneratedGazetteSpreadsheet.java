@@ -18,10 +18,6 @@ public record GeneratedGazetteSpreadsheet(String filename, int caseCount, byte[]
         return content.clone();
     }
 
-    public String mimeType() {
-        return "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
-    }
-
     @Override
     public boolean equals(Object other) {
         return other instanceof GeneratedGazetteSpreadsheet that
