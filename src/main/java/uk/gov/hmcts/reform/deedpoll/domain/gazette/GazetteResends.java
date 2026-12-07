@@ -94,7 +94,7 @@ public class GazetteResends {
             if (batch.state() != GazetteRequestState.Sent) {
                 throw new GazetteRefusal(GazetteRefusal.Code.BATCH_NOT_SENT);
             }
-            // A batch sent before the four groups holds unencrypted adult/minor files and no password: the new
+            // A batch sent before the four groups holds adult/minor files only: the new
             // template would mislabel them, so it is refused before any configuration is read.
             Map<String, Integer> groups = requests.groupCounts(batchId);
             if (groups.isEmpty() || groups.keySet().stream().anyMatch(kind -> GazetteGroup.fromKey(kind).isEmpty())) {
@@ -106,7 +106,7 @@ public class GazetteResends {
                 throw new GazetteRefusal(GazetteRefusal.Code.RESEND_IN_PROGRESS);
             }
             LocalDateTime now = AuditClock.now();
-            if (resends.heldFiles(batchId, now) != groups.size() || requests.storedPassword(batchId, now).isEmpty()) {
+            if (resends.heldFiles(batchId, now) != groups.size()) {
                 throw new GazetteRefusal(GazetteRefusal.Code.FILES_UNAVAILABLE);
             }
             GazetteSettings settings = requests.lockSettings();

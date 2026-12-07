@@ -188,29 +188,11 @@ class GazetteResendsTest extends AbstractPostgresContainerTest {
     }
 
     @Test
-    void legacyBatchWithUnencryptedKindsAndNoPasswordIsRefused() {
+    void legacyBatchWithOldKindsIsRefused() {
         UUID legacy = sentBatch(1, 0);
         jdbc.update("UPDATE deedpoll_gazette_request_case SET kind = 'adult' WHERE batch_id = ?", legacy);
         assertThat(refusal(() -> resends.admit(TEAM_LEADER, legacy, UUID.randomUUID(), 1)))
             .isEqualTo(GazetteRefusal.Code.FILES_UNAVAILABLE);
-    }
-
-    @Test
-    void newFormatBatchWhoseStoredPasswordIsMissingIsRefused() {
-        UUID batch = sentBatch(1, 0);
-        jdbc.update("ALTER TABLE deedpoll_gazette_request_file_content "
-            + "DROP CONSTRAINT deedpoll_gazette_request_file_content_password_check");
-        try {
-            jdbc.update("UPDATE deedpoll_gazette_request_file_content SET file_password = NULL WHERE batch_id = ?",
-                batch);
-            assertThat(refusal(() -> resends.admit(TEAM_LEADER, batch, UUID.randomUUID(), 1)))
-                .isEqualTo(GazetteRefusal.Code.FILES_UNAVAILABLE);
-        } finally {
-            jdbc.update("DELETE FROM deedpoll_gazette_request_file_content WHERE batch_id = ?", batch);
-            jdbc.update("ALTER TABLE deedpoll_gazette_request_file_content ADD CONSTRAINT "
-                + "deedpoll_gazette_request_file_content_password_check "
-                + "CHECK (kind in ('adult', 'minor') or file_password is not null)");
-        }
     }
 
     @Test
@@ -450,7 +432,7 @@ class GazetteResendsTest extends AbstractPostgresContainerTest {
         jdbc.update("INSERT INTO deedpoll_gazette_request_file VALUES (?, ?, ?, ?, ?, ?)",
             batch, kind, "gazette-" + kind + ".xlsx", count, bytes.length, hash);
         jdbc.update("INSERT INTO deedpoll_gazette_request_file_content "
-            + "VALUES (?, ?, ?, ?, now() + interval '88 days', 'Stored23Password')", batch, kind, bytes, hash);
+            + "VALUES (?, ?, ?, ?, now() + interval '88 days')", batch, kind, bytes, hash);
     }
 
     private static <T> List<T> race(Callable<T> first, Callable<T> second) throws Exception {

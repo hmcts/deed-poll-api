@@ -68,7 +68,7 @@ class GazetteFileExpiryTest extends AbstractPostgresContainerTest {
             UUID.randomUUID());
         jdbc.update("INSERT INTO deedpoll_gazette_request_file VALUES (?, 'adult', 'gazette-adult.xlsx', 1, ?, ?)",
             id, bytes.length, hash);
-        requests.fileContent(id, "adult", bytes, hash, expiresAt, null);
+        requests.fileContent(id, "adult", bytes, hash, expiresAt);
         return id;
     }
 

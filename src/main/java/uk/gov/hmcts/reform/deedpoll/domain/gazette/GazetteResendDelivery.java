@@ -48,8 +48,7 @@ public class GazetteResendDelivery {
             GazetteRequest batch = requests.read(resend.batchId(), false).orElseThrow();
             view = asRequest(resend, batch);
             List<GeneratedGazetteSpreadsheet> files = rows.storedFiles(resend.batchId(), AuditClock.now());
-            String password = requests.storedPassword(resend.batchId(), AuditClock.now()).orElseThrow();
-            prepared = notify.prepare(view, files, password, requests.groupCounts(resend.batchId()));
+            prepared = notify.prepare(view, files, requests.groupCounts(resend.batchId()));
         } catch (RuntimeException failed) {
             settle(resend.id(), () -> resends.preparationFailed(claim));
             return;

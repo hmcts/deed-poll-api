@@ -54,13 +54,11 @@ public class GazetteNotify {
 
     /**
      * Local encoding only: SDK prepareUpload builds JSON/Base64 and performs no network upload. Needs exactly one file
-     * per non-empty group, each holding that group's member count; the password is placed only in the personalisation.
+     * per non-empty group, each holding that group's member count;
+     * the files are plain, so the personalisation holds links only.
      */
-    public Prepared prepare(GazetteRequest row, List<GeneratedGazetteSpreadsheet> files, String password,
+    public Prepared prepare(GazetteRequest row, List<GeneratedGazetteSpreadsheet> files,
                             Map<String, Integer> groupCounts) {
-        if (password == null || password.isBlank()) {
-            throw new IllegalArgumentException("Missing Gazette password");
-        }
         List<GazetteFileEvidence> evidence = new ArrayList<>();
         Map<GazetteGroup, GeneratedGazetteSpreadsheet> byGroup = new java.util.EnumMap<>(GazetteGroup.class);
         for (GeneratedGazetteSpreadsheet file : files) {
@@ -100,7 +98,6 @@ public class GazetteNotify {
                 throw new Failure(0);
             }
         }
-        values.put("password", password);
         return new Prepared(evidence, values);
     }
 
