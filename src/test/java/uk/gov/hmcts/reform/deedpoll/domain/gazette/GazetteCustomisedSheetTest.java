@@ -36,7 +36,7 @@ class GazetteCustomisedSheetTest {
     @Test
     void anAdultCustomisedCaseShowsOnlyItsTickedDetailsAndKeepsTheLayout() {
         GazetteInput input = GazetteInput.from(named(DeedPollType.Adult, true,
-            GazetteColumn.NEW_SURNAME.code(), GazetteColumn.OLD_SURNAME.code()));
+            GazetteColumn.NEW_SURNAME.code(), GazetteColumn.OLD_SURNAME.code()), false);
         assertThat(input.values()).hasSize(GazetteColumn.columns(true).size());
         assertThat(cell(input, GazetteColumn.NEW_SURNAME)).isEqualTo("Example");
         assertThat(cell(input, GazetteColumn.OLD_SURNAME)).isEqualTo("Sample");
@@ -47,7 +47,7 @@ class GazetteCustomisedSheetTest {
     @Test
     void minorCustomisedCaseIgnoresTicksForColumnsItsSheetLacks() {
         GazetteInput input = GazetteInput.from(named(DeedPollType.Minor, true,
-            GazetteColumn.NEW_FORENAME.code(), GazetteColumn.MARITAL_STATUS.code()));
+            GazetteColumn.NEW_FORENAME.code(), GazetteColumn.MARITAL_STATUS.code()), false);
         assertThat(input.values()).hasSize(GazetteColumn.columns(false).size());
         assertThat(cell(input, GazetteColumn.NEW_FORENAME)).isEqualTo("Alex");
         assertThat(cell(input, GazetteColumn.NEW_SURNAME)).isNull();
@@ -55,7 +55,8 @@ class GazetteCustomisedSheetTest {
 
     @Test
     void publishedCaseWithStaleTicksStillShowsEverything() {
-        GazetteInput input = GazetteInput.from(named(DeedPollType.Adult, false, GazetteColumn.NEW_SURNAME.code()));
+        GazetteInput input = GazetteInput.from(
+            named(DeedPollType.Adult, false, GazetteColumn.NEW_SURNAME.code()), false);
         assertThat(cell(input, GazetteColumn.NEW_FORENAME)).isEqualTo("Alex");
     }
 
@@ -65,7 +66,7 @@ class GazetteCustomisedSheetTest {
             GazetteInput input = GazetteInput.from(named(DeedPollType.MinorTransgender, customised,
                 GazetteColumn.NEW_FORENAME.code(), GazetteColumn.NEW_MIDDLE_NAME.code(),
                 GazetteColumn.OLD_FORENAME.code(), GazetteColumn.OLD_MIDDLE_NAME.code(),
-                GazetteColumn.NEW_SURNAME.code(), GazetteColumn.OLD_SURNAME.code()));
+                GazetteColumn.NEW_SURNAME.code(), GazetteColumn.OLD_SURNAME.code()), false);
             assertThat(cell(input, GazetteColumn.NEW_FORENAME)).isNull();
             assertThat(cell(input, GazetteColumn.NEW_MIDDLE_NAME)).isNull();
             assertThat(cell(input, GazetteColumn.OLD_FORENAME)).isNull();
@@ -77,7 +78,7 @@ class GazetteCustomisedSheetTest {
 
     @Test
     void anAdultTransgenderCaseHasNoAutomaticRule() {
-        GazetteInput input = GazetteInput.from(named(DeedPollType.AdultTransgender, false));
+        GazetteInput input = GazetteInput.from(named(DeedPollType.AdultTransgender, false), false);
         assertThat(cell(input, GazetteColumn.NEW_FORENAME)).isEqualTo("Alex");
     }
 }

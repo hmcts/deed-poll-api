@@ -36,8 +36,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
     "deedpoll.gazette.enabled=true", "notify.api-key=synthetic-not-used",
     "notify.email-reply-to-id=10000000-0000-0000-0000-000000000001", "notify.document-retention-weeks=4",
-    "notify.templates.gazette-adult=20000000-0000-0000-0000-000000000001",
-    "notify.templates.gazette-minor=20000000-0000-0000-0000-000000000002",
+    "notify.templates.gazette=20000000-0000-0000-0000-000000000001",
     "notify.templates.gazette-mixed=20000000-0000-0000-0000-000000000003"
 })
 class GazetteResendsTest extends AbstractPostgresContainerTest {
@@ -108,13 +107,11 @@ class GazetteResendsTest extends AbstractPostgresContainerTest {
     }
 
     @Test
-    void eachBatchVariantFreezesItsOwnTemplate() {
-        assertThat(resends.admit(TEAM_LEADER, sentBatch(1, 0), UUID.randomUUID(), 1).resend()
-            .configuration().templateId().toString()).endsWith("1");
-        assertThat(resends.admit(TEAM_LEADER, sentBatch(0, 1), UUID.randomUUID(), 1).resend()
-            .configuration().templateId().toString()).endsWith("2");
-        assertThat(resends.admit(TEAM_LEADER, sentBatch(1, 1), UUID.randomUUID(), 1).resend()
-            .configuration().templateId().toString()).endsWith("3");
+    void everyBatchVariantFreezesTheSingleTemplate() {
+        for (int[] spec : new int[][] {{1, 0}, {0, 1}, {1, 1}}) {
+            assertThat(resends.admit(TEAM_LEADER, sentBatch(spec[0], spec[1]), UUID.randomUUID(), 1).resend()
+                .configuration().templateId().toString()).endsWith("1");
+        }
     }
 
     @Test
@@ -184,10 +181,36 @@ class GazetteResendsTest extends AbstractPostgresContainerTest {
         assertThat(refusal(() -> resends.admit(TEAM_LEADER, swept, UUID.randomUUID(), 1)))
             .isEqualTo(GazetteRefusal.Code.FILES_UNAVAILABLE);
         UUID partial = sentBatch(1, 1);
-        jdbc.update("DELETE FROM deedpoll_gazette_request_file_content WHERE batch_id = ? AND kind = 'minor'",
-            partial);
+        jdbc.update("DELETE FROM deedpoll_gazette_request_file_content "
+            + "WHERE batch_id = ? AND kind = 'minor-not-referred'", partial);
         assertThat(refusal(() -> resends.admit(TEAM_LEADER, partial, UUID.randomUUID(), 1)))
             .isEqualTo(GazetteRefusal.Code.FILES_UNAVAILABLE);
+    }
+
+    @Test
+    void legacyBatchWithUnencryptedKindsAndNoPasswordIsRefused() {
+        UUID legacy = sentBatch(1, 0);
+        jdbc.update("UPDATE deedpoll_gazette_request_case SET kind = 'adult' WHERE batch_id = ?", legacy);
+        assertThat(refusal(() -> resends.admit(TEAM_LEADER, legacy, UUID.randomUUID(), 1)))
+            .isEqualTo(GazetteRefusal.Code.FILES_UNAVAILABLE);
+    }
+
+    @Test
+    void newFormatBatchWhoseStoredPasswordIsMissingIsRefused() {
+        UUID batch = sentBatch(1, 0);
+        jdbc.update("ALTER TABLE deedpoll_gazette_request_file_content "
+            + "DROP CONSTRAINT deedpoll_gazette_request_file_content_password_check");
+        try {
+            jdbc.update("UPDATE deedpoll_gazette_request_file_content SET file_password = NULL WHERE batch_id = ?",
+                batch);
+            assertThat(refusal(() -> resends.admit(TEAM_LEADER, batch, UUID.randomUUID(), 1)))
+                .isEqualTo(GazetteRefusal.Code.FILES_UNAVAILABLE);
+        } finally {
+            jdbc.update("DELETE FROM deedpoll_gazette_request_file_content WHERE batch_id = ?", batch);
+            jdbc.update("ALTER TABLE deedpoll_gazette_request_file_content ADD CONSTRAINT "
+                + "deedpoll_gazette_request_file_content_password_check "
+                + "CHECK (kind in ('adult', 'minor') or file_password is not null)");
+        }
     }
 
     @Test
@@ -393,8 +416,8 @@ class GazetteResendsTest extends AbstractPostgresContainerTest {
         jdbc.update("INSERT INTO deedpoll_gazette_notice_batch "
             + "VALUES (?, now() - interval '2 days', ?, 'Sender', ?, ?)",
             batch, SUBJECT, UUID.randomUUID(), adults + minors);
-        addKind(batch, "adult", adults);
-        addKind(batch, "minor", minors);
+        addKind(batch, "adult-not-referred", adults);
+        addKind(batch, "minor-not-referred", minors);
         return batch;
     }
 
@@ -409,7 +432,7 @@ class GazetteResendsTest extends AbstractPostgresContainerTest {
                 INSERT INTO deedpoll_deedpoll (id, "modifiedOn", type, state, "dateEnroled", "displayReference",
                     "dateNoticeSentToLondonGazette")
                 VALUES (?, now(), ?::"DeedPollType", 'Enroled', '2026-01-01', ?, now() - interval '2 days')
-                """, id, kind.equals("adult") ? "Adult" : "Minor", "reference-" + id);
+                """, id, kind.startsWith("adult") ? "Adult" : "Minor", "reference-" + id);
             jdbc.update("INSERT INTO deedpoll_gazette_request_case VALUES (?, ?, ?, ?)",
                 batch, id, "reference-" + id, kind);
             jdbc.update("INSERT INTO deedpoll_gazette_notice_batch_case VALUES (?, ?, ?)",
@@ -426,8 +449,8 @@ class GazetteResendsTest extends AbstractPostgresContainerTest {
         }
         jdbc.update("INSERT INTO deedpoll_gazette_request_file VALUES (?, ?, ?, ?, ?, ?)",
             batch, kind, "gazette-" + kind + ".xlsx", count, bytes.length, hash);
-        jdbc.update("INSERT INTO deedpoll_gazette_request_file_content VALUES (?, ?, ?, ?, now() + interval '88 days')",
-            batch, kind, bytes, hash);
+        jdbc.update("INSERT INTO deedpoll_gazette_request_file_content "
+            + "VALUES (?, ?, ?, ?, now() + interval '88 days', 'Stored23Password')", batch, kind, bytes, hash);
     }
 
     private static <T> List<T> race(Callable<T> first, Callable<T> second) throws Exception {

@@ -235,9 +235,7 @@ notify:
   # is the unit Notify documents the retention period in.
   document-retention-weeks: ${NOTIFY_DOCUMENT_RETENTION_WEEKS:}
   templates:
-    gazette-adult: ${NOTIFY_TEMPLATE_GAZETTE_ADULT:DEED_POLL_PLACEHOLDER}
-    gazette-minor: ${NOTIFY_TEMPLATE_GAZETTE_MINOR:DEED_POLL_PLACEHOLDER}
-    gazette-mixed: ${NOTIFY_TEMPLATE_GAZETTE_MIXED:DEED_POLL_PLACEHOLDER}
+    gazette: ${NOTIFY_TEMPLATE_GAZETTE:DEED_POLL_PLACEHOLDER}
     # The Notify template UUID, which differs per environment and so is configuration rather than a constant
     # in Java. DEED_POLL_PLACEHOLDER is the same literal deedpoll.ccd.case-type-id uses, so one grep lists
     # every external identifier this service is still waiting on. With it set, Notify answers a preview with
