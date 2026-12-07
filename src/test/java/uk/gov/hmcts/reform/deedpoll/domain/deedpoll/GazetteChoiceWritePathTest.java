@@ -204,6 +204,16 @@ class GazetteChoiceWritePathTest extends AbstractPostgresContainerTest {
     }
 
     @Test
+    @DisplayName("a stored tick for the removed Applicant Email option 27 is still accepted on a write")
+    void removedEmailOptionIsStillAccepted() {
+        String id = created("type", "Adult");
+
+        update(id, "gazettePublication", "Customise", "gazetteDetails", List.of(5, 27));
+
+        assertThat(deedPolls.findById(id).orElseThrow().isGazetteCustomised()).isTrue();
+    }
+
+    @Test
     @DisplayName("Customise with nothing ticked is refused even when the type has no sheet or is not yet known")
     void customiseWithNothingTickedIsRefusedWithoutAUsableType() {
         assertThatThrownBy(() -> created("gazettePublication", "Customise"))

@@ -2,7 +2,7 @@
 
 ## Overview
 
-Status: not started. Stacked on `fix/gazette-no-open-password` (api#299): start from that branch, and open the PR
+Status: complete. Stacked on `fix/gazette-no-open-password` (api#299): start from that branch, and open the PR
 against `master` only after #299 has merged (or against its branch until then).
 
 The business confirmed (2026-12-07) that the London Gazette does not need the applicant's email address (ADR-0014 in

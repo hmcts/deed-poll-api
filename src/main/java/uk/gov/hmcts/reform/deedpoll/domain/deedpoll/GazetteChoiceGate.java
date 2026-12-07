@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Write-path gate for the Gazette publication choice and the details ticked under Customise.
@@ -68,6 +69,9 @@ final class GazetteChoiceGate {
         return patch;
     }
 
+    /** The Applicant Email option, no longer a sheet column: a stored tick stays valid and is ignored (ADR-0014). */
+    private static final int REMOVED_EMAIL_OPTION = 27;
+
     /**
      * The refusals for the merged record, empty when it is acceptable.
      *
@@ -77,7 +81,8 @@ final class GazetteChoiceGate {
      */
     static List<FieldError> errors(ValidationInput merged) {
         List<FieldError> errors = new ArrayList<>();
-        Set<Integer> known = GazettePublicationRule.usableDetails(DeedPollType.Adult);
+        Set<Integer> known = new TreeSet<>(GazettePublicationRule.usableDetails(DeedPollType.Adult));
+        known.add(REMOVED_EMAIL_OPTION);
         if (!known.containsAll(details(merged))) {
             errors.add(new FieldError("gazetteDetails", UNKNOWN_DETAIL));
         } else if (choice(merged) == GazettePublication.Customise) {
