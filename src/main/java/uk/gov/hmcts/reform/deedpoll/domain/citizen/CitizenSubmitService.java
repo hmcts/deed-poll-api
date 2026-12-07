@@ -42,7 +42,8 @@ import java.util.UUID;
  * earlier submission (the same reference, nothing re-verified, nothing created); the creation switch; the answers
  * mapped and the case checked complete, both refused 400 naming fields before any payment is asked about; the
  * {@link PaymentGate}; and then one transaction that locks the draft, rechecks it, creates the case through
- * {@link DeedPollService#createDeedPoll}, records the payment evidence and marks the draft submitted. The CCD link and
+ * {@link DeedPollService#createDeedPoll}, records the payment evidence, queues the confirmation email and marks the
+ * draft submitted. The CCD link and
  * the outbox drain run after that commits, outside any transaction, and never change the answer.
  *
  * <p><strong>Nothing here may run inside a caller's transaction</strong>: the gate is remote and the link must see a
@@ -61,6 +62,8 @@ public class CitizenSubmitService {
     private final DeedPollRepository cases;
     private final CcdLinkOnCreate ccdLink;
     private final NotificationOutbox outbox;
+    private final CitizenConfirmationTransactions confirmations;
+    private final CitizenConfirmationDelivery confirmationDelivery;
     private final ObjectMapper json;
     private final TransactionTemplate transaction;
     private final boolean creationEnabled;
@@ -68,7 +71,8 @@ public class CitizenSubmitService {
     public CitizenSubmitService(CitizenApplicationRepository drafts, CitizenSubmissionRepository submissions,
                                 PaymentGate gate, DeedPollService deedPolls, DeedPollRepository cases,
                                 CcdLinkOnCreate ccdLink,
-                                NotificationOutbox outbox, ObjectMapper json,
+                                NotificationOutbox outbox, CitizenConfirmationTransactions confirmations,
+                                CitizenConfirmationDelivery confirmationDelivery, ObjectMapper json,
                                 PlatformTransactionManager transactions,
                                 @Value("${deedpoll.cases.creation-enabled:true}") boolean creationEnabled) {
         this.drafts = drafts;
@@ -78,6 +82,8 @@ public class CitizenSubmitService {
         this.cases = cases;
         this.ccdLink = ccdLink;
         this.outbox = outbox;
+        this.confirmations = confirmations;
+        this.confirmationDelivery = confirmationDelivery;
         this.json = json;
         this.transaction = new TransactionTemplate(transactions);
         this.creationEnabled = creationEnabled;
@@ -181,6 +187,8 @@ public class CitizenSubmitService {
         if (!recorded) {
             throw paymentUsed();
         }
+        // The confirmation commits with the case or not at all; it is sent only after this transaction commits.
+        confirmations.enqueue(created.getId());
         drafts.markSubmitted(draftId, uid, created.getId());
         return new Created(new Submitted(created.getDisplayReference(), true), created.getId());
     }
@@ -207,6 +215,12 @@ public class CitizenSubmitService {
             outbox.drain();
         } catch (RuntimeException failure) {
             log.warn("The outbox drain after a citizen's submit failed: {}", failure.getClass().getSimpleName());
+        }
+        try {
+            confirmationDelivery.drain();
+        } catch (RuntimeException failure) {
+            log.warn("The confirmation drain after a citizen's submit failed: {}",
+                failure.getClass().getSimpleName());
         }
     }
 

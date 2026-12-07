@@ -180,9 +180,9 @@ git diff --check
   stated in it (the published citizen spec omitted them for drafts; do not repeat that).
 
 ### Task 4: The confirmation email
-- [ ] Decide and implement the dispatch and visibility design (decision 15), then the notification kind, its personalisation, the template-id property, and the enqueue inside the submit's transaction
+- [x] Decide and implement the dispatch and visibility design (decision 15), then the notification kind, its personalisation, the template-id property, and the enqueue inside the submit's transaction
   (decisions 5 to 7). Not in `EmailTemplate`; a test proves it is not offered in the caseworker email types or the spec.
-- [ ] Tests: queued exactly once with the correspondence address; nothing queued on a refused or rolled-back submit; a replayed
+- [x] Tests: queued exactly once with the correspondence address; nothing queued on a refused or rolled-back submit; a replayed
   submit and a replayed drain send one; an unprovisioned template reports unprovisioned and does not send.
 
 ### Task 5: Docs

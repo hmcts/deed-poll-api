@@ -85,7 +85,7 @@ class NotifyConfigurationTest {
                         expected.put(kind.templateKey(), "DEED_POLL_PLACEHOLDER");
                     }
                 }
-                for (String key : java.util.List.of("gazette")) {
+                for (String key : java.util.List.of("gazette", "citizen-confirmation")) {
                     expected.put(key, "DEED_POLL_PLACEHOLDER");
                 }
                 assertThat(properties.templates()).containsExactlyInAnyOrderEntriesOf(expected);

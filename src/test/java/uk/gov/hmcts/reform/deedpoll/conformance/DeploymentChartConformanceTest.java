@@ -295,7 +295,8 @@ class DeploymentChartConformanceTest {
         Map<String, Object> environment = (Map<String, Object>) java.get("environment");
         assertThat(environment)
             .containsEntry("REFERRAL_UNASSIGN_ENABLED", "false")
-            .containsEntry("MASTER_EMAILS_ENABLED", "false");
+            .containsEntry("MASTER_EMAILS_ENABLED", "false")
+            .containsEntry("CITIZEN_CONFIRMATION_DRAIN_ENABLED", "false");
     }
 
     @SuppressWarnings("unchecked")

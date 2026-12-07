@@ -273,6 +273,10 @@ notify:
     # digest is retired and has no key.
     master-referral-sent: ${NOTIFY_TEMPLATE_MASTER_REFERRAL_SENT:DEED_POLL_PLACEHOLDER}
     master-referral-reminder: ${NOTIFY_TEMPLATE_MASTER_REFERRAL_REMINDER:DEED_POLL_PLACEHOLDER}
+    # The confirmation a citizen is emailed once their paid application is a case (plan 20261207, Task 4). Not an
+    # EmailTemplate member: CitizenConfirmationTransactions carries the key. Personalisation is `reference` and
+    # `applicant_name` only; it needs no reply-to and carries no document. Unprovisioned reads as a visible skip.
+    citizen-confirmation: ${NOTIFY_TEMPLATE_CITIZEN_CONFIRMATION:DEED_POLL_PLACEHOLDER}
 
 ccd:
   decentralised-runtime:
@@ -313,6 +317,12 @@ deedpoll:
     # build if any other values file does. Never set it in prod.
     payment:
       stand-in: ${CITIZEN_PAYMENT_STAND_IN:false}
+    # The confirmation email's ledger drain (plan 20261207, Task 4), beside the drain each submit runs after commit.
+    # Switched off only by tests, which run it explicitly. Nothing is sent while citizen-confirmation above is
+    # unprovisioned: its rows are written Skipped.
+    confirmation:
+      drain-enabled: ${CITIZEN_CONFIRMATION_DRAIN_ENABLED:true}
+      drain-interval: ${CITIZEN_CONFIRMATION_DRAIN_INTERVAL:PT1M}
     # Deletes citizens' drafts past their expires_at (CitizenDraftExpiry, plan 20261202-citizen-2a-api-drafts). On by
     # default: reads already refuse an expired draft, and this makes it permanent.
     draft-expiry:
