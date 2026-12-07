@@ -62,7 +62,7 @@ class GazetteLedgerUpgradeTest {
     }
 
     @Test
-    void fourGroupMigrationKeepsLegacyFilesAndRequiresAPasswordForNewKinds() {
+    void fourGroupMigrationKeepsLegacyFilesAndRequiresAPasswordUntilV61() {
         String url = ContainerDatabase.awaitJdbcUrl(POSTGRES);
         var source = new DriverManagerDataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword());
         Flyway.configure().dataSource(source).cleanDisabled(false).load().clean();
@@ -111,6 +111,47 @@ class GazetteLedgerUpgradeTest {
         assertThatThrownBy(() -> jdbc.update("INSERT INTO deedpoll_gazette_request_file "
             + "VALUES (?, 'adult-other', 'gazette-adult-other.xlsx', 1, 1, repeat('a', 64))", other))
             .isInstanceOf(DataAccessException.class);
+    }
+
+    @Test
+    void plainFilesMigrationAllowsANullPasswordAndLeavesLegacyRowsUntouched() {
+        String url = ContainerDatabase.awaitJdbcUrl(POSTGRES);
+        var source = new DriverManagerDataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword());
+        Flyway.configure().dataSource(source).cleanDisabled(false).load().clean();
+        Flyway.configure().dataSource(source).locations("classpath:db/migration").target("60").load().migrate();
+        var jdbc = new JdbcTemplate(source);
+        jdbc.update("INSERT INTO deedpoll_deedpoll (id, \"modifiedOn\") VALUES ('g-one', now())");
+        UUID legacy = batch(jdbc, 1, 0);
+        jdbc.update("INSERT INTO deedpoll_gazette_request_case VALUES (?, 'g-one', 'ref', 'adult')", legacy);
+        file(jdbc, legacy, "adult", new byte[] {1, 2, 3});
+        UUID refused = batch(jdbc, 1, 0);
+        jdbc.update("INSERT INTO deedpoll_gazette_request_case VALUES (?, 'g-one', 'ref', 'adult-not-referred')",
+            refused);
+        byte[] encrypted = {5, 5, 5};
+        file(jdbc, refused, "adult-not-referred", encrypted);
+        jdbc.update("INSERT INTO deedpoll_gazette_request_file_content "
+            + "(batch_id, kind, content, sha256, expires_at, file_password) "
+            + "VALUES (?, 'adult-not-referred', ?, encode(sha256(?::bytea), 'hex'), now(), 'old-secret')",
+            refused, encrypted, encrypted);
+
+        var upgrade = Flyway.configure().dataSource(source).locations("classpath:db/migration").target("61").load();
+        assertThat(upgrade.migrate().migrationsExecuted).isOne();
+        upgrade.validate();
+
+        assertThat(jdbc.queryForObject("SELECT file_password FROM deedpoll_gazette_request_file_content "
+            + "WHERE batch_id = ?", String.class, refused)).isEqualTo("old-secret");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_gazette_request_file_content", Integer.class))
+            .isEqualTo(2);
+
+        UUID fresh = batch(jdbc, 0, 1);
+        jdbc.update("INSERT INTO deedpoll_gazette_request_case VALUES (?, 'g-one', 'ref', 'minor-referred')", fresh);
+        byte[] plain = {'P', 'K', 3, 4};
+        file(jdbc, fresh, "minor-referred", plain);
+        jdbc.update("INSERT INTO deedpoll_gazette_request_file_content "
+            + "(batch_id, kind, content, sha256, expires_at) "
+            + "VALUES (?, 'minor-referred', ?, encode(sha256(?::bytea), 'hex'), now())", fresh, plain, plain);
+        assertThat(jdbc.queryForObject("SELECT file_password FROM deedpoll_gazette_request_file_content "
+            + "WHERE batch_id = ?", String.class, fresh)).isNull();
     }
 
     private static UUID batch(JdbcTemplate jdbc, int adults, int minors) {

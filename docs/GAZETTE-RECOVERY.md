@@ -1,6 +1,6 @@
 # Gazette delivery and recovery
 
-A batch sends one email with up to four password-protected spreadsheet download links: adults referred,
+A batch sends one email with up to four plain spreadsheet download links: adults referred,
 adults not referred, minors referred and minors not referred, one per non-empty group.
 `Sent` means Notify accepted the email, not that LG received or published it. The
 batch UUID is the Notify reference and the identifier to use for investigation.
@@ -19,15 +19,16 @@ Preview and new admission need it plus:
 
 The template's placeholders are exactly `case_count`, `adult_referred_spreadsheet`,
 `adult_not_referred_spreadsheet`, `minor_referred_spreadsheet`,
-`minor_not_referred_spreadsheet` and `password`. A group with cases is a download link;
+`minor_not_referred_spreadsheet`; there is no `password` placeholder. A group with cases is a download link;
 a group with none is the text `None in this batch` and has no file. A case is referred
 when the latest directed referral was Approved (a migrated case with no directed referral
-follows its own `masterDecision`). The password is random per batch, one for all its files,
-and is frozen with them in `file_password`; a resend carries it, never a new one. It is
-never logged, audited or published. **Accepted limitation:** it travels in the same email as the
-links, so it does not protect against access to that mailbox; a separate channel is a later change.
-Resend of a batch sent before this change (legacy `adult`/`minor` files, unencrypted, no password)
-is refused `FILES_UNAVAILABLE`. The initial subject is “Enrolled deed polls for
+follows its own `masterDecision`). The files are plain `.xlsx`: no encryption and no
+password anywhere. GOV.UK Notify refuses an open-password workbook (`400 Unsupported file type
+'application/encrypted'`), and the business accepted that Notify's download link, its email-confirmation step
+and its expiry are protection enough (ADR-0014 in deed-poll-documentation). Never send anything but `.xlsx`.
+`file_password` (V60) stays as an unused nullable column and V61 drops its check; batches
+refused on AAT while files were encrypted are not `Sent` and are never resent.
+Resend of a batch sent before four groups (legacy `adult`/`minor` files) is refused `FILES_UNAVAILABLE`. The initial subject is “Enrolled deed polls for
 publication in The London Gazette”; copy remains editable in Notify. The wording
 draft is `deed-poll-documentation/plans/active/gazette-email-wording.md`. The court
 reply-to mailbox is `kbdeedspoll@justice.gov.uk`; it is not the LG recipient default.
@@ -44,7 +45,7 @@ AAT test value, not an agreed production retention policy.
 Before enabling delivery, record the provisioned identifiers, retention decision,
 monitored support team/escalation contact, evidence-access/retention policy and
 external review. Validate all four groups using synthetic cases and a controlled
-test recipient, including every download link, decryption with the emailed password and recipient email confirmation.
+test recipient, including every download link, opening each file with no password and recipient email confirmation.
 Confirm that deployment egress permits direct HTTPS to Notify and cannot replay
 POSTs. No explicit/ambient JVM HTTP proxy is used by the Gazette transport. Local
 WireMock evidence does not prove deployed egress behaviour or provision templates.
