@@ -133,12 +133,14 @@ public class CitizenApplicationRepository {
 
     /**
      * Marks a draft submitted, linking it to the case it became. Called in the submit's transaction, after
-     * {@link #findForUpdate} locked the row; a submitted draft is hidden from every read and write above and is
+     * {@link #findForUpdate} locked the row; a submitted draft is hidden from every read and write above, its
+     * answers are cleared (they now live on the case, and application deletion would not reach them), and it is
      * left to expire (the {@code deedpoll_citizen_submission} record, not this row, is the durable link).
      */
     public void markSubmitted(UUID id, String ownerUid, String deedPollId) {
         jdbc.update("""
-            UPDATE deedpoll_citizen_application SET submitted_at = now(), deed_poll_id = ?::uuid, updated_at = now()
+            UPDATE deedpoll_citizen_application SET submitted_at = now(), deed_poll_id = ?::uuid, updated_at = now(),
+                   answers = '{}'::jsonb, progress = '[]'::jsonb, citizenship = NULL
              WHERE id = ? AND owner_uid = ? AND submitted_at IS NULL
             """, deedPollId, id, ownerUid);
     }
