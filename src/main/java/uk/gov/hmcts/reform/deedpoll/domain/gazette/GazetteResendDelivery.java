@@ -68,6 +68,8 @@ public class GazetteResendDelivery {
         try {
             receipt = notify.send(view, prepared);
         } catch (GazetteNotify.Failure failed) {
+            // The number only, never Notify's body: see GazetteDelivery.
+            log.warn("Gazette resend {} was not accepted by Notify: status {}", resend.id(), failed.status());
             settle(resend.id(), () -> {
                 if (NotificationFailure.classify(failed.status()) == NotificationFailure.TECHNICAL) {
                     resends.uncertain(claim);
