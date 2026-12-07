@@ -93,6 +93,13 @@ SHA-256s, synthetic expected samples and tests updated; new tests for no email i
 
 ### Task 2: Docs and the final gate
 
-- [ ] Update the docs listed in Design.
-- [ ] Final gate: the full validation commands with the forced test rerun, counts recorded from the XML. Write a
+- [x] Update the docs listed in Design.
+- [x] Final gate: the full validation commands with the forced test rerun, counts recorded from the XML. Write a
   "Done as" note per task, including the admin finding from Design.
+
+Done as: CLAUDE.md and docs/GAZETTE-RECOVERY.md updated (README.md gives no Gazette column counts). Final gate with forced
+rerun from the XML: test 6085 tests, 0 failures, 0 errors, 1 skipped; integration 32 tests, 0 failures, 0 errors,
+0 skipped; checkstyle OK; git diff --check clean. Admin finding: the clone at
+.../cft-workspace/deed-poll-admin has no gazetteDetails or customise-publication screen at all (older than this
+feature), so whether a released admin offers option 27 as a tick could not be confirmed there; check admin's
+customise-publication screen before release, since a tick for 27 now does nothing.
