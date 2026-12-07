@@ -60,8 +60,16 @@ final class GazetteChoiceGate {
             }
             case Customise -> {
                 List<Integer> usable = usable(merged);
-                if (usable != null && !usable.equals(ticked)) {
-                    patch.put("gazetteDetails", usable);
+                if (usable != null) {
+                    // The removed option 27 stays a valid stored tick (ADR-0014): keep it, or the stored
+                    // record would become Customise with nothing ticked and refuse the next edit.
+                    List<Integer> kept = new ArrayList<>(usable);
+                    if (ticked.contains(REMOVED_EMAIL_OPTION)) {
+                        kept.add(REMOVED_EMAIL_OPTION);
+                    }
+                    if (!kept.equals(ticked)) {
+                        patch.put("gazetteDetails", kept);
+                    }
                 }
             }
             default -> throw new IllegalStateException();
@@ -87,7 +95,10 @@ final class GazetteChoiceGate {
             errors.add(new FieldError("gazetteDetails", UNKNOWN_DETAIL));
         } else if (choice(merged) == GazettePublication.Customise) {
             List<Integer> usable = usable(merged);
-            if ((usable == null ? details(merged) : usable).isEmpty()) {
+            // A stored tick for the removed option 27 stays valid (ADR-0014), so it must not make an existing
+            // customised case uneditable even though it publishes nothing.
+            boolean legacyTick = details(merged).contains(REMOVED_EMAIL_OPTION);
+            if (!legacyTick && (usable == null ? details(merged) : usable).isEmpty()) {
                 errors.add(new FieldError("gazetteDetails", NOTHING_TICKED));
             }
         }
