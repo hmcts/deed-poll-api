@@ -186,7 +186,7 @@ git diff --check
   submit and a replayed drain send one; an unprovisioned template reports unprovisioned and does not send.
 
 ### Task 5: Docs
-- [ ] `CLAUDE.md`, `README.md`, `docs/CITIZEN-ANSWER-MAPPING.md`, a short `docs/CITIZEN-SUBMIT.md` (the order, the seam, the
+- [x] `CLAUDE.md`, `README.md`, `docs/CITIZEN-ANSWER-MAPPING.md`, a short `docs/CITIZEN-SUBMIT.md` (the order, the seam, the
   stand-in, prod off, what web must change), the chart values and `docs/DEPLOYMENT.md` note; the note at the top of
   `unpaid-online-applications.md`. List in the PR what web, GOV.UK Pay onboarding and the template text each still need.
 

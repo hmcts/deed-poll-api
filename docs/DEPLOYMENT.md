@@ -125,6 +125,13 @@ web:
         memory: 1Gi
 ```
 
+### Citizen submit settings
+
+`CITIZEN_PAYMENT_STAND_IN` is true only in AAT (and so in a Jenkins preview) and false everywhere else; with it false the
+payment gate refuses every citizen submit with a 503. `CASE_CREATION_ENABLED` is off in prod, which also refuses submits.
+`NOTIFY_TEMPLATE_CITIZEN_CONFIRMATION` stays `DEED_POLL_PLACEHOLDER` until the template exists, and the confirmation is then
+skipped. Migrations V61 and V62 add the submission and confirmation tables. See `docs/CITIZEN-SUBMIT.md`.
+
 ## Database Migrations
 
 Database migrations are handled by the `postgres` application:

@@ -441,6 +441,11 @@ under the `CitizenAuthorization` and `ServiceAuthorization` security schemes, ra
 (`docs/RATE-LIMITS.md`) and audited as `CITIZEN_DRAFT_CREATED`, `_DELETED` and `_EXPIRED`, field names only. An ArchUnit rule (`NamespaceSeparationSecurityTest`) is what stops a later plan
 sharing a caseworker DTO into it.
 
+A sixth operation, `POST /citizen/applications/{id}/submit`, turns a paid draft into a case and queues one confirmation
+email on its own ledger. Payment is a fail-closed seam (`PaymentGate`) with a stand-in in AAT and preview only; prod
+stays off. See [docs/CITIZEN-SUBMIT.md](docs/CITIZEN-SUBMIT.md) and
+[docs/CITIZEN-ANSWER-MAPPING.md](docs/CITIZEN-ANSWER-MAPPING.md).
+
 ## Authentication
 
 Every route requires a forwarded IDAM bearer token except a short infrastructure allowlist — `/`,
