@@ -196,3 +196,5 @@ git diff --check
   one queued confirmation to the correspondence email; sent only after commit; a repeat creates nothing and sends nothing more.
 - With no payment gate configured or creation off (prod), every submit refuses safely and writes nothing.
 - Every validation command green; the mapping table and email wording ready for Steve to review in the PR.
+
+Note: the stand-in criterion above is met in tests only; no deployed path records a stand-in payment, so AAT submits return 402 until one is added.

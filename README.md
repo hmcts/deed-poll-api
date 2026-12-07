@@ -333,6 +333,7 @@ so provisioning it later sends no backlog.
 | `MASTER_REMINDER_INTERVAL_CHECK` | `PT15M` | How often the reminder job looks for reminders due |
 | `MASTER_EMAIL_DRAIN_INTERVAL` | `PT1M` | How often the ledger's pending rows are sent |
 | `NOTIFY_TEMPLATE_MASTER_REFERRAL_SENT` | `DEED_POLL_PLACEHOLDER` | The sent email's Notify template id |
+| `NOTIFY_TEMPLATE_CITIZEN_CONFIRMATION` | `DEED_POLL_PLACEHOLDER` | The citizen submit confirmation's Notify template id; unprovisioned, the confirmation is skipped |
 | `NOTIFY_TEMPLATE_MASTER_REFERRAL_REMINDER` | `DEED_POLL_PLACEHOLDER` | The reminder's Notify template id |
 | `ADMIN_BASE_URL` | empty | The admin host the emails' My referrals link points at |
 
@@ -538,6 +539,8 @@ An outage leaves records `Pending` and retrying for about 8.5 hours before `Need
 | `IDAM_CLIENT_ID`, `IDAM_CLIENT_SECRET`, `IDAM_CLIENT_REDIRECT_URI` | empty | the OAuth client for that grant |
 | `DEED_POLL_SYSTEM_USERNAME`, `DEED_POLL_SYSTEM_PASSWORD` | empty | the system user; an empty one is refused |
 | `CASE_CREATION_ENABLED` | `true` (the chart sets `false` in prod) | whether `POST /caseworker/cases` creates a case and allocates its reference; off answers 409 and writes nothing. Off in prod (the Power App allocates from 00001 each year, and this service's counter started there too). Re-enabling it waits on `REFERENCE_SERIAL_FLOOR` being deployed to prod and checked against the Power App's current maximum serial for this year and last. Deploy enabled API before enabling the matching Admin button/form switch |
+| `CITIZEN_PAYMENT_STAND_IN` | `false` (the chart sets `true` in AAT only) | selects the non-production citizen payment stand-in; never set it elsewhere. With it false every citizen submit is refused 503 |
+| `CITIZEN_CONFIRMATION_DRAIN_ENABLED` / `CITIZEN_CONFIRMATION_DRAIN_INTERVAL` | `true` / `PT1M` | the timer that sends the citizen submit confirmations (off in the Jenkins preview) |
 | `REFERENCE_SERIAL_FLOOR` | `50001` (the chart sets `50001` everywhere) | the first serial of each year this service allocates, and the lowest it ever allocates, so its references never duplicate the Power App's, which start at 00001. 1 to 99999, or the service refuses to start. Allocation is one upsert, `GREATEST(lastSerial + 1, floor)`, so an existing year's row below the floor moves straight to it; a serial past 99999 is refused with 409 and nothing written |
 | `DEED_POLL_SYSTEM_TOKEN_MAX_AGE` | `PT30M` | the longest the system user's token is reused (it is refreshed a minute before IDAM's `expires_in` anyway); `PT0S` asks IDAM on every call |
 | `IDAM_S2S_AUTH_URL`, `DEED_POLL_API_S2S_SECRET`, `S2S_SERVICE_NAME` | `http://localhost:4502`, empty, `deed_poll_api` | outbound S2S, for calls to data-store |

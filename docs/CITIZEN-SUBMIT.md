@@ -1,6 +1,6 @@
 # Citizen submit and confirmation
 
-Plan `docs/plans/20261207-citizen-submit-and-confirmation.md` (Steve, 2026-12-07). The journey is: complete the
+Plan `docs/plans/completed/20261207-citizen-submit-and-confirmation.md` (Steve, 2026-12-07). The journey is: complete the
 application, pay, submit, and the application is confirmed and in the admin queue. A case is never created unpaid, so
 `docs/plans/unpaid-online-applications.md`'s lifecycle does not apply to this route.
 
@@ -12,7 +12,7 @@ application, pay, submit, and the application is confirmed and in the admin queu
    about. `DeedPollService`'s own refusal is mapped to the same 503.
 4. Map the answers (`docs/CITIZEN-ANSWER-MAPPING.md`), check the correspondence email and the existing submission
    completeness rules: 400 naming fields only, before any payment is verified and before anything is written.
-5. `PaymentGate.verify(uid, draftId)`. A refusal is 409/503 as decision 11 states; a request never carries evidence.
+5. `PaymentGate.verify(uid, draftId)`. A refusal is 402 (no acceptable payment), 409 (`PAYMENT_ALREADY_USED`) or 503 (gate not onboarded), as decision 11 states; a request never carries evidence.
 6. One transaction: the case (`DeedPollService.createDeedPoll`, so it gets a reference), `deedpoll_citizen_submission`
    (V61: payment evidence, origin `Online`, draft-to-case link), the draft marked submitted, and the confirmation row
    (V62). Any failure rolls back all of it.
@@ -48,7 +48,7 @@ successful, is for exactly the fee the api expects, is in GBP, and is bound to t
 
 Its own ledger, `deedpoll_citizen_confirmation`, beside `deedpoll_master_email`; not `EmailTemplate`, so it is in no
 case history, Email tab, selectable type or published spec. One row per case. It is sent to the correspondence email in
-the draft's answers, read from the case at send time (the row holds no address). Template id
+the draft's answers, read from the case at send time (the row holds no address), so a retry after a caseworker edits the case's email goes to the new address. Template id
 `NOTIFY_TEMPLATE_CITIZEN_CONFIRMATION` (`DEED_POLL_PLACEHOLDER` until provisioned: the row is written `Skipped`, so
 provisioning later never sends a backlog). Personalisation is `reference` and `applicant_name`. An unknown outcome is
 never resent (ADR-0007). No case note is written for it. Suggested template text:
@@ -62,7 +62,7 @@ A timer drains the ledger: `CITIZEN_CONFIRMATION_DRAIN_ENABLED` (default true, o
 ## What web must change
 
 Pay before submitting (today web submits, then asks for the fee, then pays, against the mock), apply the same
-completeness check before sending the citizen to pay, and handle 400 (fields), 409 `PAYMENT_ALREADY_USED`, and 503.
+completeness check before sending the citizen to pay, and handle 400 (fields), 402 (no acceptable payment), 404 (unknown, expired or another citizen's draft), 409 `PAYMENT_ALREADY_USED`, and 503 (creation off or gate not onboarded). A replay answers 200.
 
 ## Still needed outside this repo
 
