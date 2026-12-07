@@ -39,6 +39,8 @@ successful, is for exactly the fee the api expects, is in GBP, and is bound to t
   preview) and nowhere else; `DeploymentChartConformanceTest` fails any other values file that sets it. It reads a payment
   recorded for a (citizen, draft) pair in `StandInPayments` (memory, per pod), so there is no free-text reference a tester
   can use against someone else's draft. The case's payment evidence is flagged `payment_stand_in`.
+  Nothing in the deployed service calls `StandInPayments.record` yet (plan decision 12 allows a test helper or a later
+  stand-in-only setup endpoint), so in a deployed AAT pod every submit is refused with 402 until such a path is added.
 - Prod stays off: creation is disabled and no real gate exists. Re-enabling needs Steve, the serial range deployed and a
   real `PaymentGate`.
 
