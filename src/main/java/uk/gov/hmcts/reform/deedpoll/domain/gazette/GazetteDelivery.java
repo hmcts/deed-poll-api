@@ -63,6 +63,9 @@ public class GazetteDelivery {
         try {
             receipt = notify.send(row, prepared);
         } catch (GazetteNotify.Failure failed) {
+            // The number only, never Notify's body (it can echo personalisation): without it the ledger's
+            // PROVIDER_REFUSED covers 400, 403 and 429 alike and a refusal cannot be diagnosed.
+            log.warn("Gazette batch {} was not accepted by Notify: status {}", row.id(), failed.status());
             settle(row.id(), () -> {
                 if (NotificationFailure.classify(failed.status()) == NotificationFailure.TECHNICAL) {
                     ledger.uncertain(claim);

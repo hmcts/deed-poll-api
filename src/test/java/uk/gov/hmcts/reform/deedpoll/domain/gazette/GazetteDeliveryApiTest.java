@@ -5,12 +5,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
@@ -200,7 +203,9 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
 
     @ParameterizedTest
     @ValueSource(ints = {400, 403, 429, 500, 502, 503, 408, 401})
-    void providerRefusalsAndAmbiguityAreTerminalAndNeverAutomaticallyRetried(int code) throws Exception {
+    @ExtendWith(OutputCaptureExtension.class)
+    void providerRefusalsAndAmbiguityAreTerminalAndNeverAutomaticallyRetried(int code, CapturedOutput output)
+        throws Exception {
         NOTIFY.stubSendStatus(code);
         String id = ready("Adult");
         GazettePreview preview = previews.preview(DELIVERY_MANAGER, List.of(id));
@@ -211,6 +216,8 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
             .andExpect(jsonPath("$.failureCode").value(refused ? "PROVIDER_REFUSED" : "SEND_OUTCOME_UNKNOWN"));
         submit(key, preview, id).andExpect(status().isOk()).andExpect(jsonPath("$.state").value(state));
         recovery.recover();
+        // The status is logged (only that number), so a refusal can be told apart from another in the log.
+        assertThat(output.getAll()).contains("was not accepted by Notify: status " + code);
         assertThat(NOTIFY.emailRequests()).hasSize(1);
         assertThat(requests.reserved(id)).isEqualTo(!refused);
         assertThat(cases.findById(id).orElseThrow().getDateNoticeSentToLondonGazette()).isNull();
