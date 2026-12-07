@@ -2,7 +2,7 @@
 
 ## Overview
 
-Status: not started.
+Status: implemented.
 
 #297 encrypts each of the four Gazette spreadsheets with a per-batch password and puts the password in the email.
 GOV.UK Notify refuses an open-password `.xlsx` (`400 Unsupported file type 'application/encrypted'`), so on AAT every
@@ -95,7 +95,14 @@ environment) and records the counts from the XML, not from Gradle's summary.
 
 ### Task 2: Docs and the final gate
 
-- [ ] Update the docs listed in Design.
-- [ ] Final gate: the full validation commands with the forced test rerun, counts recorded from the XML. Write a
+- [x] Update the docs listed in Design.
+- [x] Final gate: the full validation commands with the forced test rerun, counts recorded from the XML. Write a
   "Done as" note per task, and list for Steve: the template line to remove, and the AAT re-test (seeded cases need the
   admin review checklist before selection).
+
+### Done as
+
+- Task 1: V61 drops the password check; the password and `GazetteWorkbookProtection` are gone; tests open the bytes directly and check the `PK` signature.
+- Task 2: docs updated (GAZETTE-RECOVERY, CLAUDE.md, README, gazette-templates README, a status note on the four-spreadsheets plan). Gate: unit 6084 tests, 2 skipped, 0 failures; integration 32, 0 failures; checkstyle OK; git diff --check clean.
+
+For Steve: remove the password line from the Notify template; on AAT re-test with seeded cases, which need the admin review checklist before selection.
