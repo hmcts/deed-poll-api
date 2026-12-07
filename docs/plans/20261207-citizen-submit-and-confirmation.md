@@ -48,7 +48,8 @@ documents.
   check what `NotificationOutbox` rows need (kind, recipient, personalisation, idempotency key) before choosing.
 - The web journey's answer field names (what a draft's `answers` holds) are in deed-poll-web
   `libs/deed-poll-journey/src/journey/pages/*.ts` (40 files), read with
-  `git -C ../deed-poll-web show origin/master:<path>` (the clone is a sibling at the workspace root). The correspondence
+  `git -C /Users/steve.newman/Documents/GitHub/deed-poll-admin-workspace/cft-workspace/deed-poll-web show origin/master:<path>`
+  (the web clone is at the workspace root, not beside this worktree). The correspondence
   email field is `submittersemailaddress_email_1`.
 - Migrations: the highest is V60 at the time of writing. Take the **next free number when you write it**; never edit a V-file
   once it has deployed (a preview migrates AAT's database) and never reserve a number.
@@ -103,6 +104,42 @@ documents.
     already-submitted draft is not an error: see decision 3); `503` when creation is off or no payment gate is configured. Never log an answer, a
     `uid`, an email address, a name or a payment reference beyond its last four characters.
 
+12. **Payment evidence and the stand-in's input (review, Pip).** `PaymentGate.verify(citizenUid, draftId)` is the contract; a
+    request never carries evidence. A real gate must confirm: payment status successful, amount equals the fee the api expects,
+    currency GBP, and the payment is bound to this citizen and this draft. State that contract in `PaymentGate`'s javadoc and
+    `docs/CITIZEN-SUBMIT.md`; test refusals for each mismatch against the stand-in's recorded payments. The stand-in has no
+    free-text reference: it reads a recorded stand-in payment (a table or in-memory store, created only through a
+    non-production setup path, e.g. a test helper, or a stand-in-only endpoint that exists solely while the stand-in property is
+    true and is bound to the caller's citizen and a draft id) so a tester cannot invent evidence for someone else's draft.
+13. **A complete application is checked before payment (review, Pip).** `createDeedPoll` permits incomplete cases, so mapping
+    to a `DeedPollPatch` is not enough. Before the gate is called, run the existing submission-validation rules
+    (`DeedPollValidation`/`FormValidation`: find the path caseworkers' submit-for-completeness uses and reuse it, do not
+    restate the rules) on the mapped patch, and refuse `400` with field names only. Tests: each missing required field.
+    The web follow-up must apply the same check before it sends the citizen to pay.
+14. **Order of checks (review, Pip).** Owner-scoped draft load, then already-submitted replay (return the existing reference
+    without re-verifying payment), then creation switch (a citizen-submit preflight that reads the same property; 503
+    citizen-safe, mapping `DeedPollService`'s `ConflictError(CREATION_DISABLED)` too, so the existing guard stays for
+    caseworkers), then correspondence email and completeness (400), then `PaymentGate`, then the transaction. Tests: with
+    creation off the gate is never called and no reference or case is allocated.
+15. **System notification dispatch and visibility (review, Pip, verified).** `NotifyEmailSender.prepare` resolves only
+    `EmailTemplate` members and permanently refuses an unknown template name, and `CaseEmailService.correspondence` lists every
+    `deedpoll_notification` row for a case. So a confirmation row in that table would fail at send and show in the Email tab.
+    Task 4 must choose and specify one of: (a) a separate ledger beside `deedpoll_master_email` (own table, own sender, own
+    drain, the Master precedent, recommended: nothing in the case history to filter), or (b) the case outbox with a dispatch
+    branch in the sender and a history/selectable-type/spec filter. Whichever is chosen, tests prove actual dispatch (right
+    Notify template id and personalisation), failure behaviour (unprovisioned is a visible skip, not a retry loop; the
+    case note rule in CLAUDE.md is decided explicitly), and exclusion from caseworker history, the selectable email types and
+    the published template list.
+16. **Replay, concurrency and retention (review, Pip, verified).** Submit locks the draft row `FOR UPDATE`
+    (`CitizenApplicationRepository` has the locking read) and rechecks the submitted state under the lock, so two simultaneous
+    submits of one draft create one case. Two drafts using one payment: the unique payment-reference index decides, the loser
+    gets 409 `PAYMENT_ALREADY_USED` and rolls back whole. A submitted draft must **not** be deleted by expiry, because
+    `deleteExpired` and the `expires_at > now()` reads would lose the draft-to-case link: either exclude submitted drafts from
+    `deleteExpired` and the expiry filter on the replay read, or keep a minimal owner-scoped submission record
+    (owner, draft id, case id, reference) for a stated retention (default: the case's life, cleared by application deletion as
+    drafts' `deed_poll_id` is). Choose one, state it in `docs/CITIZEN-SUBMIT.md`, and test replay across the expiry/cleanup
+    boundary. Postgres concurrency tests for both races.
+
 ## Development Approach
 
 - One task at a time, in order. Commit after each.
@@ -130,11 +167,12 @@ git diff --check
 - [ ] Tests: every mapped field, every conversion (dates, booleans, lists), a refused draft naming fields, no value in any error.
 
 ### Task 2: The payment seam
-- [ ] `PaymentGate`, `VerifiedPayment`, the fail-closed default, the property-gated stand-in and its chart wiring (decision 2),
+- [ ] `PaymentGate`, `VerifiedPayment`, the verification contract and stand-in input (decision 12), the fail-closed default, the property-gated stand-in and its chart wiring (decision 2),
   a test that no values file other than AAT and preview sets the stand-in property.
 
 ### Task 3: Submit
 - [ ] Migration (payment evidence and origin on the case, payment reference unique, draft → case link and submitted state).
+- [ ] Completeness check (13), check order (14), draft lock and replay/retention (16).
 - [ ] `CitizenSubmitService` and `POST /citizen/applications/{id}/submit`: owner-scoped, the 400 before payment (decision 5), the
   gate, the creation switch (decision 10), one transaction (decision 4), idempotent (decision 3), the codes in decision 11.
 - [ ] After commit: `CcdLinkOnCreate` and the outbox drain, outside any transaction.
@@ -142,7 +180,7 @@ git diff --check
   stated in it (the published citizen spec omitted them for drafts; do not repeat that).
 
 ### Task 4: The confirmation email
-- [ ] The notification kind, its personalisation, the template-id property, and the enqueue inside the submit's transaction
+- [ ] Decide and implement the dispatch and visibility design (decision 15), then the notification kind, its personalisation, the template-id property, and the enqueue inside the submit's transaction
   (decisions 5 to 7). Not in `EmailTemplate`; a test proves it is not offered in the caseworker email types or the spec.
 - [ ] Tests: queued exactly once with the correspondence address; nothing queued on a refused or rolled-back submit; a replayed
   submit and a replayed drain send one; an unprovisioned template reports unprovisioned and does not send.
