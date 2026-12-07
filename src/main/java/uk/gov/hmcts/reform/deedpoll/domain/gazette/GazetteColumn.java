@@ -7,7 +7,12 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.function.Function;
 
-/** The supplied visible columns, in their original order. No hidden source fields are mapped. */
+/**
+ * The supplied visible columns, in their original order. No hidden source fields are mapped.
+ *
+ * <p>There is no applicant email column: the Gazette does not need it (ADR-0014). Stored option 27 stays a valid
+ * {@code gazetteDetails} value, but no sheet has the column, so a tick for it is ignored.
+ */
 enum GazetteColumn {
     DISPLAY_REFERENCE(1, "Reference Number", "displayReference", DeedPoll::getDisplayReference, true),
     DATE_OF_APPLICATION(2, "Date of Application", "dateOfApplication", DeedPoll::getDateOfApplication, true),
@@ -42,8 +47,7 @@ enum GazetteColumn {
     REPRESENTATIVE_TOWN_CITY(25, "Representative Town/City", "representativeTownCity",
         DeedPoll::getRepresentativeTownCity, true),
     REPRESENTATIVE_POSTCODE(26, "Representative Postcode", "representativePostcode",
-        DeedPoll::getRepresentativePostcode, true),
-    APPLICANT_EMAIL(27, "Applicant Email", "applicantEmail", DeedPoll::getApplicantEmail, true);
+        DeedPoll::getRepresentativePostcode, true);
 
     private final int code;
     private final String header;

@@ -41,7 +41,18 @@ class GazetteCustomisedSheetTest {
         assertThat(cell(input, GazetteColumn.NEW_SURNAME)).isEqualTo("Example");
         assertThat(cell(input, GazetteColumn.OLD_SURNAME)).isEqualTo("Sample");
         assertThat(cell(input, GazetteColumn.NEW_FORENAME)).isNull();
-        assertThat(cell(input, GazetteColumn.APPLICANT_EMAIL)).isNull();
+    }
+
+    @Test
+    void storedTickForTheRemovedEmailOptionIsAcceptedAndChangesNothing() {
+        GazetteInput with = GazetteInput.from(named(DeedPollType.Adult, true,
+            GazetteColumn.NEW_SURNAME.code(), 27), false);
+        GazetteInput without = GazetteInput.from(named(DeedPollType.Adult, true,
+            GazetteColumn.NEW_SURNAME.code()), false);
+        assertThat(with.values()).hasSize(26).isEqualTo(without.values());
+        assertThat(with.values()).noneMatch(value -> "a@example.com".equals(value));
+        GazetteInput published = GazetteInput.from(named(DeedPollType.Adult, false, 27), false);
+        assertThat(published.values()).hasSize(26).noneMatch(value -> "a@example.com".equals(value));
     }
 
     @Test

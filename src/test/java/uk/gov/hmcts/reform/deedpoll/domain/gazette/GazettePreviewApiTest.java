@@ -331,7 +331,7 @@ class GazettePreviewApiTest extends AbstractPostgresContainerTest {
         "nationalitySectionOther", "applicantBuildingNoName", "applicantAddress1", "applicantAddress2",
         "applicantTownCity", "applicantPostcode", "representativeName", "representativeCompany",
         "representativeBuildingNoName", "representativeAddress1", "representativeAddress2", "representativeTownCity",
-        "representativePostcode", "applicantEmail", "displayReference"})
+        "representativePostcode", "displayReference"})
     void changingAnyMappedTextAfterPreviewRefusesAdmission(String field) {
         String id = ready("Adult");
         GazettePreview preview = previews.preview(DELIVERY_MANAGER, List.of(id));

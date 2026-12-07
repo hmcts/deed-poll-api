@@ -83,9 +83,13 @@ environment) and records the counts from the XML, not from Gradle's summary.
 
 ### Task 1: Remove the column
 
-- [ ] Shorten the two template workbooks as described in Context, remove the enum constant, and update the README
+- [x] Shorten the two template workbooks as described in Context, remove the enum constant, and update the README
   table and the synthetic samples.
-- [ ] Update and add the tests listed in Design (column counts, no email anywhere, option 27 still accepted).
+- [x] Update and add the tests listed in Design (column counts, no email anywhere, option 27 still accepted).
+
+Done as: Applicant Email removed from GazetteColumn (adult 26, minor 20 columns); both template workbooks shortened
+(table, autofilter, dimension, col widths, validation ranges) with a throwaway script outside the repo; README table and
+SHA-256s, synthetic expected samples and tests updated; new tests for no email in any cell and option 27 accepted.
 
 ### Task 2: Docs and the final gate
 
