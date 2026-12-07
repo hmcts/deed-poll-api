@@ -297,6 +297,9 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
         assertThat(body.get("required").toString()).contains("recipientEmail", "revision");
         assertThat(body.get("additionalProperties").asBoolean()).isFalse();
         assertThat(body.at("/properties/recipientEmail/maxLength").asInt()).isEqualTo(254);
+        // The draft retention belongs to the process settings body, never the recipient's.
+        assertThat(body.get("properties").fieldNames()).toIterable()
+            .containsExactlyInAnyOrder("recipientEmail", "revision");
     }
 
     @Test
@@ -361,6 +364,9 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
             assertThat(body.at("/properties/" + time + "/pattern").asText()).as(time)
                 .isEqualTo("^([01][0-9]|2[0-3]):(00|15|30|45)$");
         }
+        assertThat(body.at("/properties/draftRetentionDays/minimum").asInt()).isEqualTo(1);
+        assertThat(body.at("/properties/draftRetentionDays/maximum").asInt()).isEqualTo(90);
+        assertThat(body.get("required").toString()).doesNotContain("draftRetentionDays");
         assertThat(body.at("/properties/revision/minimum").asInt()).isZero();
     }
 

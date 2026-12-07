@@ -202,11 +202,6 @@ public class OpenAPIWriteBodies {
             .pattern(GazetteSettingsService.EMAIL_PATTERN)
             .description("One email address; outer whitespace is trimmed."
                 + " Local part is at most 64 characters. Null and blank are refused."));
-        settings.addProperty(ProcessSettings.DRAFT_RETENTION_DAYS, wholeNumber(
-            ProcessSettingsService.MIN_DRAFT_RETENTION_DAYS, ProcessSettingsService.MAX_DRAFT_RETENTION_DAYS,
-            "How long a citizen's saved draft application is kept after its last save, in whole days, from 1 to 90."
-                + " A change applies only to drafts saved after it. Optional for one release; absent leaves it"
-                + " unchanged, null is refused."));
         settings.addProperty(REVISION_PROPERTY, new IntegerSchema().minimum(java.math.BigDecimal.ZERO)
             .description("The revision returned by the settings read; stale values return 409."));
         settings.setRequired(java.util.List.of("recipientEmail", REVISION_PROPERTY));
@@ -243,6 +238,11 @@ public class OpenAPIWriteBodies {
             ProcessSettingsService.MIN_DELETION_GRACE_DAYS, ProcessSettingsService.MAX_DELETION_GRACE_DAYS,
             "How long a confirmed application deletion can still be restored by a Delivery Manager, in whole days,"
                 + " from 1 to 90. A change applies only to deletions confirmed after it. Optional; absent leaves it"
+                + " unchanged, null is refused."));
+        settings.addProperty(ProcessSettings.DRAFT_RETENTION_DAYS, wholeNumber(
+            ProcessSettingsService.MIN_DRAFT_RETENTION_DAYS, ProcessSettingsService.MAX_DRAFT_RETENTION_DAYS,
+            "How long a citizen's saved draft application is kept after its last save, in whole days, from 1 to 90."
+                + " A change applies only to drafts saved after it. Optional for one release; absent leaves it"
                 + " unchanged, null is refused."));
         settings.addProperty(REVISION_PROPERTY, new IntegerSchema().minimum(java.math.BigDecimal.ZERO)
             .description("The revision returned by the settings read; stale values return 409."));
