@@ -41,6 +41,7 @@ public enum RateLimitBucket {
     /** A citizen's draft writes: a page save is one PATCH, so a long journey stays well inside it. */
     CITIZEN_DRAFT_WRITE("citizen-draft-write", 120, Duration.ofMinutes(10),
                         List.of(new Route(HttpMethod.POST, "/citizen/applications"),
+                                new Route(HttpMethod.POST, "/citizen/applications/{id}/submit"),
                                 new Route(HttpMethod.PATCH, "/citizen/applications/{id}"),
                                 new Route(HttpMethod.DELETE, "/citizen/applications/{id}")));
 

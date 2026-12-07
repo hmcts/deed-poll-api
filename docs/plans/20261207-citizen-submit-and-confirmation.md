@@ -171,12 +171,12 @@ git diff --check
   a test that no values file other than AAT and preview sets the stand-in property.
 
 ### Task 3: Submit
-- [ ] Migration (payment evidence and origin on the case, payment reference unique, draft → case link and submitted state).
-- [ ] Completeness check (13), check order (14), draft lock and replay/retention (16).
-- [ ] `CitizenSubmitService` and `POST /citizen/applications/{id}/submit`: owner-scoped, the 400 before payment (decision 5), the
+- [x] Migration (payment evidence and origin on the case, payment reference unique, draft → case link and submitted state).
+- [x] Completeness check (13), check order (14), draft lock and replay/retention (16).
+- [x] `CitizenSubmitService` and `POST /citizen/applications/{id}/submit`: owner-scoped, the 400 before payment (decision 5), the
   gate, the creation switch (decision 10), one transaction (decision 4), idempotent (decision 3), the codes in decision 11.
-- [ ] After commit: `CcdLinkOnCreate` and the outbox drain, outside any transaction.
-- [ ] Publish the operation in the OpenAPI spec (the publisher test lists the paths), with the 400, 404, 409, 503 responses
+- [x] After commit: `CcdLinkOnCreate` and the outbox drain, outside any transaction.
+- [x] Publish the operation in the OpenAPI spec (the publisher test lists the paths), with the 400, 404, 409, 503 responses
   stated in it (the published citizen spec omitted them for drafts; do not repeat that).
 
 ### Task 4: The confirmation email

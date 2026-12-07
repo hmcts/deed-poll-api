@@ -114,6 +114,7 @@ public final class CitizenApplicationMapper {
 
         if (problems.errors.isEmpty()) {
             fields.put("postCounter", "Online");
+            fields.put("inPerson", false);
             fields.put("dateReceived", received.toString());
             try {
                 return DeedPollSchemas.parseCreate(fields);
@@ -123,6 +124,13 @@ public final class CitizenApplicationMapper {
             }
         }
         throw new InvalidInputError("The application cannot be turned into a case", problems.errors);
+    }
+
+    /**
+     * The journey field a case column's refusal is reported under, or {@code answers} when none is known.
+     */
+    public static String journeyField(String column) {
+        return JOURNEY_FIELD.getOrDefault(column, "answers");
     }
 
     /** The correspondence email address of an application, if it holds a usable one. Never logged. */

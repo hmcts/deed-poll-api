@@ -75,6 +75,7 @@ class CitizenApplicationMapperTest {
 
         assertThat(patch.get("type")).isEqualTo(DeedPollType.Adult);
         assertThat(patch.get("postCounter")).isEqualTo(PostCounter.Online);
+        assertThat(patch.get("inPerson")).isEqualTo(false);
         assertThat(patch.get("newForename")).isEqualTo("Alexandra");
         assertThat(patch.get("newMiddleName")).isEqualTo("Jane");
         assertThat(patch.get("newSurname")).isEqualTo("Okonkwo");

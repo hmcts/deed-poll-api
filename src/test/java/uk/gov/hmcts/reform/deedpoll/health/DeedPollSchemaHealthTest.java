@@ -140,6 +140,7 @@ class DeedPollSchemaHealthTest extends AbstractPostgresContainerTest {
             "deedpoll_gazette_request_file_content",
             "deedpoll_gazette_resend",
             "deedpoll_citizen_application",
+            "deedpoll_citizen_submission",
             "deedpoll_audit_event",
             "deedpoll_audit_event_value",
             "deedpoll_request_budget",

@@ -15,9 +15,12 @@ import uk.gov.hmcts.reform.deedpoll.api.citizen.dto.ApplicationResponse;
 import uk.gov.hmcts.reform.deedpoll.api.citizen.dto.ApplicationSummaryResponse;
 import uk.gov.hmcts.reform.deedpoll.api.citizen.dto.CreateApplicationRequest;
 import uk.gov.hmcts.reform.deedpoll.api.citizen.dto.SaveApplicationRequest;
+import uk.gov.hmcts.reform.deedpoll.api.citizen.dto.SubmitApplicationResponse;
 import uk.gov.hmcts.reform.deedpoll.auth.CitizenCallers;
 import uk.gov.hmcts.reform.deedpoll.domain.NotFoundError;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenDraftService;
+import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenSubmitService;
+import org.springframework.http.ResponseEntity;
 
 import java.util.List;
 import java.util.UUID;
@@ -31,9 +34,11 @@ import java.util.UUID;
 public class CitizenApplicationController {
 
     private final CitizenDraftService drafts;
+    private final CitizenSubmitService submits;
 
-    public CitizenApplicationController(CitizenDraftService drafts) {
+    public CitizenApplicationController(CitizenDraftService drafts, CitizenSubmitService submits) {
         this.drafts = drafts;
+        this.submits = submits;
     }
 
     @Operation(operationId = "createCitizenApplication", summary = "Start a draft application with its first page",
@@ -70,6 +75,39 @@ public class CitizenApplicationController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable String id) {
         drafts.delete(CitizenCallers.required(), parse(id));
+    }
+
+    @Operation(operationId = "submitCitizenApplication", summary = "Submit a paid draft as an application",
+        description = "Only after a verified payment: the api finds the payment itself and nothing in the request "
+            + "is evidence of one. Creates the case and queues the confirmation in one transaction and answers 201 "
+            + "with the case's reference. Submitting a draft that was already submitted answers 200 with the same "
+            + "reference and creates nothing. 400 names the journey fields that are missing or invalid, before any "
+            + "payment is asked about. 402: no acceptable payment was found. 404: not the caller's draft, or "
+            + "unknown. 409: STALE_REVISION (saved while submitting) or PAYMENT_ALREADY_USED. 503: online "
+            + "applications are not open in this environment.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponses({
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201",
+            description = "The application became a case; the body carries its reference."),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
+            description = "The draft was already submitted; the same reference, nothing created."),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+            description = "The application is incomplete or invalid; the errors name journey fields only."),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "402",
+            description = "No acceptable payment was found for this citizen and draft."),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+            description = "Another citizen's, an expired or an unknown draft that was never submitted."),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+            description = "STALE_REVISION or PAYMENT_ALREADY_USED.",
+            content = @io.swagger.v3.oas.annotations.media.Content(
+                schema = @io.swagger.v3.oas.annotations.media.Schema(
+                    implementation = uk.gov.hmcts.reform.deedpoll.api.citizen.dto.DraftError.class))),
+        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503",
+            description = "Online applications cannot be submitted in this environment yet.")})
+    @PostMapping("/{id}/submit")
+    public ResponseEntity<SubmitApplicationResponse> submit(@PathVariable String id) {
+        CitizenSubmitService.Submitted answer = submits.submit(CitizenCallers.required(), parse(id));
+        return ResponseEntity.status(answer.created() ? HttpStatus.CREATED : HttpStatus.OK)
+            .body(new SubmitApplicationResponse(answer.reference()));
     }
 
     /** An id that is not a UUID can name no draft: the same 404, not a 400 that says which ids exist. */

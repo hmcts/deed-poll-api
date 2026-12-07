@@ -41,7 +41,8 @@ a page. The draft's `progress` is navigation state and is not read.
 
 ## Set by the server, never by the draft
 
-`postCounter` is Online and `dateReceived` is the day of submission, so the case gets its reference year. Everything
+`postCounter` is Online, `inPerson` is false (the submission validation requires the column, the journey never asks, and an
+online application is not made in person) and `dateReceived` is the day of submission, so the case gets its reference year. Everything
 else a caseworker-created case gets (privacy, state, defaults) comes from `DeedPollService.createDeedPoll`.
 
 ## For decision
