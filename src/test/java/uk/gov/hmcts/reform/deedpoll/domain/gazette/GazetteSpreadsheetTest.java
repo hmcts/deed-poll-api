@@ -63,7 +63,7 @@ class GazetteSpreadsheetTest {
                 assertThat(sheet.getDataValidations()).isEmpty();
                 assertThat(sheet.getPaneInformation().isFreezePane()).isTrue();
                 assertThat(sheet.getTables()).hasSize(1);
-                String area = index == 0 ? "A1:AA3" : "A1:U3";
+                String area = index == 0 ? "A1:Z3" : "A1:T3";
                 assertThat(sheet.getTables().getFirst().getCTTable().getRef()).isEqualTo(area);
                 assertThat(sheet.getTables().getFirst().getCTTable().getAutoFilter().getRef()).isEqualTo(area);
                 DataFormatter formatter = new DataFormatter(Locale.UK);
@@ -232,11 +232,36 @@ class GazetteSpreadsheetTest {
         record.setRepresentativeTelephone("not-exported");
         try (XSSFWorkbook workbook = open(generate(List.of(record)).getFirst())) {
             var row = workbook.getSheetAt(0).getRow(1);
-            int count = type == DeedPollType.Adult ? 27 : 21;
+            int count = type == DeedPollType.Adult ? 26 : 20;
             assertThat(row.getLastCellNum()).isEqualTo((short) count);
             for (int index = 0; index < count; index++) {
                 assertThat(row.getCell(index).getCellType())
                     .isEqualTo(index == 3 ? CellType.STRING : CellType.BLANK);
+            }
+        }
+    }
+
+    @Test
+    void noGeneratedFileHasAnEmailColumnOrTheApplicantsAddress() throws IOException {
+        String distinctive = "distinctive.applicant.8841@example.org";
+        List<DeedPoll> cases = samples();
+        for (DeedPoll record : cases) {
+            record.setApplicantEmail(distinctive);
+            record.setRepresentativeEmail("distinctive.rep.8841@example.org");
+        }
+        var files = generator.generate(cases, Set.of("synthetic-0", "synthetic-2"));
+        assertThat(files).hasSize(4);
+        for (GeneratedGazetteSpreadsheet file : files) {
+            int expected = file.filename().contains("adult") ? 26 : 20;
+            try (XSSFWorkbook workbook = open(file)) {
+                var sheet = workbook.getSheetAt(0);
+                assertThat(sheet.getRow(0).getLastCellNum()).isEqualTo((short) expected);
+                for (var row : sheet) {
+                    assertThat(row.getLastCellNum()).isLessThanOrEqualTo((short) expected);
+                    for (var cell : row) {
+                        assertThat(cell.toString()).doesNotContain("8841").doesNotContainIgnoringCase("email");
+                    }
+                }
             }
         }
     }

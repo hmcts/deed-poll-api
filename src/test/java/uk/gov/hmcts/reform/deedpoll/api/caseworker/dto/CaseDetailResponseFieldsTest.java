@@ -124,7 +124,8 @@ class CaseDetailResponseFieldsTest {
         record.setGazetteDetails(new Integer[] {7});
         var customised = CaseDetailResponse.from(
             new DeedPollWithComputed(record, new ComputedFields(null, null)), null);
-        assertThat(customised.gazetteWithheld()).contains("newForename", "applicantEmail").doesNotContain("newSurname");
+        assertThat(customised.gazetteWithheld()).contains("newForename", "applicantPostcode")
+            .doesNotContain("newSurname", "applicantEmail");
 
         record.setType(uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType.MinorTransgender);
         record.setGazetteCustomised(false);

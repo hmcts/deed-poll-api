@@ -5,6 +5,9 @@ adults not referred, minors referred and minors not referred, one per non-empty 
 `Sent` means Notify accepted the email, not that LG received or published it. The
 batch UUID is the Notify reference and the identifier to use for investigation.
 
+The adult workbook has 26 columns and the minor 20. The applicant's email address is in neither (ADR-0014);
+batches sent before that change hold files with an Applicant Email column, and their stored bytes are unchanged.
+
 ## Configuration and activation
 
 `GAZETTE_ENABLED` defaults to false. If an environment previously enabled it only

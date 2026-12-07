@@ -23,17 +23,18 @@ class GazettePublicationRuleTest {
     @Test
     void codesAreFixedInDeclarationOrder() {
         GazetteColumn[] columns = GazetteColumn.values();
-        assertThat(columns).hasSize(27);
+        assertThat(columns).hasSize(26);
         for (int i = 0; i < columns.length; i++) {
             assertThat(columns[i].code()).as(columns[i].name()).isEqualTo(i + 1);
         }
         assertThat(GazetteColumn.NEW_FORENAME.code()).isEqualTo(5);
-        assertThat(GazetteColumn.APPLICANT_EMAIL.code()).isEqualTo(27);
+        assertThat(GazetteColumn.REPRESENTATIVE_POSTCODE.code()).isEqualTo(26);
     }
 
     @Test
     void everyCodeHasALabel() {
-        assertThat(DynamicsValues.GAZETTE_DETAIL_LABEL.keySet()).containsExactlyInAnyOrderElementsOf(allCodes());
+        // Option 27 (Applicant Email) stays a valid stored value though no sheet has the column any more.
+        assertThat(DynamicsValues.GAZETTE_DETAIL_LABEL.keySet()).containsAll(allCodes()).contains(27).hasSize(27);
         assertThat(DynamicsValues.LABELS.get("gazetteDetails")).hasSize(27);
         assertThat(DynamicsValues.LABELS.get("gazettePublication")).containsKeys("Publish", "DoNotPublish",
             "Customise");
@@ -53,9 +54,9 @@ class GazettePublicationRuleTest {
     void customisedWithholdsWhatIsNotTickedOnTheTypesSheet() {
         Set<GazetteColumn> withheld = GazettePublicationRule.withheld(DeedPollType.Adult, true,
             List.of(GazetteColumn.DISPLAY_REFERENCE.code(), GazetteColumn.NEW_SURNAME.code()));
-        assertThat(withheld).hasSize(25).doesNotContain(GazetteColumn.DISPLAY_REFERENCE, GazetteColumn.NEW_SURNAME);
+        assertThat(withheld).hasSize(24).doesNotContain(GazetteColumn.DISPLAY_REFERENCE, GazetteColumn.NEW_SURNAME);
         assertThat(GazettePublicationRule.withheld(DeedPollType.AdultTransgender, true, List.of()))
-            .hasSize(27);
+            .hasSize(26);
     }
 
     @Test
@@ -63,7 +64,7 @@ class GazettePublicationRuleTest {
         Set<GazetteColumn> withheld = GazettePublicationRule.withheld(DeedPollType.Minor, true,
             List.of(GazetteColumn.MARITAL_STATUS.code(), GazetteColumn.APPLICANT_POSTCODE.code(),
                 GazetteColumn.TYPE.code()));
-        assertThat(withheld).hasSize(20).doesNotContain(GazetteColumn.TYPE)
+        assertThat(withheld).hasSize(19).doesNotContain(GazetteColumn.TYPE)
             .doesNotContain(GazetteColumn.MARITAL_STATUS, GazetteColumn.APPLICANT_POSTCODE);
         assertThat(GazettePublicationRule.withheld(DeedPollType.Minor, true, List.of(999)))
             .isEqualTo(GazetteColumn.columns(false).stream().collect(Collectors.toCollection(
@@ -77,10 +78,11 @@ class GazettePublicationRuleTest {
         assertThat(GazettePublicationRule.withheld(DeedPollType.MinorTransgender, false, allCodes()))
             .isEqualTo(FIRST_NAMES);
         assertThat(GazettePublicationRule.withheld(DeedPollType.MinorTransgender, true, List.of()))
-            .hasSize(21);
-        assertThat(GazettePublicationRule.usableDetails(DeedPollType.MinorTransgender)).hasSize(17);
-        assertThat(GazettePublicationRule.usableDetails(DeedPollType.Minor)).hasSize(21);
-        assertThat(GazettePublicationRule.usableDetails(DeedPollType.Adult)).hasSize(27);
+            .hasSize(20);
+        assertThat(GazettePublicationRule.usableDetails(DeedPollType.MinorTransgender)).hasSize(16);
+        assertThat(GazettePublicationRule.usableDetails(DeedPollType.Minor)).hasSize(20);
+        assertThat(GazettePublicationRule.usableDetails(DeedPollType.Adult)).hasSize(26)
+            .doesNotContain(27);
         assertThat(GazettePublicationRule.usableDetails(DeedPollType.Unknown)).isEmpty();
     }
 
