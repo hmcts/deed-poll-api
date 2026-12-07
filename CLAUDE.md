@@ -49,9 +49,9 @@ api/caseworker/{controller,dto}   the caseworker HTTP surface — 35 operations 
                                   route; counted apart as DOCUMENT_DELETION_PATHS)
 api/judicial/{controller,dto}     the judicial surface — 8 operations, keyed on the referral, never on the case,
                                   plus its own document preview (counted apart with the caseworker one)
-api/citizen/{controller,dto}      the citizen's draft applications (5 operations under /citizen/applications), for
+api/citizen/{controller,dto}      the citizen's draft applications (6 operations under /citizen/applications: five draft ones and submit), for
                                   deed-poll-web only, behind citizenFilterChain (S2S plus the citizen's own bearer)
-domain/citizen                    CitizenCaller (the uid), the draft service and schemas, CitizenDraftExpiry — NOT a port
+domain/citizen                    CitizenCaller (the uid), the draft service and schemas, CitizenDraftExpiry, CitizenSubmitService, CitizenApplicationMapper, the PaymentGate seam, CitizenConfirmation* — NOT a port
 api/caller/{controller,dto}       GET /me, the caller's own areas and capabilities — outside both staff areas,
                                   because a caller with no deed-poll role must be told so rather than refused
 domain/{deedpoll,notes,witnesses,documents}   the ported specification layer

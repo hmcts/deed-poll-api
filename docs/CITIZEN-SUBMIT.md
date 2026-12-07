@@ -54,6 +54,9 @@ never resent (ADR-0007). No case note is written for it. Suggested template text
 > Your application to change your name by deed poll has been received. Your reference number is ((reference)). Keep it in
 > case you need to contact us. We will check your application and contact you at this address if we need anything else.
 
+A timer drains the ledger: `CITIZEN_CONFIRMATION_DRAIN_ENABLED` (default true, off in the Jenkins preview) every
+`CITIZEN_CONFIRMATION_DRAIN_INTERVAL` (`PT1M`). The submit itself drains at most three rows on its own thread.
+
 ## What web must change
 
 Pay before submitting (today web submits, then asks for the fee, then pays, against the mock), apply the same

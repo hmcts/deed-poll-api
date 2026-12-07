@@ -53,6 +53,9 @@ import java.util.UUID;
 @Service
 public class CitizenSubmitService {
 
+    /** Confirmation rows drained on the submit's own thread; the timer takes the rest. */
+    private static final int REQUEST_PATH_CONFIRMATIONS = 3;
+
     private static final ZoneId LONDON = ZoneId.of("Europe/London");
 
     private final CitizenApplicationRepository drafts;
@@ -217,7 +220,7 @@ public class CitizenSubmitService {
             log.warn("The outbox drain after a citizen's submit failed: {}", failure.getClass().getSimpleName());
         }
         try {
-            confirmationDelivery.drain();
+            confirmationDelivery.drain(REQUEST_PATH_CONFIRMATIONS);
         } catch (RuntimeException failure) {
             log.warn("The confirmation drain after a citizen's submit failed: {}",
                 failure.getClass().getSimpleName());
