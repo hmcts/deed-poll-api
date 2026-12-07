@@ -307,6 +307,12 @@ deedpoll:
   # Empty is local only when CLUSTER_NAME is absent. Deployed filesystem storage uses a strict allowlist.
   environment-name: ${ENVIRONMENT_NAME:}
   citizen:
+    # The payment gate a citizen's submit asks (PaymentGate, plan 20261207). False, the default everywhere, selects
+    # NotOnboardedPaymentGate, which refuses every submit with a 503 until GOV.UK Pay is onboarded. True selects a
+    # NON-PRODUCTION stand-in: the chart sets it in AAT and preview only, and DeploymentChartConformanceTest fails the
+    # build if any other values file does. Never set it in prod.
+    payment:
+      stand-in: ${CITIZEN_PAYMENT_STAND_IN:false}
     # Deletes citizens' drafts past their expires_at (CitizenDraftExpiry, plan 20261202-citizen-2a-api-drafts). On by
     # default: reads already refuse an expired draft, and this makes it permanent.
     draft-expiry:

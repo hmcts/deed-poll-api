@@ -167,7 +167,7 @@ git diff --check
 - [x] Tests: every mapped field, every conversion (dates, booleans, lists), a refused draft naming fields, no value in any error.
 
 ### Task 2: The payment seam
-- [ ] `PaymentGate`, `VerifiedPayment`, the verification contract and stand-in input (decision 12), the fail-closed default, the property-gated stand-in and its chart wiring (decision 2),
+- [x] `PaymentGate`, `VerifiedPayment`, the verification contract and stand-in input (decision 12), the fail-closed default, the property-gated stand-in and its chart wiring (decision 2),
   a test that no values file other than AAT and preview sets the stand-in property.
 
 ### Task 3: Submit

@@ -353,6 +353,21 @@ class DeploymentChartConformanceTest {
             "Jenkinsfile_CNP declares no " + name);
     }
 
+    @Test
+    @DisplayName("the payment stand-in is on in AAT (and so a preview) only: never prod, demo or ithc")
+    void paymentStandInIsAatOnly() throws IOException {
+        assertThat(environment()).containsEntry("CITIZEN_PAYMENT_STAND_IN",
+            "{{ if eq .Values.global.environment `aat` }}true{{ else }}false{{ end }}");
+        assertThat(read(APPLICATION_YAML)).contains("stand-in: ${CITIZEN_PAYMENT_STAND_IN:false}");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"values.aat.template.yaml", "values.preview.template.yaml"})
+    @DisplayName("no override template sets the payment stand-in: values.yaml's one expression is the only place")
+    void noOverrideTemplateSetsThePaymentStandIn(String file) throws IOException {
+        assertThat(read(CHART_DIR.resolve(file))).doesNotContain("CITIZEN_PAYMENT_STAND_IN");
+    }
+
     private static String firstGroup(Pattern pattern, String haystack, String describeFailure) {
         Matcher matcher = pattern.matcher(haystack);
         assertThat(matcher.find()).as(describeFailure).isTrue();
