@@ -1,0 +1,51 @@
+# Citizen answers to case columns
+
+For Steve's review in the PR (plan `docs/plans/20261207-citizen-submit-and-confirmation.md`, decision 8). The code is
+`domain/citizen/CitizenAnswerMapping` (this table) and `CitizenApplicationMapper` (the conversion). A test holds this
+page to the table, and the table to `src/test/resources/citizen-journey/citizen-journey-fields.json`, taken from
+deed-poll-web `origin/master` at `2022503831c4a4a931a59db9931eadcde199dd30` (2026-12-07). A field added to the
+journey fails the api build until it is mapped or declared unstored here.
+
+A draft that does not map is refused `400`, naming journey fields (and `citizenship.section`) only, never a value. An
+answer key outside this table is refused too (`answers.<name>`), so the api must be deployed before a web change adds
+a page. The draft's `progress` is navigation state and is not read.
+
+| Journey field | Case column | Rule |
+|---|---|---|
+| `journeytype_radios_1` | `type` | `Adult` becomes Adult. `Minor` is refused: the minor journey is not built. |
+| `ajyourself_radios_1` | not stored | Only "Yes, I am changing my own name" is accepted; the legal-representative and on-behalf branches have no pages yet and are refused. |
+| `ajnewname_text_1` | `newForename` | Required, trimmed. |
+| `ajnewname_text_2` | `newMiddleName` | Optional, trimmed; blank is not stored. |
+| `ajnewname_text_3` | `newSurname` | Required, trimmed. |
+| `ajoldname_text_1` | `oldForename` | Required, trimmed. |
+| `ajoldname_text_2` | `oldMiddleName` | Optional, trimmed; blank is not stored. |
+| `ajoldname_text_3` | `oldSurname` | Required, trimmed. |
+| `applicantsaddress_address_1` | `applicantAddress1`, `applicantAddress2`, `applicantTownCity`, `applicantPostcode` | Line one, city, postcode and country are required (parts at most 100 characters, postcode 10). Line two, county and a country outside England, Scotland, Wales, Northern Ireland and the UK are joined with ", " into `applicantAddress2`. |
+| `ajcurrentstatus_radios_1` | `maritalStatus` | The four captured sentences become Single, MarriedCivilPartnership, Widowed, DivorcedDissolved. |
+| `ajnationality_radios_1` | `nationality` | British citizen, British dependent territories citizen and Commonwealth citizen become their members; "None of these" becomes Unknown. |
+| `ajuploadsupporting_multiupload_1` | not stored | Drafts hold no documents; the list is never read. |
+| `ajconsent_checkboxes_1` | not stored | Required: must hold the journey's declaration sentence. The submission is the declaration. |
+| `submittersemailaddress_email_1` | `applicantEmail` | Required, trimmed, at most 256 characters, one address. Also where the confirmation email goes. |
+| `contacttelephonenumber_number_1` | `applicantTelephone` | Required, trimmed, at most 50 characters. |
+| `placeofbirth_select_1` | not stored | An input to the citizenship section, which is stored. The case has no column for an adult's place of birth. |
+| `dateofbirth_date_1` | not stored | An input to the citizenship section, which is stored. The case has no column for an adult's date of birth. |
+| `naturalisation_radios_1` | not stored | An input to the citizenship section, which is stored. |
+| `parentstatusatbirth_radios_1` | not stored | An input to the citizenship section, which is stored. |
+| `britishcitizen_radios_1` | not stored | An input to the citizenship section, which is stored. |
+
+## From the draft's citizenship record
+
+`citizenship.section` becomes `nationalitySection`: "Section 1 (1)" is Section1, "Section 11 (1)" Section11, "Section 37
+(1)" Section37, "Section 6 (1)" Section6. No section (awaiting a caseworker) is Unknown. Any other text is refused on
+`citizenship.section`. `citizenship.provenance` is not stored.
+
+## Set by the server, never by the draft
+
+`postCounter` is Online and `dateReceived` is the day of submission, so the case gets its reference year. Everything
+else a caseworker-created case gets (privacy, state, defaults) comes from `DeedPollService.createDeedPoll`.
+
+## For decision
+
+- An adult's date and place of birth are dropped; only the derived section survives. Say if a case note should carry them.
+- The country of an address in England, Scotland, Wales, Northern Ireland or the UK is dropped (no column); an overseas
+  country is kept in `applicantAddress2`.

@@ -162,9 +162,9 @@ git diff --check
 ## Implementation Steps
 
 ### Task 1: The mapping
-- [ ] Write `docs/CITIZEN-ANSWER-MAPPING.md` and the converter from a draft's `answers`, `citizenship` and `progress` to a
+- [x] Write `docs/CITIZEN-ANSWER-MAPPING.md` and the converter from a draft's `answers`, `citizenship` and `progress` to a
   `DeedPollPatch` (decision 8), with the pinned journey-field resource and a test that fails on an unmapped field.
-- [ ] Tests: every mapped field, every conversion (dates, booleans, lists), a refused draft naming fields, no value in any error.
+- [x] Tests: every mapped field, every conversion (dates, booleans, lists), a refused draft naming fields, no value in any error.
 
 ### Task 2: The payment seam
 - [ ] `PaymentGate`, `VerifiedPayment`, the verification contract and stand-in input (decision 12), the fail-closed default, the property-gated stand-in and its chart wiring (decision 2),
