@@ -29,13 +29,10 @@ public class ExpiredDraftPayments {
     static final int REFRESH_PER_RUN = 25;
 
     private final CitizenPaymentRepository payments;
-    private final CitizenApplicationRepository drafts;
     private final GovUkPayClient pay;
 
-    public ExpiredDraftPayments(CitizenPaymentRepository payments, CitizenApplicationRepository drafts,
-                                GovUkPayClient pay) {
+    public ExpiredDraftPayments(CitizenPaymentRepository payments, GovUkPayClient pay) {
         this.payments = payments;
-        this.drafts = drafts;
         this.pay = pay;
     }
 
@@ -56,7 +53,7 @@ public class ExpiredDraftPayments {
         for (PaymentRow row : payments.unsettledForExpiredDrafts(REFRESH_PER_RUN)) {
             try {
                 GovUkPayment seen = pay.get(row.govukPaymentId());
-                if (row.govukPaymentId().equals(seen.paymentId()) && row.reference().equals(seen.reference())) {
+                if (row.answeredBy(seen.paymentId(), seen.reference())) {
                     payments.recordStatus(row.id(), seen.status().wire());
                     read++;
                 } else {
@@ -76,10 +73,5 @@ public class ExpiredDraftPayments {
             }
         }
         return read;
-    }
-
-    /** Expired, unsubmitted drafts kept because their payment was last seen successful. */
-    public int countPaid() {
-        return drafts.countPaidExpired();
     }
 }

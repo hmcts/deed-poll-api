@@ -60,9 +60,10 @@ api/caller/{controller,dto}       GET /me, the caller's own areas and capabiliti
 domain/{deedpoll,notes,witnesses,documents}   the ported specification layer
 domain/savedqueries               saved and shared case-list queries — NOT a port, no reference to compare
 domain/referrals                  referrals to the judiciary and the applicant's confirmation — NOT a port
-domain/settings                   the Delivery Manager's process settings (V40, extended by V42): the processing
-                                  window, reminder interval, window cap and two referral windows, plus the
-                                  England and Wales bank holidays (BankHolidays.isWorkingDay) — NOT a port
+domain/settings                   the Delivery Manager's process settings (V40, extended by V42 and later): the
+                                  processing window, reminder interval, window cap and two referral windows, the
+                                  citizen fee (V64), plus the England and Wales bank holidays
+                                  (BankHolidays.isWorkingDay) — NOT a port
 domain/masters                    the Masters list (V42) a Delivery Manager keeps, linked to IDAM by email on a
                                   judge's first judicial request (config/MasterLinking), and the Masters' sent and
                                   reminder emails with their ledger (V44) — NOT a port
@@ -767,7 +768,7 @@ No CFT Fees & Pay and no webhook. `POST /citizen/applications/{id}/payment` star
   of `masterWindowCap` with no alias: the most referrals sent in one window across every Master, 1–100, 10) and the morning and afternoon windows (`HH:mm` on the quarter hour, `Europe/London`, 07:00–10:30 and
   14:00–14:30, each start before its end and the morning end before the afternoon start), and V50's
   `deletionGraceDays` (1–90, default 14, optional on the PUT; read through `deletionGracePeriod()` at each deletion
-  admission and frozen onto the request, so a change affects only new requests), and V58's `draftRetentionDays` (1–90, default 30, optional on the PUT; read through `draftRetention()` at each citizen draft save, which stores `expires_at`, so a change affects only later saves). `ProcessSettingsService`
+  admission and frozen onto the request, so a change affects only new requests), and V58's `draftRetentionDays` (1–90, default 30, optional on the PUT; read through `draftRetention()` at each citizen draft save, which stores `expires_at`, so a change affects only later saves), and V64's `feeAmountPence` (1–100,000 pence, **NULL until a Delivery Manager sets it, with no default**, optional on the PUT; read through `feeAmountPence()`, an `Optional`, at each citizen payment start and frozen onto the payment, so a change affects only later starts; a nullable setting is compared with `Objects.equals` when changed fields are worked out). `ProcessSettingsService`
   reads them through `processingWindow()`, `reminderInterval()`, `windowCap()` and `referralWindows()` with no
   capability check and no cache; `ReferralService` asks `processingWindow()` once per `unassignOverdue`, so a
   Delivery Manager's `PUT` applies at once. Never cache them or reintroduce a property default, and a missing row

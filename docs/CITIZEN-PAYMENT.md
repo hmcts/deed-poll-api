@@ -1,6 +1,6 @@
 # Citizen payment through GOV.UK Pay
 
-Plan `docs/plans/20261208-govuk-pay-gateway.md` (Steve, 2026-12-08). A citizen's fee is taken through **GOV.UK Pay
+Plan `docs/plans/completed/20261208-govuk-pay-gateway.md` (Steve, 2026-12-08). A citizen's fee is taken through **GOV.UK Pay
 directly**. Deed poll does not onboard to CFT Fees & Pay (`ccpay-payment-app`), which supersedes
 `docs/plans/fees-and-pay-1-ways-to-pay-card.md`. The api holds the GOV.UK Pay API key, and deed-poll-web holds none.
 There is no webhook: the api asks GOV.UK Pay itself whenever it needs to know.
@@ -43,7 +43,9 @@ unpaid, so a payment that might have taken money is never replaced. A recorded p
 is also `503`. If
 GOV.UK Pay answered but the id could not be recorded, the payment is left as an orphan: it has no reference in the api,
 is unpaid and expires. One WARN names its last four characters. A claim older than two minutes is treated as
-abandoned, by the draft's next start or by draft expiry, which abandons every such claim before it runs.
+abandoned, by the next start of any draft or by draft expiry, which abandons every such claim before it runs. The
+claim itself is written only while the draft is still the citizen's, unexpired and unsubmitted, so a start that races
+the draft's deletion, expiry or submit creates nothing.
 
 The reference sent to GOV.UK Pay is `DP-` followed by 20 random hex digits. It contains nothing of the citizen, the
 draft or the case. The description is the fixed `Deed poll application fee`. No email is sent to GOV.UK Pay.
@@ -120,6 +122,11 @@ payment succeeded. That WARN is the signal to run the query below. It is not an 
 `deedpoll_citizen_payment` has no foreign key to the draft. A draft deleted by its citizen or by application deletion
 therefore leaves its payments behind. The row holds no answer content: the owner `uid`, the draft id, the random
 reference, the GOV.UK Pay id, the frozen amount and the status last seen.
+
+**A payment does not extend its draft.** A draft whose payment succeeds after, or shortly before, its `expires_at` is
+kept by expiry but can no longer be read, paid for or submitted: every citizen route answers `404` for an expired
+draft. Such a draft is counted in the WARN above and found by the query below; it is resolved by the operator (a
+refund, or the application taken another way), not by the citizen.
 
 ### Operator query: money taken with no submitted case
 

@@ -108,7 +108,7 @@ public class CitizenDraftExpiry {
                 LOG.warn("{} citizen drafts are more than {} hours past their expiry and remain", overdue,
                     OVERDUE_HOURS);
             }
-            int paid = payments.countPaid();
+            int paid = drafts.countPaidExpired();
             if (paid > 0) {
                 LOG.warn("{} expired citizen drafts are kept because their payment succeeded and they were never "
                     + "submitted", paid);

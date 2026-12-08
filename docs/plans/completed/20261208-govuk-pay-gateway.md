@@ -92,6 +92,9 @@ amount itself (nothing here invents a number).
     the citizen rate-limit buckets, and published `ServiceAuthorization` + `CitizenAuthorization`.
 11. **Errors.** `401/403` as the other citizen routes; `404` for another citizen's, expired or unknown draft; `503` when no fee is
     set, no key is configured, or GOV.UK Pay is unreachable at start; `409` is not used. State each response in the OpenAPI.
+    *As built (decisions 7 and 11):* a GOV.UK Pay `404` is also treated as unavailable (`503`, "the key changed"), never as
+    unpaid; and start is also `503` when no return URL is configured, another start's create is in flight, or GOV.UK Pay's
+    payment comes back finished or without a `next_url`. See `docs/CITIZEN-PAYMENT.md`, "Responses".
 12. **Tests never call GOV.UK Pay.** WireMock only, with fixtures shaped from the documentation. Cover each state, an amount
     mismatch, a reference mismatch, another draft's payment id, an unreadable body, a timeout, and no key.
 

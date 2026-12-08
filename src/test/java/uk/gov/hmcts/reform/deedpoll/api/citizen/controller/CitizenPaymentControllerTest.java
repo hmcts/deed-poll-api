@@ -353,6 +353,19 @@ class CitizenPaymentControllerTest extends CitizenSubmitTestBase {
     }
 
     @Test
+    @DisplayName("status answers not_started while a start's create is in flight, without asking GOV.UK Pay")
+    void statusNotStartedWhileClaimed() throws Exception {
+        UUID draft = createDraft(completeAnswers());
+        jdbc.update("INSERT INTO deedpoll_citizen_payment (id, owner_uid, draft_id, reference, amount_pence, status) "
+            + "VALUES (?, ?, ?, 'DP-in-flight', 4200, 'creating')", UUID.randomUUID(), uid, draft);
+
+        String body = read(draft, 200);
+
+        assertThat((String) JsonPath.read(body, "$.state")).isEqualTo("not_started");
+        PAY.verify(0, anyRequestedFor(anyUrl()));
+    }
+
+    @Test
     @DisplayName("status asks GOV.UK Pay and records what it says: in progress with next_url, then success without")
     void statusAsksGovUkPay() throws Exception {
         UUID draft = createDraft(completeAnswers());

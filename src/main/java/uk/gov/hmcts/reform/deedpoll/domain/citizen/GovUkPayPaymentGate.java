@@ -60,7 +60,7 @@ public class GovUkPayPaymentGate implements PaymentGate {
         PaymentRow row = payments.latestCreated(draftId, citizenUid)
             .orElseThrow(() -> new PaymentRefusedException(PaymentRefusedException.Reason.NO_PAYMENT));
         GovUkPayment seen = read(row.govukPaymentId());
-        if (!row.govukPaymentId().equals(seen.paymentId()) || !row.reference().equals(seen.reference())) {
+        if (!row.answeredBy(seen.paymentId(), seen.reference())) {
             log.warn("GOV.UK Pay answered payment {} with another payment's id or reference",
                 GovUkPayment.lastFour(row.govukPaymentId()));
             throw new PaymentRefusedException(PaymentRefusedException.Reason.OTHER_PAYMENT);

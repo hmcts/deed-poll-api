@@ -11,6 +11,7 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
@@ -23,7 +24,13 @@ import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenPaymentRepository;
 
 import java.time.Duration;
+import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
@@ -31,6 +38,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.anyUrl;
 import static com.github.tomakehurst.wiremock.client.WireMock.get;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 /**
  * Money taken never loses its draft (plan 20261208, decision 9): draft expiry against PostgreSQL, with a GOV.UK Pay
@@ -106,7 +114,7 @@ class CitizenDraftExpiryPaymentsTest extends AbstractPostgresContainerTest {
     private ExpiredDraftPayments withKey() {
         GovUkPayClient client = new GovUkPayClient(new GovUkPayProperties(PAY.baseUrl(), "api_test_not-a-key",
             "", Duration.ofSeconds(1), Duration.ofSeconds(1)));
-        return new ExpiredDraftPayments(paymentRows, drafts, client);
+        return new ExpiredDraftPayments(paymentRows, client);
     }
 
     private void answer(String paymentId, String status, boolean finished) {
@@ -156,7 +164,7 @@ class CitizenDraftExpiryPaymentsTest extends AbstractPostgresContainerTest {
 
         assertThat(stored(draft)).isTrue();
         assertThat(stored(unpaid)).isFalse();
-        assertThat(noKey.countPaid()).isEqualTo(1);
+        assertThat(drafts.countPaidExpired()).isEqualTo(1);
     }
 
     @Test
@@ -167,7 +175,7 @@ class CitizenDraftExpiryPaymentsTest extends AbstractPostgresContainerTest {
 
         assertThat(run(noKey)).isEqualTo(1);
 
-        assertThat(noKey.countPaid()).isZero();
+        assertThat(drafts.countPaidExpired()).isZero();
     }
 
     @Test
@@ -179,6 +187,7 @@ class CitizenDraftExpiryPaymentsTest extends AbstractPostgresContainerTest {
             UUID.randomUUID(), draft);
 
         assertThat(run(noKey)).isEqualTo(1);
+        assertThat(drafts.countPaidExpired()).as("another owner's payment is not counted for the WARN").isZero();
     }
 
     @Test
@@ -214,7 +223,7 @@ class CitizenDraftExpiryPaymentsTest extends AbstractPostgresContainerTest {
         assertThat(stored(paid)).isTrue();
         assertThat(jdbc.queryForObject("SELECT status FROM deedpoll_citizen_payment WHERE govuk_payment_id = ?",
             String.class, success)).isEqualTo("success");
-        assertThat(withKey().countPaid()).isEqualTo(1);
+        assertThat(drafts.countPaidExpired()).isEqualTo(1);
     }
 
     @Test
@@ -313,5 +322,58 @@ class CitizenDraftExpiryPaymentsTest extends AbstractPostgresContainerTest {
         assertThat(paymentRows.claim(UUID.randomUUID(), OWNER, draft, "DP-" + UUID.randomUUID(), 4200)).isTrue();
         assertThat(paymentRows.claim(UUID.randomUUID(), OWNER, draft, "DP-" + UUID.randomUUID(), 4200))
             .as("one claim in flight per draft").isFalse();
+    }
+
+    @Test
+    @DisplayName("V65's index refuses a second claim in flight for one draft, whatever the claim's own condition")
+    void indexRefusesASecondClaim() {
+        UUID draft = draft("1 day", false);
+        payment(draft, "creating");
+
+        assertThatThrownBy(() -> payment(draft, "creating")).isInstanceOf(DataIntegrityViolationException.class);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO deedpoll_citizen_payment (id, owner_uid, draft_id, "
+                + "reference, govuk_payment_id, amount_pence, status) VALUES (?, ?, ?, 'DP-x', 'pay-x', 4200, "
+                + "'creating')", UUID.randomUUID(), OWNER, UUID.randomUUID()))
+            .as("a claim never holds a GOV.UK Pay id").isInstanceOf(DataIntegrityViolationException.class);
+    }
+
+    @Test
+    @DisplayName("two starts at once for one draft claim exactly one create")
+    void concurrentClaimsTakeOne() throws Exception {
+        UUID draft = draft("1 day", false);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CyclicBarrier barrier = new CyclicBarrier(2);
+        try {
+            Callable<Boolean> claim = () -> {
+                barrier.await();
+                return paymentRows.claim(UUID.randomUUID(), OWNER, draft, "DP-" + UUID.randomUUID(), 4200);
+            };
+            int claimed = 0;
+            for (Future<Boolean> result : pool.invokeAll(List.of(claim, claim))) {
+                claimed += result.get() ? 1 : 0;
+            }
+            assertThat(claimed).isEqualTo(1);
+        } finally {
+            pool.shutdownNow();
+        }
+    }
+
+    @ParameterizedTest(name = "a claim is refused for {0}")
+    @ValueSource(strings = {"an expired draft", "a submitted draft", "another citizen's draft", "an unknown draft"})
+    void claimRefusedForAGoneDraft(String which) {
+        UUID draft = switch (which) {
+            case "an expired draft" -> expired();
+            case "a submitted draft" -> draft("1 day", true);
+            case "another citizen's draft" -> {
+                UUID id = UUID.randomUUID();
+                jdbc.update("INSERT INTO deedpoll_citizen_application (id, owner_uid, expires_at) "
+                    + "VALUES (?, 'someone-else', now() + interval '1 day')", id);
+                yield id;
+            }
+            default -> UUID.randomUUID();
+        };
+
+        assertThat(paymentRows.claim(UUID.randomUUID(), OWNER, draft, "DP-" + UUID.randomUUID(), 4200)).isFalse();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_citizen_payment", Integer.class)).isZero();
     }
 }

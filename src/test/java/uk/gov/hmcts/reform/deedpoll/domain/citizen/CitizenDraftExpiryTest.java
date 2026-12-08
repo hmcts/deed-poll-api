@@ -127,4 +127,19 @@ class CitizenDraftExpiryTest extends AbstractPostgresContainerTest {
         assertThat(events.get(0)).containsEntry("action", "CITIZEN_DRAFT_EXPIRED").containsEntry("actor_id", null)
             .containsEntry("fields", "{}");
     }
+
+    @Test
+    @DisplayName("a payment refresh that fails does not stop expired, unpaid drafts being deleted")
+    void failedRefreshStillExpires() {
+        draft("-1 minute");
+        ExpiredDraftPayments failing = new ExpiredDraftPayments(null, null) {
+            @Override
+            public int refresh() {
+                throw new IllegalStateException("refresh failed");
+            }
+        };
+
+        assertThat(new CitizenDraftExpiry(drafts, audit, failing, transactions, 5).run()).isEqualTo(1);
+        assertThat(stored()).isZero();
+    }
 }

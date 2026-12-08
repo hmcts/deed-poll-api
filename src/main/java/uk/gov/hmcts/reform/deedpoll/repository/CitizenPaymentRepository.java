@@ -43,6 +43,14 @@ public class CitizenPaymentRepository {
     public record PaymentRow(UUID id, String reference, String govukPaymentId, int amountPence, String status,
                              Instant createdAt) {
 
+        /**
+         * Whether GOV.UK Pay's answer is for this payment: its id and its reference both match. Another payment's
+         * answer is never accepted.
+         */
+        public boolean answeredBy(String paymentId, String paymentReference) {
+            return govukPaymentId != null && govukPaymentId.equals(paymentId) && reference.equals(paymentReference);
+        }
+
         @Override
         public String toString() {
             return "PaymentRow[id=" + id + ", status=" + status + "]";
@@ -90,20 +98,9 @@ public class CitizenPaymentRepository {
     }
 
     /**
-     * Marks the draft's claims older than {@code seconds} {@link #NOT_CREATED}: their create can no longer be
-     * answered, and the citizen was never given anywhere to pay.
-     */
-    public int abandonStaleClaims(UUID draftId, long seconds) {
-        return jdbc.update("""
-            UPDATE deedpoll_citizen_payment SET status = 'not_created', updated_at = now()
-             WHERE draft_id = ? AND status = 'creating' AND created_at < now() - make_interval(secs => ?)
-            """, draftId, seconds);
-    }
-
-    /**
-     * Marks every draft's claims older than {@code seconds} {@link #NOT_CREATED}, for draft expiry: a claim whose pod
-     * stopped would otherwise hold its draft for ever, because only its own citizen's next start clears it, and an
-     * expired draft can no longer be started.
+     * Marks every draft's claims older than {@code seconds} {@link #NOT_CREATED}: their create can no longer be
+     * answered, and the citizen was never given anywhere to pay. Called by a start and by draft expiry, because a
+     * claim whose pod stopped would otherwise hold an expired draft for ever.
      */
     public int abandonStaleClaims(long seconds) {
         return jdbc.update("""
@@ -113,20 +110,23 @@ public class CitizenPaymentRepository {
     }
 
     /**
-     * Claims the draft's one create, only while the draft holds no payment that has not ended unpaid: a start that
-     * read the draft before another start's create was bound must not create a second payment. V65's partial unique
-     * index covers the claims in flight; this condition covers the payments already created.
+     * Claims the draft's one create, only while the draft is still the owner's, unexpired and unsubmitted, and holds
+     * no payment that has not ended unpaid: a start that read the draft before another start's create was bound, or
+     * before the draft was deleted, expired or submitted, must not create a payment. V65's partial unique index covers
+     * the claims in flight; this condition covers the payments already created and the draft itself.
      *
-     * @return false when the draft already has a claim in flight or a live payment; nothing is written then
+     * @return false when the draft is gone or already has a claim in flight or a live payment; nothing is written then
      */
     public boolean claim(UUID id, String ownerUid, UUID draftId, String reference, int amountPence) {
         return jdbc.update("""
             INSERT INTO deedpoll_citizen_payment (id, owner_uid, draft_id, reference, amount_pence, status)
             SELECT ?, ?, ?, ?, ?, 'creating'
-             WHERE NOT EXISTS (SELECT 1 FROM deedpoll_citizen_payment p
+             WHERE EXISTS (SELECT 1 FROM deedpoll_citizen_application a
+                 WHERE a.id = ? AND a.owner_uid = ? AND a.expires_at > now() AND a.submitted_at IS NULL)
+               AND NOT EXISTS (SELECT 1 FROM deedpoll_citizen_payment p
                  WHERE p.draft_id = ? AND p.status NOT IN ('not_created', 'failed', 'cancelled', 'error'))
             ON CONFLICT DO NOTHING
-            """, id, ownerUid, draftId, reference, amountPence, draftId) > 0;
+            """, id, ownerUid, draftId, reference, amountPence, draftId, ownerUid, draftId) > 0;
     }
 
     /**

@@ -117,7 +117,7 @@ public class CitizenPaymentService {
             throw unavailable("no GOV.UK Pay key is configured");
         }
 
-        payments.abandonStaleClaims(draftId, STALE_CLAIM_SECONDS);
+        payments.abandonStaleClaims(STALE_CLAIM_SECONDS);
         Optional<PaymentRow> latest = payments.latest(draftId, uid);
         if (latest.isPresent()) {
             PaymentRow row = latest.get();
@@ -173,7 +173,7 @@ public class CitizenPaymentService {
         UUID id = UUID.randomUUID();
         String reference = newReference();
         if (!payments.claim(id, caller.uid(), draftId, reference, fee)) {
-            throw unavailable("another start for this draft is in flight or has created its payment");
+            throw unavailable("the draft has gone, or another start for it is in flight or has created its payment");
         }
         GovUkPayment created;
         try {
@@ -229,7 +229,7 @@ public class CitizenPaymentService {
         } catch (GovUkPayUnavailable failure) {
             throw unavailable("GOV.UK Pay's read failed: " + failure.getMessage());
         }
-        if (!row.govukPaymentId().equals(seen.paymentId()) || !row.reference().equals(seen.reference())) {
+        if (!row.answeredBy(seen.paymentId(), seen.reference())) {
             throw unavailable("GOV.UK Pay answered for another payment");
         }
         payments.recordStatus(row.id(), seen.status().wire());
