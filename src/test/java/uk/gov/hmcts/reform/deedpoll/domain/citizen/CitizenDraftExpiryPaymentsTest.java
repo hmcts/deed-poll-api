@@ -15,7 +15,9 @@ import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import uk.gov.hmcts.reform.deedpoll.config.AbstractPostgresContainerTest;
 import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditTrail;
 import uk.gov.hmcts.reform.deedpoll.govukpay.GovUkPayClient;
@@ -27,10 +29,12 @@ import java.time.Duration;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.Callable;
+import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
 import static com.github.tomakehurst.wiremock.client.WireMock.anyRequestedFor;
@@ -375,5 +379,106 @@ class CitizenDraftExpiryPaymentsTest extends AbstractPostgresContainerTest {
 
         assertThat(paymentRows.claim(UUID.randomUUID(), OWNER, draft, "DP-" + UUID.randomUUID(), 4200)).isFalse();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_citizen_payment", Integer.class)).isZero();
+    }
+
+    @ParameterizedTest(name = "a claim waits for a concurrent {0} of its draft, then is refused")
+    @ValueSource(strings = {"delete", "submit"})
+    void claimWaitsForAConcurrentDeleteOrSubmit(String which) throws Exception {
+        UUID draft = draft("1 day", false);
+        ExecutorService pool = Executors.newFixedThreadPool(2);
+        CountDownLatch held = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try {
+            final TransactionTemplate inTransaction = new TransactionTemplate(transactions);
+            final Future<?> holder = pool.submit(() -> inTransaction.executeWithoutResult(status -> {
+                if ("delete".equals(which)) {
+                    assertThat(drafts.delete(draft, OWNER)).isTrue();
+                } else {
+                    jdbc.update("UPDATE deedpoll_citizen_application SET submitted_at = now() WHERE id = ?", draft);
+                }
+                held.countDown();
+                try {
+                    assertThat(release.await(30, TimeUnit.SECONDS)).isTrue();
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(interrupted);
+                }
+            }));
+            assertThat(held.await(30, TimeUnit.SECONDS)).isTrue();
+            final Future<Boolean> claim = pool.submit(
+                () -> paymentRows.claim(UUID.randomUUID(), OWNER, draft, "DP-" + UUID.randomUUID(), 4200));
+
+            // Without the lock the claim reads the draft as it was before the uncommitted change and finishes at once.
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+            while (!claim.isDone() && !claimIsWaitingOnALock()) {
+                assertThat(System.nanoTime()).isLessThan(deadline);
+                Thread.onSpinWait();
+            }
+            assertThat(claim.isDone()).as("the claim must wait for the draft's lock").isFalse();
+
+            release.countDown();
+            holder.get(30, TimeUnit.SECONDS);
+            assertThat(claim.get(30, TimeUnit.SECONDS)).isFalse();
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_citizen_payment", Integer.class)).isZero();
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
+    }
+
+    private boolean claimIsWaitingOnALock() {
+        Integer waiting = jdbc.queryForObject("""
+            SELECT count(*) FROM pg_stat_activity
+             WHERE wait_event_type = 'Lock' AND query LIKE '%INSERT INTO deedpoll_citizen_payment%'
+            """, Integer.class);
+        return waiting != null && waiting > 0;
+    }
+
+    @Test
+    @DisplayName("expiry deletes only in a caller's transaction, so its lock and its re-check are one unit")
+    void deleteExpiredNeedsATransaction() {
+        expired();
+        assertThatThrownBy(() -> drafts.deleteExpired(10))
+            .isInstanceOf(IllegalTransactionStateException.class);
+    }
+
+    @Test
+    @DisplayName("a claim in flight on a draft at its expiry keeps the draft, during the claim and after it commits")
+    void claimInFlightAtExpiryKeepsTheDraft() throws Exception {
+        UUID draft = draft("2 seconds", false);
+        ExecutorService pool = Executors.newSingleThreadExecutor();
+        CountDownLatch claimed = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        try {
+            final TransactionTemplate inTransaction = new TransactionTemplate(transactions);
+            final Future<?> claim = pool.submit(() -> inTransaction.executeWithoutResult(status -> {
+                assertThat(paymentRows.claim(UUID.randomUUID(), OWNER, draft, "DP-" + UUID.randomUUID(), 4200))
+                    .isTrue();
+                claimed.countDown();
+                try {
+                    assertThat(release.await(30, TimeUnit.SECONDS)).isTrue();
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new IllegalStateException(interrupted);
+                }
+            }));
+            assertThat(claimed.await(30, TimeUnit.SECONDS)).isTrue();
+            // The claim's share lock refuses an UPDATE, so the draft expires by the clock rather than by a write.
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
+            while (Boolean.FALSE.equals(jdbc.queryForObject(
+                "SELECT expires_at <= now() FROM deedpoll_citizen_application WHERE id = ?", Boolean.class, draft))) {
+                assertThat(System.nanoTime()).isLessThan(deadline);
+                Thread.onSpinWait();
+            }
+
+            assertThat(run(noKey)).isZero();
+            release.countDown();
+            claim.get(30, TimeUnit.SECONDS);
+            assertThat(run(noKey)).isZero();
+            assertThat(stored(draft)).isTrue();
+        } finally {
+            release.countDown();
+            pool.shutdownNow();
+        }
     }
 }

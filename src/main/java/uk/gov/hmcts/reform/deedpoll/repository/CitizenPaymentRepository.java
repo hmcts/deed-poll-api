@@ -113,7 +113,10 @@ public class CitizenPaymentRepository {
      * Claims the draft's one create, only while the draft is still the owner's, unexpired and unsubmitted, and holds
      * no payment that has not ended unpaid: a start that read the draft before another start's create was bound, or
      * before the draft was deleted, expired or submitted, must not create a payment. V65's partial unique index covers
-     * the claims in flight; this condition covers the payments already created and the draft itself.
+     * the claims in flight; this condition covers the payments already created and the draft itself. The draft is
+     * read {@code FOR SHARE}, so a claim waits for a delete or submit that holds the row and then re-reads it: without
+     * the lock the claim could read the draft as it was before that delete or submit committed, and create a payment
+     * page for a draft that no longer exists or has already been submitted.
      *
      * @return false when the draft is gone or already has a claim in flight or a live payment; nothing is written then
      */
@@ -122,7 +125,8 @@ public class CitizenPaymentRepository {
             INSERT INTO deedpoll_citizen_payment (id, owner_uid, draft_id, reference, amount_pence, status)
             SELECT ?, ?, ?, ?, ?, 'creating'
              WHERE EXISTS (SELECT 1 FROM deedpoll_citizen_application a
-                 WHERE a.id = ? AND a.owner_uid = ? AND a.expires_at > now() AND a.submitted_at IS NULL)
+                 WHERE a.id = ? AND a.owner_uid = ? AND a.expires_at > now() AND a.submitted_at IS NULL
+                 FOR SHARE)
                AND NOT EXISTS (SELECT 1 FROM deedpoll_citizen_payment p
                  WHERE p.draft_id = ? AND p.status NOT IN ('not_created', 'failed', 'cancelled', 'error'))
             ON CONFLICT DO NOTHING

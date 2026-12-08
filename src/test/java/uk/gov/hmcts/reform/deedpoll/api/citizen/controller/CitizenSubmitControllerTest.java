@@ -12,6 +12,8 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import uk.gov.hmcts.reform.deedpoll.auth.StubIdam;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenCaller;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenDraftConflictError;
@@ -57,6 +59,8 @@ class CitizenSubmitControllerTest extends CitizenSubmitTestBase {
     private CitizenSubmitService service;
     @Autowired
     private CitizenApplicationRepository drafts;
+    @Autowired
+    private PlatformTransactionManager transactions;
 
     @BeforeEach
     void clean() {
@@ -127,7 +131,8 @@ class CitizenSubmitControllerTest extends CitizenSubmitTestBase {
         String first = JsonPath.read(submit(draft, 201), "$.reference");
 
         jdbc.update("UPDATE deedpoll_citizen_application SET expires_at = now() - interval '1 day'");
-        assertThat(drafts.deleteExpired(10)).containsExactly(draft);
+        List<UUID> deleted = new TransactionTemplate(transactions).execute(status -> drafts.deleteExpired(10));
+        assertThat(deleted).containsExactly(draft);
 
         assertThat((String) JsonPath.read(submit(draft, 200), "$.reference")).isEqualTo(first);
         assertThat(cases()).isEqualTo(1);

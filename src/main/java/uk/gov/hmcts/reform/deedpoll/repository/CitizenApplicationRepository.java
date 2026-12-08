@@ -2,6 +2,8 @@ package uk.gov.hmcts.reform.deedpoll.repository;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.Instant;
 import java.util.List;
@@ -118,15 +120,32 @@ public class CitizenApplicationRepository {
      * runs never take one row twice. A draft that {@link #HOLDS_MONEY} is never deleted here: money taken must never
      * lose its draft.
      *
+     * <p>Two statements in the caller's transaction, never one. The first locks the candidates; the second re-asks
+     * {@link #HOLDS_MONEY} with a snapshot taken after those locks are held. A payment claim locks its draft
+     * {@code FOR SHARE} and commits at once, so a single statement whose snapshot was taken before a claim committed
+     * could lock the draft after the claim released it, still not see the claim, and delete a draft whose payment is
+     * about to be created. Here, a claim either holds its lock when the draft is locked (and the draft is skipped),
+     * committed before it (and the second statement sees it), or waits for this transaction and finds the draft gone.
+     *
      * @return the ids of the drafts deleted
      */
+    @Transactional(propagation = Propagation.MANDATORY)
     public List<UUID> deleteExpired(int batchSize) {
-        return jdbc.query("""
-            DELETE FROM deedpoll_citizen_application WHERE id IN (
-                SELECT a.id FROM deedpoll_citizen_application a WHERE a.expires_at <= now() AND NOT %s
-                 ORDER BY a.expires_at, a.id LIMIT ? FOR UPDATE SKIP LOCKED)
-            RETURNING id
+        List<UUID> locked = jdbc.query("""
+            SELECT a.id FROM deedpoll_citizen_application a WHERE a.expires_at <= now() AND NOT %s
+             ORDER BY a.expires_at, a.id LIMIT ? FOR UPDATE SKIP LOCKED
             """.formatted(HOLDS_MONEY), (rs, i) -> rs.getObject("id", UUID.class), batchSize);
+        if (locked.isEmpty()) {
+            return List.of();
+        }
+        return jdbc.query(connection -> {
+            var statement = connection.prepareStatement("""
+                DELETE FROM deedpoll_citizen_application a WHERE a.id = ANY (?) AND NOT %s
+                RETURNING a.id
+                """.formatted(HOLDS_MONEY));
+            statement.setArray(1, connection.createArrayOf("uuid", locked.toArray()));
+            return statement;
+        }, (rs, i) -> rs.getObject("id", UUID.class));
     }
 
     /**

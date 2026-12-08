@@ -45,7 +45,9 @@ GOV.UK Pay answered but the id could not be recorded, the payment is left as an 
 is unpaid and expires. One WARN names its last four characters. A claim older than two minutes is treated as
 abandoned, by the next start of any draft or by draft expiry, which abandons every such claim before it runs. The
 claim itself is written only while the draft is still the citizen's, unexpired and unsubmitted, so a start that races
-the draft's deletion, expiry or submit creates nothing.
+the draft's deletion, expiry or submit creates nothing. The claim reads the draft `FOR SHARE`, and expiry locks its
+candidates in one statement and re-checks them for money in a second, so a claim that commits while an expiry run is
+under way is either seen by that re-check or finds its draft already gone.
 
 The reference sent to GOV.UK Pay is `DP-` followed by 20 random hex digits. It contains nothing of the citizen, the
 draft or the case. The description is the fixed `Deed poll application fee`. No email is sent to GOV.UK Pay.
