@@ -11,7 +11,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * V62's {@code deedpoll_citizen_confirmation}: the ledger of the confirmation email a submitted application is owed.
+ * V63's {@code deedpoll_citizen_confirmation}: the ledger of the confirmation email a submitted application is owed.
  *
  * <p>As {@link MasterEmailRepository}: every transition after the claim is one conditional statement naming the state
  * it leaves and the owner and attempt it was granted for. The row holds no address, name or reference.

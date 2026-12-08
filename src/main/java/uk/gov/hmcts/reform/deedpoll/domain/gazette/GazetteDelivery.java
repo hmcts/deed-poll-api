@@ -16,14 +16,11 @@ public class GazetteDelivery {
     private final GazetteRequestLedger ledger;
     private final GazetteSpreadsheet spreadsheets;
     private final GazetteNotify notify;
-    private final GazetteWorkbookProtection protection;
 
-    public GazetteDelivery(GazetteRequestLedger ledger, GazetteSpreadsheet spreadsheets, GazetteNotify notify,
-                           GazetteWorkbookProtection protection) {
+    public GazetteDelivery(GazetteRequestLedger ledger, GazetteSpreadsheet spreadsheets, GazetteNotify notify) {
         this.ledger = ledger;
         this.spreadsheets = spreadsheets;
         this.notify = notify;
-        this.protection = protection;
     }
 
     public UUID submit(CurrentUser caller, UUID key, List<String> ids, String fingerprint, int revision) {
@@ -39,20 +36,17 @@ public class GazetteDelivery {
         GazetteRequestLedger.Claim claim = reservation.claim();
         GazetteNotify.Prepared prepared;
         List<GeneratedGazetteSpreadsheet> files;
-        String password;
         try {
-            // Encrypted once, here: the hash and the stored evidence are of these bytes and nothing re-encrypts.
-            password = protection.newPassword();
-            files = spreadsheets.generateInputs(reservation.inputs()).stream()
-                .map(file -> protection.protect(file, password)).toList();
-            prepared = notify.prepare(row, files, password, reservation.inputs().stream().collect(
+            // Plain .xlsx, as Notify accepts only that: the hash and the stored evidence are of these bytes.
+            files = spreadsheets.generateInputs(reservation.inputs());
+            prepared = notify.prepare(row, files, reservation.inputs().stream().collect(
                 java.util.stream.Collectors.toMap(input -> input.group().key(), input -> 1, Integer::sum)));
         } catch (RuntimeException failed) {
             settle(row.id(), () -> ledger.preparationFailed(claim));
             return;
         }
         try {
-            if (!ledger.startSend(claim, files, password)) {
+            if (!ledger.startSend(claim, files)) {
                 settle(row.id(), () -> ledger.expire(row.id()));
                 return;
             }
@@ -69,6 +63,9 @@ public class GazetteDelivery {
         try {
             receipt = notify.send(row, prepared);
         } catch (GazetteNotify.Failure failed) {
+            // The number only, never Notify's body (it can echo personalisation): without it the ledger's
+            // PROVIDER_REFUSED covers 400, 403 and 429 alike and a refusal cannot be diagnosed.
+            log.warn("Gazette batch {} was not accepted by Notify: status {}", row.id(), failed.status());
             settle(row.id(), () -> {
                 if (NotificationFailure.classify(failed.status()) == NotificationFailure.TECHNICAL) {
                     ledger.uncertain(claim);

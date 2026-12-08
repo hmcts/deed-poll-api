@@ -14,8 +14,8 @@ application, pay, submit, and the application is confirmed and in the admin queu
    completeness rules: 400 naming fields only, before any payment is verified and before anything is written.
 5. `PaymentGate.verify(uid, draftId)`. A refusal is 402 (no acceptable payment), 409 (`PAYMENT_ALREADY_USED`) or 503 (gate not onboarded), as decision 11 states; a request never carries evidence.
 6. One transaction: the case (`DeedPollService.createDeedPoll`, so it gets a reference), `deedpoll_citizen_submission`
-   (V61: payment evidence, origin `Online`, draft-to-case link), the draft marked submitted, and the confirmation row
-   (V62). Any failure rolls back all of it.
+   (V62: payment evidence, origin `Online`, draft-to-case link), the draft marked submitted, and the confirmation row
+   (V63). Any failure rolls back all of it.
 7. After commit, outside any transaction: the CCD link (`CcdLinkOnCreate`) and the confirmation drain. Neither changes
    the answer; a failure leaves the case persisted and the email owed.
 

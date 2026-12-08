@@ -10,6 +10,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.TreeSet;
 
 /**
  * Write-path gate for the Gazette publication choice and the details ticked under Customise.
@@ -59,14 +60,25 @@ final class GazetteChoiceGate {
             }
             case Customise -> {
                 List<Integer> usable = usable(merged);
-                if (usable != null && !usable.equals(ticked)) {
-                    patch.put("gazetteDetails", usable);
+                if (usable != null) {
+                    // The removed option 27 stays a valid stored tick (ADR-0014): keep it, or the stored
+                    // record would become Customise with nothing ticked and refuse the next edit.
+                    List<Integer> kept = new ArrayList<>(usable);
+                    if (ticked.contains(REMOVED_EMAIL_OPTION)) {
+                        kept.add(REMOVED_EMAIL_OPTION);
+                    }
+                    if (!kept.equals(ticked)) {
+                        patch.put("gazetteDetails", kept);
+                    }
                 }
             }
             default -> throw new IllegalStateException();
         }
         return patch;
     }
+
+    /** The Applicant Email option, no longer a sheet column: a stored tick stays valid and is ignored (ADR-0014). */
+    private static final int REMOVED_EMAIL_OPTION = 27;
 
     /**
      * The refusals for the merged record, empty when it is acceptable.
@@ -77,12 +89,16 @@ final class GazetteChoiceGate {
      */
     static List<FieldError> errors(ValidationInput merged) {
         List<FieldError> errors = new ArrayList<>();
-        Set<Integer> known = GazettePublicationRule.usableDetails(DeedPollType.Adult);
+        Set<Integer> known = new TreeSet<>(GazettePublicationRule.usableDetails(DeedPollType.Adult));
+        known.add(REMOVED_EMAIL_OPTION);
         if (!known.containsAll(details(merged))) {
             errors.add(new FieldError("gazetteDetails", UNKNOWN_DETAIL));
         } else if (choice(merged) == GazettePublication.Customise) {
             List<Integer> usable = usable(merged);
-            if ((usable == null ? details(merged) : usable).isEmpty()) {
+            // A stored tick for the removed option 27 stays valid (ADR-0014), so it must not make an existing
+            // customised case uneditable even though it publishes nothing.
+            boolean legacyTick = details(merged).contains(REMOVED_EMAIL_OPTION);
+            if (!legacyTick && (usable == null ? details(merged) : usable).isEmpty()) {
                 errors.add(new FieldError("gazetteDetails", NOTHING_TICKED));
             }
         }

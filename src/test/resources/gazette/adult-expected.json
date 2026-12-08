@@ -25,8 +25,7 @@
     "Representative Address 1",
     "Representative Address 2",
     "Representative Town/City",
-    "Representative Postcode",
-    "Applicant Email"
+    "Representative Postcode"
   ],
   [
     "KBDP2026-00001",
@@ -54,8 +53,7 @@
     "",
     "",
     "",
-    "",
-    "alex@example.com"
+    ""
   ],
   [
     "KBDP2026-00002",
@@ -83,7 +81,6 @@
     "Sample Street",
     "Suite 2",
     "Exampletown",
-    "ZZ1 2ZZ",
-    "robin@example.com"
+    "ZZ1 2ZZ"
   ]
 ]

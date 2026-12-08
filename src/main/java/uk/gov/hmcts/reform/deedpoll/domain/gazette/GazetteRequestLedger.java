@@ -159,13 +159,9 @@ public class GazetteRequestLedger {
      * Commits send authority once, after every required file has been prepared. The files' bytes are stored in the
      * same transaction, so a batch that reaches Sending always has them and one that cannot store them never sends.
      */
-    public boolean startSend(Claim claim, List<GeneratedGazetteSpreadsheet> files, String password) {
+    public boolean startSend(Claim claim, List<GeneratedGazetteSpreadsheet> files) {
         if (files == null || files.stream().anyMatch(Objects::isNull)) {
             throw new IllegalArgumentException("Missing Gazette files");
-        }
-        if (password == null || password.isBlank() || password.length() > 64) {
-            // Never stored without its password, and never invented here: the batch is released, nothing is sent.
-            throw new FilesNotStored();
         }
         List<GazetteFileEvidence> evidence = files.stream().map(GazetteFileEvidence::of).toList();
         return commit(() -> {
@@ -179,7 +175,7 @@ public class GazetteRequestLedger {
                 for (int index = 0; index < evidence.size(); index++) {
                     requests.file(row.id(), evidence.get(index));
                     requests.fileContent(row.id(), evidence.get(index).kind(), files.get(index).content(),
-                        evidence.get(index).sha256(), retention.expiryFrom(now), password);
+                        evidence.get(index).sha256(), retention.expiryFrom(now));
                 }
             } catch (DataAccessException unstorable) {
                 throw new FilesNotStored();

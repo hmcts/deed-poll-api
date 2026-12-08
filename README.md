@@ -1175,7 +1175,7 @@ returns 503 `GAZETTE_UNAVAILABLE` before admitting a new request. Existing reque
 remain readable and repeatable while delivery is disabled.
 
 The originating POST generates all required files, commits send authority, then sends
-one email with up to four password-protected spreadsheet download links (adult/minor by referred/not referred, one per non-empty group) and the random per-batch password. Known refusals (400/403/429) end `NotSent`; ambiguous
+one email with up to four plain spreadsheet download links (adult/minor by referred/not referred, one per non-empty group); the files carry no password, as Notify's link, confirmation and expiry protect them (ADR-0014). Known refusals (400/403/429) end `NotSent`; ambiguous
 responses or failed local acceptance settlement stop as `Uncertain`. No request is
 automatically sent again. Recovery runs independently every minute, settling at most
 25 expired requests per pass without calling Notify. It releases expired preparation
@@ -1183,7 +1183,7 @@ reservations and retains every possible-send reservation. The prepared workbooks
 (`deedpoll_gazette_request_file_content`) for `GAZETTE_FILE_RETENTION_DAYS` (default 90, 1 to 365) after the send,
 then deleted by a sweep (`GAZETTE_FILE_EXPIRY_*`); `POST /caseworker/gazette-notices/{batchId}/resends` re-sends a
 `Sent` batch's stored files with fresh links to the current recipient, once at a time, never retried after an
-unknown outcome. The batch password is stored with the files, expires with them and is reused unchanged by a resend; a batch sent before V60 cannot be resent (`FILES_UNAVAILABLE`). Upload values stay in memory.
+unknown outcome. The files are stored as sent, expire together and are reused unchanged by a resend; a batch sent before V60 cannot be resent (`FILES_UNAVAILABLE`). Upload values stay in memory.
 
 Gazette uses a dedicated HTTP transport with connection retries and redirects disabled,
 a non-replayable body, 5-second connect, 30-second read/write and 60-second call timeouts.

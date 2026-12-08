@@ -9,7 +9,7 @@ import java.util.Optional;
 import java.util.UUID;
 
 /**
- * The record that a citizen's draft became a case (V61's {@code deedpoll_citizen_submission}). Plain JDBC, joining the
+ * The record that a citizen's draft became a case (V62's {@code deedpoll_citizen_submission}). Plain JDBC, joining the
  * submit's transaction. Every read is scoped to the owner, so another citizen's draft id finds nothing.
  */
 @Repository

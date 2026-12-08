@@ -5,12 +5,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
@@ -168,9 +171,8 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
         assertThat(body.get("email_reply_to_id").asText()).isEqualTo("10000000-0000-0000-0000-000000000001");
         assertThat(body.get("reference").asText()).isEqualTo(batch.toString());
         assertThat(body.at("/personalisation/case_count").asInt()).isEqualTo(ids.size());
-        assertThat(body.get("personalisation").size()).isEqualTo(6);
-        String password = body.at("/personalisation/password").asText();
-        assertThat(password).hasSize(16);
+        assertThat(body.get("personalisation").size()).isEqualTo(5);
+        assertThat(body.at("/personalisation").has("password")).isFalse();
         for (String kind : List.of("adult_referred", "adult_not_referred", "minor_referred", "minor_not_referred")) {
             JsonNode upload = body.at("/personalisation/" + kind + "_spreadsheet");
             if (!upload.isObject()) {
@@ -180,7 +182,9 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
                 assertThat(upload.get("retention_period").asText()).isEqualTo("4 weeks");
                 byte[] content = java.util.Base64.getDecoder().decode(upload.get("file").asText());
                 try (org.apache.poi.ss.usermodel.Workbook workbook = org.apache.poi.ss.usermodel.WorkbookFactory
-                    .create(new ByteArrayInputStream(content), password)) {
+                    .create(new ByteArrayInputStream(content))) {
+                    // Plain bytes: a zip, openable with no password.
+                    assertThat(new String(content, 0, 2, java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("PK");
                     assertThat(workbook.getSheetAt(0).getLastRowNum()).isEqualTo(1);
                 }
             }
@@ -192,17 +196,16 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
                 Integer.class, id)).isEqualTo(2);
             assertThat(cases.findById(id).orElseThrow().getDateNoticeSentToLondonGazette()).isNotNull();
         }
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_notes WHERE note LIKE ?", Integer.class,
-            "%" + password + "%")).isZero();
-        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_audit_event WHERE detail::text LIKE ?",
-            Integer.class, "%" + password + "%")).isZero();
-        assertThat(result.toString()).doesNotContain(password);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_gazette_request_file_content "
+            + "WHERE batch_id = ? AND file_password IS NOT NULL", Integer.class, batch)).isZero();
         assertThat(result.toString()).doesNotContain("providerNotificationId", "owner", "payloadHash", "\"file\"");
     }
 
     @ParameterizedTest
     @ValueSource(ints = {400, 403, 429, 500, 502, 503, 408, 401})
-    void providerRefusalsAndAmbiguityAreTerminalAndNeverAutomaticallyRetried(int code) throws Exception {
+    @ExtendWith(OutputCaptureExtension.class)
+    void providerRefusalsAndAmbiguityAreTerminalAndNeverAutomaticallyRetried(int code, CapturedOutput output)
+        throws Exception {
         NOTIFY.stubSendStatus(code);
         String id = ready("Adult");
         GazettePreview preview = previews.preview(DELIVERY_MANAGER, List.of(id));
@@ -213,6 +216,8 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
             .andExpect(jsonPath("$.failureCode").value(refused ? "PROVIDER_REFUSED" : "SEND_OUTCOME_UNKNOWN"));
         submit(key, preview, id).andExpect(status().isOk()).andExpect(jsonPath("$.state").value(state));
         recovery.recover();
+        // The status is logged (only that number), so a refusal can be told apart from another in the log.
+        assertThat(output.getAll()).contains("was not accepted by Notify: status " + code);
         assertThat(NOTIFY.emailRequests()).hasSize(1);
         assertThat(requests.reserved(id)).isEqualTo(!refused);
         assertThat(cases.findById(id).orElseThrow().getDateNoticeSentToLondonGazette()).isNull();
@@ -245,7 +250,7 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
                 .when(generator).generateInputs(org.mockito.ArgumentMatchers.anyList());
             case "prepare" -> org.mockito.Mockito.doThrow(new IllegalStateException("private fixture"))
                 .when(notify).prepare(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyList(),
-                    org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyMap());
+                    org.mockito.ArgumentMatchers.anyMap());
             default -> throw new AssertionError();
         }
         UUID key = UUID.randomUUID();
@@ -266,8 +271,7 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
                 call.callRealMethod();
             }
             throw new IllegalStateException("lost commit acknowledgement");
-        }).when(ledger).startSend(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyList(),
-            org.mockito.ArgumentMatchers.anyString());
+        }).when(ledger).startSend(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyList());
         String id = ready("Adult");
         JsonNode result = json(submit(UUID.randomUUID(), previews.preview(DELIVERY_MANAGER, List.of(id)), id)
             .andExpect(status().isAccepted()));
@@ -309,7 +313,7 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
                 .when(configuration).forBatch();
             return call.callRealMethod();
         }).when(notify).prepare(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyList(),
-                    org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyMap());
+                    org.mockito.ArgumentMatchers.anyMap());
         org.mockito.Mockito.doAnswer(call -> {
             assertThat(org.springframework.transaction.support.TransactionSynchronizationManager
                 .isActualTransactionActive()).isFalse();
@@ -334,7 +338,7 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
             var row = admit(DELIVERY_MANAGER, UUID.randomUUID(), previews.preview(DELIVERY_MANAGER, List.of(id)), id);
             if (index % 2 == 0) {
                 ledger.startSend(row.claim(), List.of(new GeneratedGazetteSpreadsheet(
-                    "gazette-adult-not-referred.xlsx", 1, new byte[] {1, 2, 3})), "stored-password");
+                    "gazette-adult-not-referred.xlsx", 1, new byte[] {1, 2, 3})));
             }
             age(row.request().id());
             batches.add(row.request().id());
@@ -432,7 +436,7 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
                 age(row.id());
                 return call.callRealMethod();
             }).when(notify).prepare(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyList(),
-                    org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyMap());
+                    org.mockito.ArgumentMatchers.anyMap());
         }
         String id = ready("Adult");
         JsonNode result = json(submit(UUID.randomUUID(), previews.preview(DELIVERY_MANAGER, List.of(id)), id)

@@ -221,17 +221,13 @@ public class DeedPollService {
     /** Every case, newest first, each with its derived day counts. */
     @Transactional(readOnly = true)
     public List<DeedPollWithComputed> findDeedPolls() {
-        return findDeedPolls(CurrentUser.ANONYMOUS, ListFilters.LIST_FILTERS.get(0));
+        return findFilteredCases(CurrentUser.ANONYMOUS, ListFilters.LIST_FILTERS.get(0));
     }
 
     /** The cases one saved-query filter admits, newest first, each with its derived day counts. */
     @Transactional(readOnly = true)
     public List<DeedPollWithComputed> findDeedPolls(CurrentUser caller, ListFilters.ListFilter filter) {
-        requireFilterAccess(caller, filter);
-        List<DeedPoll> found = filter.where()
-            .map(this::casesMatching)
-            .orElseGet(deedPolls::findAllByOrderByCreatedOnDesc);
-        return Computed.withComputedAll(found);
+        return findFilteredCases(caller, filter);
     }
 
     /**
@@ -253,7 +249,7 @@ public class DeedPollService {
                                                   CaseQuery query) {
         requireFilterAccess(caller, filter);
         if (query.isEmpty()) {
-            return findDeedPolls(caller, filter);
+            return findFilteredCases(caller, filter);
         }
         return Computed.withComputedAll(
             deedPolls.findAll(CaseSpecifications.matching(filter, query), NEWEST_FIRST));
@@ -284,7 +280,7 @@ public class DeedPollService {
                                      CaseQuery query,
                                      CaseSort sort,
                                      CasePaging paging) {
-        return findDeedPolls(caller, filter, query, CaseSearch.NONE, sort, paging);
+        return findCasePage(caller, filter, query, CaseSearch.NONE, sort, paging);
     }
 
     /**
@@ -305,6 +301,19 @@ public class DeedPollService {
                                      CaseSearch search,
                                      CaseSort sort,
                                      CasePaging paging) {
+        return findCasePage(caller, filter, query, search, sort, paging);
+    }
+
+    private List<DeedPollWithComputed> findFilteredCases(CurrentUser caller, ListFilters.ListFilter filter) {
+        requireFilterAccess(caller, filter);
+        List<DeedPoll> found = filter.where()
+            .map(this::casesMatching)
+            .orElseGet(deedPolls::findAllByOrderByCreatedOnDesc);
+        return Computed.withComputedAll(found);
+    }
+
+    private CaseResults findCasePage(CurrentUser caller, ListFilters.ListFilter filter,
+                                     CaseQuery query, CaseSearch search, CaseSort sort, CasePaging paging) {
         requireFilterAccess(caller, filter);
         // Before the first statement, for the page, its count and the reference match alike.
         listTimeout.apply();
@@ -373,11 +382,15 @@ public class DeedPollService {
      */
     @Transactional(readOnly = true)
     public DeedPollWithComputed findDeedPoll(String id) {
-        DeedPoll record = deedPolls.findWithDocumentsById(id)
+        return readCaseWithComputed(id);
+    }
+
+    private DeedPollWithComputed readCaseWithComputed(String id) {
+        DeedPoll deedPoll = deedPolls.findWithDocumentsById(id)
             .orElseThrow(() -> new NotFoundError("DeedPoll " + id + " not found"));
-        Hibernate.initialize(record.getNotes());
-        Hibernate.initialize(record.getWitnesses());
-        return Computed.withComputed(record);
+        Hibernate.initialize(deedPoll.getNotes());
+        Hibernate.initialize(deedPoll.getWitnesses());
+        return Computed.withComputed(deedPoll);
     }
 
     /**
@@ -393,7 +406,7 @@ public class DeedPollService {
     public CaseForReview findDeedPollForReview(String id) {
         LocalDateTime changed = lastChanged.of(id)
             .orElseThrow(() -> new NotFoundError("DeedPoll " + id + " not found"));
-        return new CaseForReview(findDeedPoll(id), changed);
+        return new CaseForReview(readCaseWithComputed(id), changed);
     }
 
     /**
@@ -568,12 +581,12 @@ public class DeedPollService {
      */
     @Transactional(readOnly = true)
     public DeedPollWithComputed validateCaseForSubmit(String id) {
-        DeedPollWithComputed record = findDeedPoll(id);
-        List<FieldError> errors = DeedPollValidation.validate(ValidationInput.from(record.deedPoll()));
+        DeedPollWithComputed found = readCaseWithComputed(id);
+        List<FieldError> errors = DeedPollValidation.validate(ValidationInput.from(found.deedPoll()));
         if (!errors.isEmpty()) {
             throw new InvalidInputError("Case is not valid for submission", errors);
         }
-        return record;
+        return found;
     }
 
     /**

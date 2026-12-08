@@ -114,7 +114,7 @@ class GazetteResendDeliveryTest extends AbstractPostgresContainerTest {
 
     @ParameterizedTest
     @ValueSource(strings = {"1,0,1", "0,1,2", "1,1,3"})
-    void oneTemplateCarriesTheStoredBytesAndTheStoredPassword(String spec) throws Exception {
+    void oneTemplateCarriesTheStoredBytesAndNoPassword(String spec) throws Exception {
         String[] parts = spec.split(",");
         int adults = Integer.parseInt(parts[0]);
         int minors = Integer.parseInt(parts[1]);
@@ -125,7 +125,7 @@ class GazetteResendDeliveryTest extends AbstractPostgresContainerTest {
         assertThat(NOTIFY.emailRequests()).hasSize(1);
         JsonNode body = JSON.readTree(NOTIFY.emailRequests().getFirst().getBody());
         assertThat(body.get("template_id").asText()).isEqualTo("20000000-0000-0000-0000-000000000001");
-        assertThat(body.at("/personalisation/password").asText()).isEqualTo("Stored23Password");
+        assertThat(body.at("/personalisation").has("password")).isFalse();
         for (String absent : List.of("adult_referred", "minor_referred")) {
             assertThat(body.at("/personalisation/" + absent + "_spreadsheet").asText()).isEqualTo("None in this batch");
         }
@@ -313,7 +313,7 @@ class GazetteResendDeliveryTest extends AbstractPostgresContainerTest {
         jdbc.update("INSERT INTO deedpoll_gazette_request_file VALUES (?, ?, ?, ?, ?, ?)",
             batch, kind, "gazette-" + kind + ".xlsx", count, bytes.length, hash);
         jdbc.update("INSERT INTO deedpoll_gazette_request_file_content "
-            + "VALUES (?, ?, ?, ?, now() + interval '88 days', 'Stored23Password')", batch, kind, bytes, hash);
+            + "VALUES (?, ?, ?, ?, now() + interval '88 days')", batch, kind, bytes, hash);
     }
 
     private static String sha256(byte[] bytes) {

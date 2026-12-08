@@ -2,7 +2,7 @@
 
 ## Overview
 
-Status: implemented on plan/gazette-four-spreadsheets (api only; admin and its UI do not change); awaiting the Notify template and chart ids and the AAT check.
+Status: superseded in part by docs/plans/20261207-gazette-plain-spreadsheets.md (files are now plain, no password). Implemented on plan/gazette-four-spreadsheets (api only; admin and its UI do not change); awaiting the Notify template and chart ids and the AAT check.
 
 The London Gazette applies different checks to what it publishes depending on whether the person is a minor or an adult
 and whether the case was referred to a judge. The business therefore wants **four** spreadsheets in each Gazette email,

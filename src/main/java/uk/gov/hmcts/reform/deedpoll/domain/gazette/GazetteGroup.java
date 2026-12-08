@@ -40,7 +40,7 @@ public enum GazetteGroup {
         return key.replace('-', '_') + "_spreadsheet";
     }
 
-    /** Whether the file uses the adult sheet's 27 columns rather than the minor's 21. */
+    /** Whether the file uses the adult sheet's 26 columns rather than the minor's 20. */
     public boolean adultLayout() {
         return adultLayout;
     }
