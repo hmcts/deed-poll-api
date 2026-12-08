@@ -119,7 +119,7 @@ git diff --check
   (empty when unset), validation 1 to 100,000, optional on the PUT, tests mirroring `draftRetentionDays`.
 
 ### Task 2: The GOV.UK Pay client
-- [ ] A small client in its own package (create, get), configuration (`GOVUK_PAY_URL`, `GOVUK_PAY_API_KEY`, timeouts), the chart's
+- [x] A small client in its own package (create, get), configuration (`GOVUK_PAY_URL`, `GOVUK_PAY_API_KEY`, timeouts), the chart's
   `keyVaults` alias and values (key from the vault, URL and return URL per environment, nothing set for prod's key by this PR),
   fixtures and WireMock tests (decision 12). No secret in a default, a log or a `toString`.
 

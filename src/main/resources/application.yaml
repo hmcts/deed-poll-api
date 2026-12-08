@@ -329,6 +329,17 @@ deedpoll:
       enabled: ${CITIZEN_DRAFT_EXPIRY_ENABLED:true}
       interval: ${CITIZEN_DRAFT_EXPIRY_INTERVAL:PT15M}
       batch-size: ${CITIZEN_DRAFT_EXPIRY_BATCH_SIZE:100}
+  # GOV.UK Pay's public API, which a citizen's fee is paid through directly (plan 20261208; no CFT Fees & Pay). One URL
+  # serves sandbox and live: the key chooses the account, so GOVUK_PAY_API_KEY (from the vault, sandbox outside prod)
+  # is the only difference. No key, the default, means the client sends nothing. The return URL is deed-poll-web's
+  # page GOV.UK Pay sends the citizen back to, built into each payment here and never taken from a request; empty
+  # means no payment can be started. Timeouts are bounded by GovUkPayProperties (1-10 s connect, 1-30 s read).
+  govuk-pay:
+    url: ${GOVUK_PAY_URL:https://publicapi.payments.service.gov.uk}
+    api-key: ${GOVUK_PAY_API_KEY:}
+    return-url: ${CITIZEN_PAYMENT_RETURN_URL:}
+    connect-timeout: ${GOVUK_PAY_CONNECT_TIMEOUT:PT5S}
+    read-timeout: ${GOVUK_PAY_READ_TIMEOUT:PT10S}
   deletion:
     # The application deletion worker (DeletionCleanup, plan 20261118-dm-application-deletion): it removes a deleted
     # application's filesystem documents and follows its CCD case's disposal. Off until the rollout evidence is
