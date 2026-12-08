@@ -651,7 +651,8 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
         Claim claim = result.claim();
         List<GeneratedGazetteSpreadsheet> missingMinor = List.of(file("adult-referred", 1));
         List<GeneratedGazetteSpreadsheet> wrongGroup = List.of(file("adult-referred", 1), file("minor-referred", 1));
-        List<GeneratedGazetteSpreadsheet> wrongCount = List.of(file("adult-referred", 2), file("minor-not-referred", 1));
+        List<GeneratedGazetteSpreadsheet> wrongCount = List.of(
+            file("adult-referred", 2), file("minor-not-referred", 1));
         List<GeneratedGazetteSpreadsheet> extraGroup = List.of(
             file("adult-referred", 1), file("minor-not-referred", 1), file("adult-not-referred", 1));
         assertThatThrownBy(() -> ledger.startSend(claim, missingMinor))
