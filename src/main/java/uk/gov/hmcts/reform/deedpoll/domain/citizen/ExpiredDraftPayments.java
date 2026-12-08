@@ -67,12 +67,12 @@ public class ExpiredDraftPayments {
             } catch (GovUkPayUnavailable failure) {
                 log.warn("An expired draft's payment {} could not be read: {}",
                     GovUkPayment.lastFour(row.govukPaymentId()), failure.getMessage());
+                // Asked either way, so one payment that keeps failing cannot hold the head of the queue for ever.
+                payments.markAsked(row.id());
                 if (failure.retryableRead()) {
                     // GOV.UK Pay is not answering: the rest would fail the same way. The next run tries again.
                     break;
                 }
-                // It answered, and would answer the same again: ask about the others first next time.
-                payments.markAsked(row.id());
             }
         }
         return read;

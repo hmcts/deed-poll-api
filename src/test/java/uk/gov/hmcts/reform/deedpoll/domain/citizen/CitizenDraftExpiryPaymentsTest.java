@@ -234,6 +234,26 @@ class CitizenDraftExpiryPaymentsTest extends AbstractPostgresContainerTest {
     }
 
     @Test
+    @DisplayName("a payment GOV.UK Pay keeps failing on does not hold the queue: the next run asks the next")
+    void failingPaymentDoesNotHoldTheQueue() {
+        UUID stuck = expired();
+        String failing = payment(stuck, "created");
+        UUID abandoned = expired();
+        String failed = payment(abandoned, "created");
+        PAY.stubFor(get(urlPathEqualTo("/v1/payments/" + failing)).willReturn(aResponse().withStatus(503)));
+        answer(failed, "failed", true);
+        jdbc.update("UPDATE deedpoll_citizen_payment SET updated_at = now() - interval '2 hours' "
+            + "WHERE govuk_payment_id = ?", failing);
+
+        run(withKey());
+        assertThat(stored(abandoned)).isTrue();
+        run(withKey());
+
+        assertThat(stored(stuck)).isTrue();
+        assertThat(stored(abandoned)).isFalse();
+    }
+
+    @Test
     @DisplayName("an answer for another payment is not recorded")
     void anotherPaymentsAnswerIsIgnored() {
         UUID draft = expired();
