@@ -6,6 +6,7 @@ import org.springframework.stereotype.Repository;
 import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.time.Instant;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -57,6 +58,41 @@ public class CitizenPaymentRepository {
              WHERE draft_id = ? AND owner_uid = ? AND status <> 'not_created'
              ORDER BY created_at DESC, id DESC LIMIT 1
             """, CitizenPaymentRepository::row, draftId, ownerUid).stream().findFirst();
+    }
+
+    /**
+     * The draft's newest payment that GOV.UK Pay created (it has an id): what {@code GovUkPayPaymentGate} asks GOV.UK
+     * Pay about. A claim still in flight, or one never created, is not a payment.
+     */
+    public Optional<PaymentRow> latestCreated(UUID draftId, String ownerUid) {
+        return jdbc.query("""
+            SELECT id, reference, govuk_payment_id, amount_pence, status, created_at FROM deedpoll_citizen_payment
+             WHERE draft_id = ? AND owner_uid = ? AND govuk_payment_id IS NOT NULL
+             ORDER BY created_at DESC, id DESC LIMIT 1
+            """, CitizenPaymentRepository::row, draftId, ownerUid).stream().findFirst();
+    }
+
+    /**
+     * Created payments whose last seen status is not final, for drafts that are past their expiry and not submitted:
+     * the payments draft expiry asks GOV.UK Pay about, so a draft whose payment has since ended unpaid can be deleted.
+     * Oldest first, at most {@code limit}.
+     */
+    public List<UUID> unsettledForExpiredDrafts(int limit) {
+        return jdbc.query("""
+            SELECT p.id FROM deedpoll_citizen_payment p
+              JOIN deedpoll_citizen_application a ON a.id = p.draft_id AND a.owner_uid = p.owner_uid
+             WHERE a.expires_at <= now() AND a.submitted_at IS NULL AND p.govuk_payment_id IS NOT NULL
+               AND p.status IN ('created', 'started', 'submitted', 'capturable', 'unknown')
+             ORDER BY p.updated_at, p.id LIMIT ?
+            """, (rs, i) -> rs.getObject("id", UUID.class), limit);
+    }
+
+    /** One created payment by its own id, for draft expiry's refresh; empty when it holds no GOV.UK Pay id. */
+    public Optional<PaymentRow> findCreated(UUID id) {
+        return jdbc.query("""
+            SELECT id, reference, govuk_payment_id, amount_pence, status, created_at FROM deedpoll_citizen_payment
+             WHERE id = ? AND govuk_payment_id IS NOT NULL
+            """, CitizenPaymentRepository::row, id).stream().findFirst();
     }
 
     /**

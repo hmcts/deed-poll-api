@@ -129,7 +129,7 @@ git diff --check
   unreachable, another citizen's draft.
 
 ### Task 4: The real gate and selection
-- [ ] `GovUkPayPaymentGate` (decision 7), selection (decision 8), the draft-expiry protection (decision 9), tests for every
+- [x] `GovUkPayPaymentGate` (decision 7), selection (decision 8), the draft-expiry protection (decision 9), tests for every
   refusal and unavailable case, and the end-to-end submit through the real gate against WireMock: paid draft becomes one case and
   one queued confirmation; an unpaid, mismatched or other-draft payment writes nothing.
 

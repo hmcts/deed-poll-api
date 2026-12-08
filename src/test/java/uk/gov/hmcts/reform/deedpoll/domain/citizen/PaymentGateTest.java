@@ -1,14 +1,19 @@
 package uk.gov.hmcts.reform.deedpoll.domain.citizen;
 
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.CsvSource;
 import org.springframework.boot.test.context.runner.ApplicationContextRunner;
 import org.springframework.context.annotation.Import;
+import uk.gov.hmcts.reform.deedpoll.govukpay.GovUkPayClient;
+import uk.gov.hmcts.reform.deedpoll.repository.CitizenPaymentRepository;
 
 import java.time.Instant;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mock;
 
 class PaymentGateTest {
 
@@ -88,11 +93,59 @@ class PaymentGateTest {
             .isInstanceOf(PaymentGateUnavailableException.class);
     }
 
-    @Import({NotOnboardedPaymentGate.class, StandInPaymentGate.class, StandInPayments.class})
+    @Import({NotOnboardedPaymentGate.class, StandInPaymentGate.class, StandInPayments.class,
+        GovUkPayPaymentGate.class})
     static class Beans {
     }
 
-    private final ApplicationContextRunner runner = new ApplicationContextRunner().withUserConfiguration(Beans.class);
+    private final ApplicationContextRunner runner = new ApplicationContextRunner()
+        .withBean(CitizenPaymentRepository.class, () -> mock(CitizenPaymentRepository.class))
+        .withBean(GovUkPayClient.class, () -> mock(GovUkPayClient.class))
+        .withUserConfiguration(Beans.class);
+
+    @ParameterizedTest(name = "stand-in {0}, key {1}: {2}")
+    @CsvSource(nullValues = "null", value = {
+        "null, null, NOT_ONBOARDED",
+        "false, null, NOT_ONBOARDED",
+        "false, '', NOT_ONBOARDED",
+        "false, '   ', NOT_ONBOARDED",
+        "null, api_test_key, GOVUK_PAY",
+        "false, api_test_key, GOVUK_PAY",
+        "yes, api_test_key, GOVUK_PAY",
+        "1, null, NOT_ONBOARDED",
+        "true, null, STAND_IN",
+        "' TRUE ', null, STAND_IN",
+        "true, api_test_key, STAND_IN",
+    })
+    void theChoiceIsFailClosed(String standIn, String key, PaymentGateChoice expected) {
+        assertThat(PaymentGateChoice.of(standIn, key)).isEqualTo(expected);
+    }
+
+    @Test
+    void keySelectsTheRealGate() {
+        runner.withPropertyValues("deedpoll.govuk-pay.api-key=api_test_key").run(context -> {
+            assertThat(context).hasSingleBean(PaymentGate.class);
+            assertThat(context).hasSingleBean(GovUkPayPaymentGate.class);
+            assertThat(context).doesNotHaveBean(StandInPayments.class);
+        });
+    }
+
+    @Test
+    void blankKeyNeverSelectsTheRealGate() {
+        runner.withPropertyValues("deedpoll.govuk-pay.api-key=   ").run(context -> {
+            assertThat(context).hasSingleBean(NotOnboardedPaymentGate.class);
+            assertThat(context).doesNotHaveBean(GovUkPayPaymentGate.class);
+        });
+    }
+
+    @Test
+    void theStandInWinsOverAKeyOnlyWhereItIsExplicitlyOn() {
+        runner.withPropertyValues("deedpoll.govuk-pay.api-key=api_test_key",
+            "deedpoll.citizen.payment.stand-in=true").run(context -> {
+                assertThat(context).hasSingleBean(PaymentGate.class);
+                assertThat(context).hasSingleBean(StandInPaymentGate.class);
+            });
+    }
 
     @Test
     void noPropertyIsTheFailClosedGate() {

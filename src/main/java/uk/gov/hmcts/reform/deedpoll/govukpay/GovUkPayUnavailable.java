@@ -13,10 +13,25 @@ public class GovUkPayUnavailable extends RuntimeException {
     private static final long serialVersionUID = 1L;
 
     private final Integer status;
+    private final boolean noAnswer;
 
     GovUkPayUnavailable(String message, Integer status) {
+        this(message, status, false);
+    }
+
+    GovUkPayUnavailable(String message, Integer status, boolean noAnswer) {
         super(message);
         this.status = status;
+        this.noAnswer = noAnswer;
+    }
+
+    /**
+     * Whether a read may be sent once more: GOV.UK Pay gave no answer at all (a connection or timeout failure), or
+     * answered 5xx. A 4xx, an unreadable answer or a missing key would answer the same again. Never a reason to resend
+     * a create.
+     */
+    public boolean retryableRead() {
+        return noAnswer || status != null && status >= 500;
     }
 
     /** The HTTP status GOV.UK Pay answered with, or null when it gave no readable answer. */

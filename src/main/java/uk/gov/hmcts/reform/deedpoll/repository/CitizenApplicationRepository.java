@@ -102,27 +102,56 @@ public class CitizenApplicationRepository {
     }
 
     /**
+     * Whether an unsubmitted draft holds money (plan 20261208, decision 9): it has a payment GOV.UK Pay reported
+     * successful, or one not known to have ended unpaid (a claim in flight, a payment not yet finished, a status this
+     * service does not know). Only {@code not_created}, {@code failed}, {@code cancelled} and {@code error} are known
+     * to have ended unpaid. A submitted draft holds nothing: its payment paid for its case.
+     */
+    static final String HOLDS_MONEY = """
+        (a.submitted_at IS NULL AND EXISTS (SELECT 1 FROM deedpoll_citizen_payment p
+            WHERE p.draft_id = a.id AND p.owner_uid = a.owner_uid
+              AND p.status NOT IN ('not_created', 'failed', 'cancelled', 'error')))
+        """;
+
+    /**
      * Deletes up to {@code batchSize} drafts whose expiry has passed, {@code FOR UPDATE SKIP LOCKED} so concurrent
-     * runs never take one row twice.
+     * runs never take one row twice. A draft that {@link #HOLDS_MONEY} is never deleted here: money taken must never
+     * lose its draft.
      *
      * @return the ids of the drafts deleted
      */
     public List<UUID> deleteExpired(int batchSize) {
         return jdbc.query("""
             DELETE FROM deedpoll_citizen_application WHERE id IN (
-                SELECT id FROM deedpoll_citizen_application WHERE expires_at <= now()
-                 ORDER BY expires_at, id LIMIT ? FOR UPDATE SKIP LOCKED)
+                SELECT a.id FROM deedpoll_citizen_application a WHERE a.expires_at <= now() AND NOT %s
+                 ORDER BY a.expires_at, a.id LIMIT ? FOR UPDATE SKIP LOCKED)
             RETURNING id
-            """, (rs, i) -> rs.getObject("id", UUID.class), batchSize);
+            """.formatted(HOLDS_MONEY), (rs, i) -> rs.getObject("id", UUID.class), batchSize);
     }
 
     /**
-     * How many drafts are more than {@code hours} hours past their expiry and still stored.
+     * How many drafts are more than {@code hours} hours past their expiry and still stored, other than those kept
+     * because they hold money (counted by {@link #countPaidExpired}).
      */
     public int countOverdue(int hours) {
-        Integer count = jdbc.queryForObject(
-            "SELECT count(*) FROM deedpoll_citizen_application WHERE expires_at <= now() - make_interval(hours => ?)",
-            Integer.class, hours);
+        Integer count = jdbc.queryForObject("""
+            SELECT count(*) FROM deedpoll_citizen_application a
+             WHERE a.expires_at <= now() - make_interval(hours => ?) AND NOT %s
+            """.formatted(HOLDS_MONEY), Integer.class, hours);
+        return count == null ? 0 : count;
+    }
+
+    /**
+     * How many expired, unsubmitted drafts are kept because GOV.UK Pay last reported their payment successful: money
+     * taken for an application that was never submitted, for an operator to resolve.
+     */
+    public int countPaidExpired() {
+        Integer count = jdbc.queryForObject("""
+            SELECT count(*) FROM deedpoll_citizen_application a
+             WHERE a.expires_at <= now() AND a.submitted_at IS NULL AND EXISTS (
+                SELECT 1 FROM deedpoll_citizen_payment p
+                 WHERE p.draft_id = a.id AND p.owner_uid = a.owner_uid AND p.status = 'success')
+            """, Integer.class);
         return count == null ? 0 : count;
     }
 

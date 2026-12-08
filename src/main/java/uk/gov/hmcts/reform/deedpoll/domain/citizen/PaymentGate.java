@@ -19,8 +19,10 @@ import java.util.UUID;
  * {@link PaymentGateUnavailableException}. It never logs a uid, and logs a reference only as
  * {@link VerifiedPayment#lastFour()}.
  *
- * <p>The default is {@link NotOnboardedPaymentGate}, which fails closed. {@link StandInPaymentGate} exists only while
- * {@code deedpoll.citizen.payment.stand-in=true}, which the chart sets in AAT and preview and never elsewhere.
+ * <p>{@link PaymentGateChoice} decides which one exists: {@link StandInPaymentGate} only while
+ * {@code deedpoll.citizen.payment.stand-in=true}, which the chart sets in AAT and preview and never elsewhere; else
+ * {@link GovUkPayPaymentGate} when a GOV.UK Pay key is configured; else {@link NotOnboardedPaymentGate}, which fails
+ * closed.
  */
 public interface PaymentGate {
 

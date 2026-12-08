@@ -112,7 +112,7 @@ public class GovUkPayClient {
                 .exchange((sent, response) -> body(call, response));
         } catch (RestClientException e) {
             throw new GovUkPayUnavailable("GOV.UK Pay " + call + " could not be completed ("
-                + rootCause(e).getClass().getSimpleName() + ")", null);
+                + rootCause(e).getClass().getSimpleName() + ")", null, true);
         }
     }
 

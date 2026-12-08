@@ -36,6 +36,8 @@ class CitizenDraftExpiryTest extends AbstractPostgresContainerTest {
     @Autowired
     private PlatformTransactionManager transactions;
     @Autowired
+    private ExpiredDraftPayments payments;
+    @Autowired
     private org.springframework.context.ApplicationContext context;
 
     @BeforeEach
@@ -68,11 +70,11 @@ class CitizenDraftExpiryTest extends AbstractPostgresContainerTest {
         draft("1 hour");
         draft("1 second");
 
-        int deleted = new CitizenDraftExpiry(drafts, audit, transactions, 2).run();
+        int deleted = new CitizenDraftExpiry(drafts, audit, payments, transactions, 2).run();
 
         assertThat(deleted).isEqualTo(5);
         assertThat(stored()).isEqualTo(2);
-        assertThat(new CitizenDraftExpiry(drafts, audit, transactions, 2).run()).isZero();
+        assertThat(new CitizenDraftExpiry(drafts, audit, payments, transactions, 2).run()).isZero();
         assertThat(stored()).isEqualTo(2);
     }
 
@@ -84,7 +86,7 @@ class CitizenDraftExpiryTest extends AbstractPostgresContainerTest {
         }
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            Callable<Integer> run = () -> new CitizenDraftExpiry(drafts, audit, transactions, 3).run();
+            Callable<Integer> run = () -> new CitizenDraftExpiry(drafts, audit, payments, transactions, 3).run();
             List<java.util.concurrent.Future<Integer>> results = pool.invokeAll(List.of(run, run));
             int total = 0;
             for (java.util.concurrent.Future<Integer> result : results) {
@@ -104,6 +106,7 @@ class CitizenDraftExpiryTest extends AbstractPostgresContainerTest {
             .withBean(CitizenApplicationRepository.class, () -> drafts)
             .withBean(uk.gov.hmcts.reform.deedpoll.domain.audit.AuditTrail.class, () -> audit)
             .withBean(PlatformTransactionManager.class, () -> transactions)
+            .withBean(ExpiredDraftPayments.class, () -> payments)
             .withUserConfiguration(CitizenDraftExpiry.class)
             .withPropertyValues("deedpoll.citizen.draft-expiry.enabled=false")
             .run(c -> assertThat(c).doesNotHaveBean(CitizenDraftExpiry.class));
@@ -116,7 +119,7 @@ class CitizenDraftExpiryTest extends AbstractPostgresContainerTest {
         jdbc.update("INSERT INTO deedpoll_citizen_application (id, owner_uid, answers, expires_at) "
             + "VALUES (?, 'expiry-citizen', '{\"forename\":\"Ann\"}'::jsonb, now() - interval '1 minute')", id);
 
-        assertThat(new CitizenDraftExpiry(drafts, audit, transactions, 5).run()).isEqualTo(1);
+        assertThat(new CitizenDraftExpiry(drafts, audit, payments, transactions, 5).run()).isEqualTo(1);
 
         var events = jdbc.queryForList("SELECT action, actor_id, fields::text AS fields FROM deedpoll_audit_event "
             + "WHERE entity_id = ?", id.toString());

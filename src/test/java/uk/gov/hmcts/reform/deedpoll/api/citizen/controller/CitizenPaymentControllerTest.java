@@ -101,12 +101,17 @@ class CitizenPaymentControllerTest extends CitizenSubmitTestBase {
 
     /** GOV.UK Pay's create, answering a payment with this id that echoes the reference and amount it was sent. */
     static void answerCreate(String paymentId) throws IOException {
+        answerCreate(PAY, paymentId);
+    }
+
+    /** The same create answer, on another test's stub. */
+    static void answerCreate(WireMockServer pay, String paymentId) throws IOException {
         ObjectNode payment = (ObjectNode) JSON.readTree(fixture("created.json"));
         payment.put("payment_id", paymentId);
         String body = JSON.writeValueAsString(payment)
             .replace("\"DP-3f9c1a7e2b5d4c08\"", "\"{{jsonPath request.body '$.reference'}}\"")
             .replace("\"amount\":4200", "\"amount\":{{jsonPath request.body '$.amount'}}");
-        PAY.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlPathEqualTo("/v1/payments"))
+        pay.stubFor(com.github.tomakehurst.wiremock.client.WireMock.post(urlPathEqualTo("/v1/payments"))
             .willReturn(aResponse().withStatus(201).withHeader("Content-Type", "application/json").withBody(body)
                 .withTransformers("response-template")));
     }
