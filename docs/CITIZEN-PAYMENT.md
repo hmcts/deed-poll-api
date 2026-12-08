@@ -30,13 +30,17 @@ There is no webhook: the api asks GOV.UK Pay itself whenever it needs to know.
 | `success` | `200`, `state: success`, no `nextUrl`; nothing is created |
 | `failed`, `cancelled`, `error` (an expired link is `failed`) | `201`, a new payment replaces it |
 | a status the api does not know, not finished | `200` with that payment's `nextUrl`; nothing is created |
-| a status the api does not know, finished | `503`, because it cannot be told apart from money taken |
+| any other status reported finished (an unknown one, or `created`, `started`, `submitted`, `capturable`) | `503`, because it cannot be told apart from money taken; nothing is created |
 
 Before calling GOV.UK Pay, a start commits a claim row (status `creating`, no GOV.UK Pay id). V65 allows one claim per
 draft, and a claim is refused while the draft holds a payment that has not ended unpaid, so two starts at the same
 moment cannot take two payments: the second one gets `503`. The fee and the return URL are read only when a payment is
 created, so a paid or in-progress draft is answered even if either is unset. A create is **never
 retried**. If GOV.UK Pay fails, the claim becomes `not_created` and the citizen was never given anywhere to pay. If
+GOV.UK Pay's new payment comes back finished or with no `next_url`, it is still recorded (one WARN names its last four
+characters) and the start is `503`; a later start asks GOV.UK Pay about it, and replaces it only once it has ended
+unpaid, so a payment that might have taken money is never replaced. A recorded payment in progress with no `next_url`
+is also `503`. If
 GOV.UK Pay answered but the id could not be recorded, the payment is left as an orphan: it has no reference in the api,
 is unpaid and expires. One WARN names its last four characters. A claim older than two minutes is treated as
 abandoned, by the draft's next start or by draft expiry, which abandons every such claim before it runs.

@@ -29,9 +29,11 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyInt;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
 import static org.mockito.Mockito.when;
@@ -152,6 +154,54 @@ class CitizenPaymentServiceTest {
         assertThatThrownBy(() -> service().start(CALLER, DRAFT)).isInstanceOf(CitizenPaymentUnavailableError.class);
         verify(payments).abandon(any());
         verify(payments, never()).bind(any(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("a created payment with no payment page, or already finished, is recorded and never abandoned")
+    void createdWithoutNextUrl() {
+        when(payments.bind(any(), anyString(), anyString())).thenReturn(true);
+        for (GovUkPayStatus status : new GovUkPayStatus[] {GovUkPayStatus.CREATED, GovUkPayStatus.SUCCESS,
+            GovUkPayStatus.CAPTURABLE, GovUkPayStatus.UNKNOWN}) {
+            boolean finished = status != GovUkPayStatus.CREATED;
+            doAnswer(call -> new GovUkPayment("pay-unit-0001", 4200,
+                ((NewGovUkPayment) call.getArgument(0)).reference(), status, finished, null)).when(pay).create(any());
+
+            assertThatThrownBy(() -> service().start(CALLER, DRAFT))
+                .as(status.wire()).isInstanceOf(CitizenPaymentUnavailableError.class);
+        }
+        verify(payments, never()).abandon(any());
+        verify(payments, times(4)).bind(any(), anyString(), anyString());
+    }
+
+    @Test
+    @DisplayName("a recorded payment in progress with no payment page is 503, and nothing is created")
+    void inProgressWithoutNextUrl() {
+        when(payments.latest(DRAFT, CALLER.uid())).thenReturn(Optional.of(
+            new CitizenPaymentRepository.PaymentRow(UUID.randomUUID(), "DP-odd", "pay-unit-0001", 4200,
+                GovUkPayStatus.CREATED.wire(), Instant.now())));
+        when(pay.get("pay-unit-0001")).thenReturn(new GovUkPayment("pay-unit-0001", 4200, "DP-odd",
+            GovUkPayStatus.CREATED, false, null));
+
+        assertThatThrownBy(() -> service().start(CALLER, DRAFT)).isInstanceOf(CitizenPaymentUnavailableError.class);
+        verify(pay, never()).create(any());
+    }
+
+    @Test
+    @DisplayName("a payment reported finished with a status that does not end it unpaid is never replaced")
+    void finishedButNotEndedIsKept() {
+        for (GovUkPayStatus status : new GovUkPayStatus[] {GovUkPayStatus.CREATED, GovUkPayStatus.STARTED,
+            GovUkPayStatus.SUBMITTED, GovUkPayStatus.CAPTURABLE, GovUkPayStatus.UNKNOWN}) {
+            when(payments.latest(DRAFT, CALLER.uid())).thenReturn(Optional.of(
+                new CitizenPaymentRepository.PaymentRow(UUID.randomUUID(), "DP-odd", "pay-unit-0001", 4200,
+                    status.wire(), Instant.now())));
+            when(pay.get("pay-unit-0001")).thenReturn(new GovUkPayment("pay-unit-0001", 4200, "DP-odd", status,
+                true, null));
+
+            assertThatThrownBy(() -> service().start(CALLER, DRAFT))
+                .as(status.wire()).isInstanceOf(CitizenPaymentUnavailableError.class);
+        }
+        verify(payments, never()).claim(any(), anyString(), any(), anyString(), anyInt());
+        verify(pay, never()).create(any());
     }
 
     @Test

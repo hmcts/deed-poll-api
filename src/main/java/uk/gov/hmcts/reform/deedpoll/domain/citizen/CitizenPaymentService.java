@@ -22,9 +22,11 @@ import uk.gov.hmcts.reform.deedpoll.repository.CitizenPaymentRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenPaymentRepository.PaymentRow;
 
 import java.security.SecureRandom;
+import java.util.EnumSet;
 import java.util.HexFormat;
 import java.util.List;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -57,6 +59,10 @@ public class CitizenPaymentService {
      * take (the bounded connect and read timeouts), so a create still in flight is never replaced.
      */
     static final long STALE_CLAIM_SECONDS = 120;
+
+    /** The statuses that end a payment unpaid, and so the only ones a new payment may replace. */
+    private static final Set<GovUkPayStatus> ENDED_UNPAID =
+        EnumSet.of(GovUkPayStatus.FAILED, GovUkPayStatus.CANCELLED, GovUkPayStatus.ERROR);
 
     private static final SecureRandom RANDOM = new SecureRandom();
 
@@ -119,11 +125,19 @@ public class CitizenPaymentService {
                 throw unavailable("another start for this draft is in flight");
             }
             GovUkPayment seen = fetch(row);
-            if (seen.succeeded() || !seen.finished()) {
+            if (seen.succeeded()) {
                 return view(row, seen, false);
             }
-            if (seen.status() == GovUkPayStatus.UNKNOWN) {
-                throw unavailable("its payment has a status this service does not know");
+            if (!seen.finished()) {
+                if (seen.nextUrl() == null) {
+                    throw unavailable("its payment is in progress with no payment page");
+                }
+                return view(row, seen, false);
+            }
+            // Only a payment known to have ended unpaid is replaced: finished with any other status is contradictory,
+            // and replacing it could take the fee twice.
+            if (!ENDED_UNPAID.contains(seen.status())) {
+                throw unavailable("its payment is finished with a status that does not end it unpaid");
             }
         }
         // The fee and the return page are needed only to create: a paid or in-progress payment is answered without.
@@ -195,10 +209,16 @@ public class CitizenPaymentService {
             abandonQuietly(id);
             throw new CitizenPaymentUnavailableError();
         }
+        // Recorded whatever its status, because only GOV.UK Pay's later answer may show it ended unpaid; abandoning a
+        // finished or page-less create here would let the next start take the fee a second time.
+        if (created.finished() || created.nextUrl() == null) {
+            log.warn("GOV.UK Pay created payment {} with no payment page; it is recorded and the start is refused",
+                GovUkPayment.lastFour(created.paymentId()));
+            throw unavailable("GOV.UK Pay's created payment has no payment page");
+        }
         log.info("A citizen started payment {} for application {}", GovUkPayment.lastFour(created.paymentId()),
             draftId);
-        return new PaymentView(CitizenPaymentState.of(created.status()), fee,
-            created.finished() ? null : created.nextUrl(), true);
+        return new PaymentView(CitizenPaymentState.of(created.status()), fee, created.nextUrl(), true);
     }
 
     /** Asks GOV.UK Pay about a created payment and records what it says. */
