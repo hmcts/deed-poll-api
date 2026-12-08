@@ -115,7 +115,7 @@ git diff --check
 ## Implementation Steps
 
 ### Task 1: The fee setting
-- [ ] Migration, `ProcessSettings`/service/repository/DTO/controller, history row, OpenAPI, `ProcessSettingsService.feeAmountPence()`
+- [x] Migration, `ProcessSettings`/service/repository/DTO/controller, history row, OpenAPI, `ProcessSettingsService.feeAmountPence()`
   (empty when unset), validation 1 to 100,000, optional on the PUT, tests mirroring `draftRetentionDays`.
 
 ### Task 2: The GOV.UK Pay client
