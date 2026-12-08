@@ -1,5 +1,10 @@
 # Fees & Pay 1 — Ways2Pay card payments for citizen applications
 
+> **Superseded (Steve, 2026-12-08).** Deed poll takes the citizen's fee through GOV.UK Pay directly and does not onboard
+> to CFT Fees & Pay (`ccpay-payment-app`): no Payment App, Service Requests, S2S to payment-app or ccpay callback. See
+> `docs/plans/20261208-govuk-pay-gateway.md` and `docs/CITIZEN-PAYMENT.md`. This plan is kept for its history only;
+> do not implement it.
+
 Read the [2026-09-26 amendment](#amendment-2026-09-26--ccd-and-queue-admission)
 before implementation; it resolves the case/reference direction and adds the queue rule.
 

@@ -443,9 +443,15 @@ under the `CitizenAuthorization` and `ServiceAuthorization` security schemes, ra
 sharing a caseworker DTO into it.
 
 A sixth operation, `POST /citizen/applications/{id}/submit`, turns a paid draft into a case and queues one confirmation
-email on its own ledger. Payment is a fail-closed seam (`PaymentGate`) with a stand-in in AAT and preview only; prod
+email on its own ledger. Payment is a fail-closed seam (`PaymentGate`); prod
 stays off. See [docs/CITIZEN-SUBMIT.md](docs/CITIZEN-SUBMIT.md) and
 [docs/CITIZEN-ANSWER-MAPPING.md](docs/CITIZEN-ANSWER-MAPPING.md).
+
+Two more, `POST` and `GET /citizen/applications/{id}/payment`, start and read the draft's GOV.UK Pay payment directly
+(no CFT Fees & Pay, no webhook), for the fee the Delivery Manager sets (`feeAmountPence`), frozen onto each payment.
+With a GOV.UK Pay key the submit's gate is `GovUkPayPaymentGate`, which asks GOV.UK Pay itself; with no key every start
+and submit is refused 503. A draft whose payment may have taken money is never deleted by expiry. See
+[docs/CITIZEN-PAYMENT.md](docs/CITIZEN-PAYMENT.md).
 
 ## Authentication
 
@@ -539,7 +545,11 @@ An outage leaves records `Pending` and retrying for about 8.5 hours before `Need
 | `IDAM_CLIENT_ID`, `IDAM_CLIENT_SECRET`, `IDAM_CLIENT_REDIRECT_URI` | empty | the OAuth client for that grant |
 | `DEED_POLL_SYSTEM_USERNAME`, `DEED_POLL_SYSTEM_PASSWORD` | empty | the system user; an empty one is refused |
 | `CASE_CREATION_ENABLED` | `true` (the chart sets `false` in prod) | whether `POST /caseworker/cases` creates a case and allocates its reference; off answers 409 and writes nothing. Off in prod (the Power App allocates from 00001 each year, and this service's counter started there too). Re-enabling it waits on `REFERENCE_SERIAL_FLOOR` being deployed to prod and checked against the Power App's current maximum serial for this year and last. Deploy enabled API before enabling the matching Admin button/form switch |
-| `CITIZEN_PAYMENT_STAND_IN` | `false` (the chart sets `true` in AAT only) | selects the non-production citizen payment stand-in; never set it elsewhere. With it false every citizen submit is refused 503 |
+| `CITIZEN_PAYMENT_STAND_IN` | `false` (the chart sets `true` in AAT only) | selects the citizen payment stand-in, for tests and local runs; it beats a GOV.UK Pay key. Never set it outside AAT |
+| `GOVUK_PAY_API_KEY` | empty (the chart mounts `govuk-pay-api-key` from the vault in aat, demo and ithc; none in prod) | the GOV.UK Pay key; the key chooses the account (sandbox or live). Set, it selects `GovUkPayPaymentGate`; empty, every payment start and submit is refused 503. Never logged |
+| `GOVUK_PAY_URL` | `https://publicapi.payments.service.gov.uk` | GOV.UK Pay's public API, the same for sandbox and live |
+| `CITIZEN_PAYMENT_RETURN_URL` | empty (the chart sets deed-poll-web's `/payment/return` outside prod) | where GOV.UK Pay sends the citizen back, with `/{draftId}` appended; empty refuses every start |
+| `GOVUK_PAY_CONNECT_TIMEOUT` / `GOVUK_PAY_READ_TIMEOUT` | `PT5S` / `PT10S` | bounded at start-up to 1–10 s and 1–30 s |
 | `CITIZEN_CONFIRMATION_DRAIN_ENABLED` / `CITIZEN_CONFIRMATION_DRAIN_INTERVAL` | `true` / `PT1M` | the timer that sends the citizen submit confirmations (off in the Jenkins preview) |
 | `REFERENCE_SERIAL_FLOOR` | `50001` (the chart sets `50001` everywhere) | the first serial of each year this service allocates, and the lowest it ever allocates, so its references never duplicate the Power App's, which start at 00001. 1 to 99999, or the service refuses to start. Allocation is one upsert, `GREATEST(lastSerial + 1, floor)`, so an existing year's row below the floor moves straight to it; a serial past 99999 is refused with 409 and nothing written |
 | `DEED_POLL_SYSTEM_TOKEN_MAX_AGE` | `PT30M` | the longest the system user's token is reused (it is refreshed a minute before IDAM's `expires_in` anyway); `PT0S` asks IDAM on every call |
@@ -1224,12 +1234,16 @@ and renamed it `windowCap`. The [referral queue](#the-referral-queue) and its se
 | Afternoon window | `afternoonWindowStart`, `afternoonWindowEnd` | the same | 14:00–14:30 |
 | Application deletion grace period | `deletionGraceDays` | 1–90 days | 14 |
 | Citizen draft retention | `draftRetentionDays` | 1–90 days | 30 |
+| Citizen application fee | `feeAmountPence` | 1–100,000 pence | none (NULL until set) |
 
 Each window's start must be before its end, and the morning end before the afternoon start. V50's
 `deletionGraceDays` is read at each [application deletion](#deleting-an-application)'s admission and frozen onto the
 request, so a change applies only to deletions confirmed after it; it is optional on the PUT. V58's
 `draftRetentionDays` is read at each citizen draft save, which stores the draft's `expires_at` (never past 90 days from
-creation), so a change applies only to drafts saved after it; it is also optional on the PUT. The six V42 keys are
+creation), so a change applies only to drafts saved after it; it is also optional on the PUT. V64's `feeAmountPence` is NULL
+until a Delivery Manager sets it, and while it is NULL no citizen payment can be started. It is frozen onto each
+payment at its start, so a change applies only to payments started after it ([docs/CITIZEN-PAYMENT.md](docs/CITIZEN-PAYMENT.md));
+it is optional on the PUT too. The six V42 keys are
 optional for one release, so an admin that sends only the window and `revision` keeps working; an absent key leaves
 its value alone. V42 re-seeded the window to 7 days only where the row was still at revision 0; a value a Delivery
 Manager had chosen below a day was raised to 1,440 minutes with a history row attributed to the service account, and

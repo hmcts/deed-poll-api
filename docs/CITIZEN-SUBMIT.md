@@ -33,16 +33,23 @@ it). A replay therefore still answers after the draft has expired and been delet
 `PaymentGate` is the only thing that decides whether a submit proceeds. A real gate must confirm that the payment is
 successful, is for exactly the fee the api expects, is in GBP, and is bound to this citizen and this draft.
 
-- `NotOnboardedPaymentGate` is the default everywhere: every submit is refused with a citizen-safe 503 and nothing is
-  written.
-- `StandInPaymentGate` exists only while `CITIZEN_PAYMENT_STAND_IN=true`. The chart sets that in AAT (and so in a Jenkins
-  preview) and nowhere else; `DeploymentChartConformanceTest` fails any other values file that sets it. It reads a payment
-  recorded for a (citizen, draft) pair in `StandInPayments` (memory, per pod), so there is no free-text reference a tester
-  can use against someone else's draft. The case's payment evidence is flagged `payment_stand_in`.
-  Nothing in the deployed service calls `StandInPayments.record` yet (plan decision 12 allows a test helper or a later
-  stand-in-only setup endpoint), so in a deployed AAT pod every submit is refused with 402 until such a path is added.
-- Prod stays off: creation is disabled and no real gate exists. Re-enabling needs Steve, the serial range deployed and a
-  real `PaymentGate`.
+`PaymentGateChoice` picks exactly one gate, failing closed (`docs/CITIZEN-PAYMENT.md`):
+
+- `GovUkPayPaymentGate` (plan 20261208) is the real gate, chosen when `GOVUK_PAY_API_KEY` is set and the stand-in is not.
+  At submit it reads the draft's newest payment from GOV.UK Pay and accepts it only when it has the stored id and
+  reference, its status is `success` and its amount equals the fee frozen when it was started. A payment still in
+  progress, failed, for another amount or another payment is 402; GOV.UK Pay unreachable or unreadable is 503.
+- `NotOnboardedPaymentGate` is chosen with no key and no stand-in: every submit is refused with a citizen-safe 503 and
+  nothing is written.
+- `StandInPaymentGate` exists only while `CITIZEN_PAYMENT_STAND_IN=true`, and it beats a key. **It is now for tests and
+  local runs only.** It reads a payment recorded for a (citizen, draft) pair in `StandInPayments` (memory, per pod), so
+  there is no free-text reference a tester can use against someone else's draft. The case's payment evidence is flagged
+  `payment_stand_in`. Nothing in the deployed service calls `StandInPayments.record`, so a deployed stand-in refuses
+  every submit with 402. The chart still sets it in AAT (and so in a Jenkins preview) and nowhere else, and
+  `DeploymentChartConformanceTest` fails any other values file that sets it. AAT therefore uses the sandbox key only
+  once that setting is removed, which is a separate chart decision.
+- Prod stays off: creation is disabled and prod mounts no GOV.UK Pay key. Re-enabling needs Steve, the serial range
+  deployed, a live key in prod's vault and Flux, and prod's return URL.
 
 ## The confirmation email
 
@@ -61,11 +68,13 @@ A timer drains the ledger: `CITIZEN_CONFIRMATION_DRAIN_ENABLED` (default true, o
 
 ## What web must change
 
-Pay before submitting (today web submits, then asks for the fee, then pays, against the mock), apply the same
-completeness check before sending the citizen to pay, and handle 400 (fields), 402 (no acceptable payment), 404 (unknown, expired or another citizen's draft), 409 `PAYMENT_ALREADY_USED`, and 503 (creation off or gate not onboarded). A replay answers 200.
+Pay before submitting (today web submits, then asks for the fee, then pays, against the mock), start and read the
+payment through the api as `docs/CITIZEN-PAYMENT.md` describes, apply the same completeness check before sending the
+citizen to pay, and handle 400 (fields), 402 (no acceptable payment), 404 (unknown, expired or another citizen's draft), 409 `PAYMENT_ALREADY_USED`, and 503 (creation off or gate not onboarded). A replay answers 200.
 
 ## Still needed outside this repo
 
-- deed-poll-web: the pay-then-submit order above.
-- GOV.UK Pay onboarding, the fee, and a real `PaymentGate`.
+- deed-poll-web: the pay-then-submit order above and the payment return page.
+- GOV.UK Pay accounts, each environment's key in Key Vault, and the fee set by a Delivery Manager
+  (`docs/CITIZEN-PAYMENT.md`, *What Steve must supply*); admin's field for the fee.
 - The Notify template text and its id in each environment's flux.

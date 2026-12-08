@@ -134,7 +134,7 @@ git diff --check
   one queued confirmation; an unpaid, mismatched or other-draft payment writes nothing.
 
 ### Task 5: Docs
-- [ ] `docs/CITIZEN-PAYMENT.md` (the flow, the setting, key and sandbox/live handling, the operator query, what web and admin must
+- [x] `docs/CITIZEN-PAYMENT.md` (the flow, the setting, key and sandbox/live handling, the operator query, what web and admin must
   do), `CLAUDE.md`, `README.md`, `docs/DEPLOYMENT.md`, `docs/CITIZEN-SUBMIT.md` (the stand-in is now for tests and local only), the
   note at the top of `fees-and-pay-1-ways-to-pay-card.md`. List in the PR what Steve must supply (accounts, per-environment keys in
   Key Vault, the fee via the Delivery Manager setting) and what web and admin must build.
