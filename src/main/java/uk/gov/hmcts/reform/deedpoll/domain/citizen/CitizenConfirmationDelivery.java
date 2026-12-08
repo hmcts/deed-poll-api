@@ -2,13 +2,12 @@ package uk.gov.hmcts.reform.deedpoll.domain.citizen;
 
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.support.TransactionSynchronizationManager;
 import uk.gov.hmcts.reform.deedpoll.notify.CitizenConfirmationSender;
+import uk.gov.hmcts.reform.deedpoll.notify.LedgerDrain;
 import uk.gov.hmcts.reform.deedpoll.notify.NotificationFailure;
 import uk.gov.hmcts.reform.deedpoll.notify.SendOutcome;
 
 import java.util.Optional;
-import java.util.UUID;
 
 /**
  * Sends the citizen confirmation ledger's pending rows: once after a submit commits, and on
@@ -48,18 +47,8 @@ public class CitizenConfirmationDelivery {
      * @throws IllegalStateException inside a transaction, where a claim would not be committed before the call
      */
     public int drain(int limit) {
-        if (TransactionSynchronizationManager.isActualTransactionActive()) {
-            throw new IllegalStateException("The citizen confirmation drain must run outside a transaction");
-        }
-        transactions.failAbandoned();
-        int sent = 0;
-        for (UUID id : transactions.candidates(limit)) {
-            Optional<CitizenConfirmationTransactions.Claim> claimed = transactions.claim(id);
-            if (claimed.isPresent() && deliver(claimed.get())) {
-                sent++;
-            }
-        }
-        return sent;
+        return LedgerDrain.run("citizen confirmation", limit, transactions::failAbandoned, transactions::candidates,
+                               id -> transactions.claim(id).map(this::deliver).orElse(false));
     }
 
     private boolean deliver(CitizenConfirmationTransactions.Claim claim) {
