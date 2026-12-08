@@ -124,7 +124,7 @@ git diff --check
   fixtures and WireMock tests (decision 12). No secret in a default, a log or a `toString`.
 
 ### Task 3: Start and status
-- [ ] Migration for `deedpoll_citizen_payment`; repository; `CitizenPaymentService`; the two operations (decisions 2 to 6, 10, 11);
+- [x] Migration for `deedpoll_citizen_payment`; repository; `CitizenPaymentService`; the two operations (decisions 2 to 6, 10, 11);
   audit; rate limits; OpenAPI with every response stated; tests for idempotent start, replacement, already-paid, fee unset, no key,
   unreachable, another citizen's draft.
 

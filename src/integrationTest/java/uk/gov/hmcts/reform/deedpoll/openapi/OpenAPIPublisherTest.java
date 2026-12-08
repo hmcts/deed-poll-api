@@ -972,6 +972,7 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
         known.add("/citizen/applications");
         known.add("/citizen/applications/{id}");
         known.add("/citizen/applications/{id}/submit");
+        known.add("/citizen/applications/{id}/payment");
         known.add("/");
         known.add("/me");
 

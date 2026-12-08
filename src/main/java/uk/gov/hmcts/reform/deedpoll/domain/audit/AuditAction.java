@@ -81,6 +81,12 @@ public enum AuditAction {
     CITIZEN_DRAFT_DELETED,
     /** The expiry sweep deleted a draft whose retention ended. The system actor; no fields. */
     CITIZEN_DRAFT_EXPIRED,
+    /**
+     * A citizen started a GOV.UK Pay payment for their draft. The field name {@code amountPence} and the frozen
+     * amount in pence only; never the payment's id, reference or {@code next_url}. The actor is the citizen's
+     * {@code uid}.
+     */
+    CITIZEN_PAYMENT_STARTED,
     CASE_VIEWED(true),
     DOCUMENT_DOWNLOADED(true),
     DOCUMENT_PREVIEWED(true);

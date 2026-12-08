@@ -1,0 +1,121 @@
+package uk.gov.hmcts.reform.deedpoll.repository;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+import java.sql.ResultSet;
+import java.sql.SQLException;
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * A citizen's GOV.UK Pay payments (V65's {@code deedpoll_citizen_payment}). Plain JDBC; each statement commits on its
+ * own unless a caller's transaction is active. Every read is scoped to the owner and the draft, so another citizen's
+ * draft id finds nothing.
+ *
+ * <p>A row starts as a {@link #CREATING} claim, committed before GOV.UK Pay is called, and V65's partial unique index
+ * allows one per draft: that is what keeps one create per draft in flight. {@link #bind} gives the claim GOV.UK Pay's
+ * id; {@link #abandon} marks a claim whose create failed {@link #NOT_CREATED}. Rows are never deleted here.
+ */
+@Repository
+public class CitizenPaymentRepository {
+
+    /** A claim whose create has not yet answered. */
+    public static final String CREATING = "creating";
+
+    /** A claim whose create failed, or whose pod stopped before it answered; it holds no GOV.UK Pay id. */
+    public static final String NOT_CREATED = "not_created";
+
+    private final JdbcTemplate jdbc;
+
+    public CitizenPaymentRepository(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /**
+     * One payment row. {@link #toString()} names neither the reference nor the whole GOV.UK Pay id.
+     *
+     * @param govukPaymentId null while the row is a claim, or a claim that was never created
+     * @param status         {@link #CREATING}, {@link #NOT_CREATED} or GOV.UK Pay's status as last seen
+     */
+    public record PaymentRow(UUID id, String reference, String govukPaymentId, int amountPence, String status,
+                             Instant createdAt) {
+
+        @Override
+        public String toString() {
+            return "PaymentRow[id=" + id + ", status=" + status + "]";
+        }
+    }
+
+    /**
+     * The draft's newest row that is a claim or a created payment; never a {@link #NOT_CREATED} one.
+     */
+    public Optional<PaymentRow> latest(UUID draftId, String ownerUid) {
+        return jdbc.query("""
+            SELECT id, reference, govuk_payment_id, amount_pence, status, created_at FROM deedpoll_citizen_payment
+             WHERE draft_id = ? AND owner_uid = ? AND status <> 'not_created'
+             ORDER BY created_at DESC, id DESC LIMIT 1
+            """, CitizenPaymentRepository::row, draftId, ownerUid).stream().findFirst();
+    }
+
+    /**
+     * Marks the draft's claims older than {@code seconds} {@link #NOT_CREATED}: their create can no longer be
+     * answered, and the citizen was never given anywhere to pay.
+     */
+    public int abandonStaleClaims(UUID draftId, long seconds) {
+        return jdbc.update("""
+            UPDATE deedpoll_citizen_payment SET status = 'not_created', updated_at = now()
+             WHERE draft_id = ? AND status = 'creating' AND created_at < now() - make_interval(secs => ?)
+            """, draftId, seconds);
+    }
+
+    /**
+     * Claims the draft's one create.
+     *
+     * @return false when the draft already has a claim in flight; nothing is written then
+     */
+    public boolean claim(UUID id, String ownerUid, UUID draftId, String reference, int amountPence) {
+        return jdbc.update("""
+            INSERT INTO deedpoll_citizen_payment (id, owner_uid, draft_id, reference, amount_pence, status)
+            VALUES (?, ?, ?, ?, ?, 'creating')
+            ON CONFLICT DO NOTHING
+            """, id, ownerUid, draftId, reference, amountPence) > 0;
+    }
+
+    /**
+     * Gives a claim GOV.UK Pay's id and first status.
+     *
+     * @return false when the row is no longer a claim (it was abandoned as stale)
+     */
+    public boolean bind(UUID id, String govukPaymentId, String status) {
+        return jdbc.update("""
+            UPDATE deedpoll_citizen_payment SET govuk_payment_id = ?, status = ?, updated_at = now()
+             WHERE id = ? AND status = 'creating'
+            """, govukPaymentId, status, id) > 0;
+    }
+
+    /**
+     * Marks a claim whose create failed {@link #NOT_CREATED}; a row that is no longer a claim is left alone.
+     */
+    public void abandon(UUID id) {
+        jdbc.update("""
+            UPDATE deedpoll_citizen_payment SET status = 'not_created', updated_at = now()
+             WHERE id = ? AND status = 'creating'
+            """, id);
+    }
+
+    /** Records the status GOV.UK Pay last reported for a created payment. A convenience, never evidence. */
+    public void recordStatus(UUID id, String status) {
+        jdbc.update("""
+            UPDATE deedpoll_citizen_payment SET status = ?, updated_at = now()
+             WHERE id = ? AND govuk_payment_id IS NOT NULL AND status IS DISTINCT FROM ?
+            """, status, id, status);
+    }
+
+    private static PaymentRow row(ResultSet rs, int i) throws SQLException {
+        return new PaymentRow(rs.getObject("id", UUID.class), rs.getString("reference"),
+            rs.getString("govuk_payment_id"), rs.getInt("amount_pence"), rs.getString("status"),
+            rs.getTimestamp("created_at").toInstant());
+    }
+}

@@ -6,7 +6,7 @@ either switchable or not:
 | Limit | Where | Answer | Mode |
 |---|---|---|---|
 | Per-identity budgets: `search`, `email-preview`, `email-send`, `upload` | `config/RateLimitFilter`, V37's `deedpoll_request_budget` | 429, `Retry-After` to the window's end | `RATE_LIMIT_MODE` |
-| A citizen's draft operations on `/citizen/**`: `citizen-draft-read` (300 per 10 minutes) and `citizen-draft-write` (120 per 10 minutes; create, save, delete, submit), per `uid` | `config/CitizenRateLimitFilter` on `citizenFilterChain`, the same V37 table keyed on the SHA-256 of the `uid` | 429, `Retry-After` to the window's end | `RATE_LIMIT_MODE` |
+| A citizen's draft operations on `/citizen/**`: `citizen-draft-read` (300 per 10 minutes) and `citizen-draft-write` (120 per 10 minutes; create, save, delete, submit, start a payment; reading a payment is a read), per `uid` | `config/CitizenRateLimitFilter` on `citizenFilterChain`, the same V37 table keyed on the SHA-256 of the `uid` | 429, `Retry-After` to the window's end | `RATE_LIMIT_MODE` |
 | Uploads in flight on one pod (default 4) | the same filter, a `Semaphore` | 429, `Retry-After: 5` | **always enforced** |
 | Emails of one template to one case in 24 hours (default 3) | `CaseEmailService.send` | 409, "This email has already been sent 3 times for this case today" | **always enforced** |
 | One statement of the case list read (default `5s`) | `CaseListStatementTimeout` | the existing failed-read 500 | **always enforced** |
