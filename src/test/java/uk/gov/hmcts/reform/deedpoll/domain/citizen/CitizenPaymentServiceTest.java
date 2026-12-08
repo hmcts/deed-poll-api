@@ -4,6 +4,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.springframework.mock.env.MockEnvironment;
 import org.springframework.transaction.PlatformTransactionManager;
 import uk.gov.hmcts.reform.deedpoll.domain.NotFoundError;
 import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditTrail;
@@ -63,9 +64,13 @@ class CitizenPaymentServiceTest {
     }
 
     private CitizenPaymentService service(String returnUrl) {
+        return service(returnUrl, new MockEnvironment().withProperty(PaymentGateChoice.API_KEY_PROPERTY, "key"));
+    }
+
+    private CitizenPaymentService service(String returnUrl, MockEnvironment environment) {
         return new CitizenPaymentService(drafts, payments, settings, pay,
             new GovUkPayProperties(null, "key", returnUrl, Duration.ofSeconds(1), Duration.ofSeconds(1)), audit,
-            transactions);
+            transactions, environment);
     }
 
     private CitizenPaymentService service() {
@@ -100,6 +105,21 @@ class CitizenPaymentServiceTest {
             .isInstanceOf(CitizenPaymentUnavailableError.class);
         verify(payments, never()).claim(any(), anyString(), any(), anyString(), anyInt());
         verify(pay, never()).create(any());
+    }
+
+    @Test
+    @DisplayName("with the stand-in chosen, a key set still starts and reads nothing: submit would refuse the payment")
+    void standInChosen() {
+        MockEnvironment standIn = new MockEnvironment()
+            .withProperty(PaymentGateChoice.STAND_IN_PROPERTY, "true")
+            .withProperty(PaymentGateChoice.API_KEY_PROPERTY, "key");
+
+        assertThatThrownBy(() -> service(RETURN_URL, standIn).start(CALLER, DRAFT))
+            .isInstanceOf(CitizenPaymentUnavailableError.class);
+        assertThatThrownBy(() -> service(RETURN_URL, standIn).status(CALLER, DRAFT))
+            .isInstanceOf(CitizenPaymentUnavailableError.class);
+        verify(payments, never()).claim(any(), anyString(), any(), anyString(), anyInt());
+        verifyNoInteractions(pay);
     }
 
     @Test

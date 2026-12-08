@@ -87,7 +87,8 @@ java:
     # environment keeps creation, for testing and seeding. Admin's matching setting controls the button and form.
     CASE_CREATION_ENABLED: '{{ if eq .Values.global.environment `prod` }}false{{ else }}true{{ end }}'
     # The test stand-in for the payment gate: AAT (which a Jenkins preview names too) only, and it takes priority over
-    # the GOV.UK Pay key, so AAT does not use its sandbox key until this is removed (a separate, reviewed change).
+    # the GOV.UK Pay key, so AAT does not use its sandbox key until this is removed (a separate, reviewed change):
+    # while it is chosen the payment start and read routes answer 503 rather than take a payment submit would refuse.
     # Every other environment chooses GOV.UK Pay where a key is mounted (demo, ithc) and otherwise, prod above all,
     # the gate that refuses every citizen submit (PaymentGateChoice). DeploymentChartConformanceTest pins this
     # expression and fails any other values file that sets the name.

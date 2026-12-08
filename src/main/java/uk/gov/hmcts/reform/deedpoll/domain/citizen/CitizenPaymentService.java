@@ -1,6 +1,7 @@
 package uk.gov.hmcts.reform.deedpoll.domain.citizen;
 
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -73,10 +74,16 @@ public class CitizenPaymentService {
     private final GovUkPayProperties properties;
     private final AuditTrail audit;
     private final TransactionTemplate transaction;
+    /**
+     * Whether submit's gate is GOV.UK Pay. While the stand-in is chosen (AAT) or no key is set, submit would never
+     * accept a GOV.UK Pay payment, so none is started or read: a citizen must not pay for a submit that refuses it.
+     */
+    private final boolean govUkPayChosen;
 
     public CitizenPaymentService(CitizenApplicationRepository drafts, CitizenPaymentRepository payments,
                                  ProcessSettingsService settings, GovUkPayClient pay, GovUkPayProperties properties,
-                                 AuditTrail audit, PlatformTransactionManager transactions) {
+                                 AuditTrail audit, PlatformTransactionManager transactions, Environment environment) {
+        this.govUkPayChosen = PaymentGateChoice.of(environment) == PaymentGateChoice.GOVUK_PAY;
         this.drafts = drafts;
         this.payments = payments;
         this.settings = settings;
@@ -84,6 +91,12 @@ public class CitizenPaymentService {
         this.properties = properties;
         this.audit = audit;
         this.transaction = new TransactionTemplate(transactions);
+    }
+
+    private void requireGovUkPayChosen() {
+        if (!govUkPayChosen || !pay.configured()) {
+            throw unavailable("GOV.UK Pay is not the payment gate, or no key is configured");
+        }
     }
 
     /**
@@ -113,9 +126,7 @@ public class CitizenPaymentService {
         requireNoTransaction();
         String uid = caller.uid();
         requireDraft(draftId, uid);
-        if (!pay.configured()) {
-            throw unavailable("no GOV.UK Pay key is configured");
-        }
+        requireGovUkPayChosen();
 
         payments.abandonStaleClaims(STALE_CLAIM_SECONDS);
         Optional<PaymentRow> latest = payments.latest(draftId, uid);
@@ -158,9 +169,7 @@ public class CitizenPaymentService {
         requireNoTransaction();
         String uid = caller.uid();
         requireDraft(draftId, uid);
-        if (!pay.configured()) {
-            throw unavailable("no GOV.UK Pay key is configured");
-        }
+        requireGovUkPayChosen();
         Optional<PaymentRow> latest = payments.latest(draftId, uid);
         if (latest.isEmpty() || latest.get().govukPaymentId() == null) {
             return new PaymentView(CitizenPaymentState.NOT_STARTED, null, null, false);
