@@ -8,8 +8,7 @@ import uk.gov.hmcts.reform.deedpoll.govukpay.GovUkPayUnavailable;
 import uk.gov.hmcts.reform.deedpoll.govukpay.GovUkPayment;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenPaymentRepository;
-
-import java.util.UUID;
+import uk.gov.hmcts.reform.deedpoll.repository.CitizenPaymentRepository.PaymentRow;
 
 /**
  * What {@link CitizenDraftExpiry} needs to know about payments (plan 20261208, decision 9). An expired draft whose
@@ -17,6 +16,7 @@ import java.util.UUID;
  * {@code HOLDS_MONEY}). A payment the citizen abandoned stays "not finished" in the stored status until somebody asks
  * GOV.UK Pay, so {@link #refresh} asks, a bounded number per run, and records what it says; a payment that has since
  * ended unpaid then frees its draft for the next batch. Without a key nothing is asked and every such draft is kept.
+ * A claim left {@code creating} by a stopped pod is abandoned first, so it cannot hold an expired draft for ever.
  *
  * <p>Never inside a transaction (GOV.UK Pay is remote), never throws for one payment, and logs no uid, reference or
  * whole payment id.
@@ -48,21 +48,19 @@ public class ExpiredDraftPayments {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Expired drafts' payments must be refreshed outside any transaction");
         }
+        payments.abandonStaleClaims(CitizenPaymentService.STALE_CLAIM_SECONDS);
         if (!pay.configured()) {
             return 0;
         }
         int read = 0;
-        for (UUID id : payments.unsettledForExpiredDrafts(REFRESH_PER_RUN)) {
-            var row = payments.findCreated(id).orElse(null);
-            if (row == null) {
-                continue;
-            }
+        for (PaymentRow row : payments.unsettledForExpiredDrafts(REFRESH_PER_RUN)) {
             try {
                 GovUkPayment seen = pay.get(row.govukPaymentId());
                 if (row.govukPaymentId().equals(seen.paymentId()) && row.reference().equals(seen.reference())) {
                     payments.recordStatus(row.id(), seen.status().wire());
                     read++;
                 } else {
+                    payments.markAsked(row.id());
                     log.warn("GOV.UK Pay answered payment {} with another payment's id or reference",
                         GovUkPayment.lastFour(row.govukPaymentId()));
                 }
@@ -73,6 +71,8 @@ public class ExpiredDraftPayments {
                     // GOV.UK Pay is not answering: the rest would fail the same way. The next run tries again.
                     break;
                 }
+                // It answered, and would answer the same again: ask about the others first next time.
+                payments.markAsked(row.id());
             }
         }
         return read;

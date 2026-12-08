@@ -450,7 +450,8 @@ stays off. See [docs/CITIZEN-SUBMIT.md](docs/CITIZEN-SUBMIT.md) and
 Two more, `POST` and `GET /citizen/applications/{id}/payment`, start and read the draft's GOV.UK Pay payment directly
 (no CFT Fees & Pay, no webhook), for the fee the Delivery Manager sets (`feeAmountPence`), frozen onto each payment.
 With a GOV.UK Pay key the submit's gate is `GovUkPayPaymentGate`, which asks GOV.UK Pay itself; with no key every start
-and submit is refused 503. A draft whose payment may have taken money is never deleted by expiry. See
+and submit is refused 503. Starting a payment is audited as `CITIZEN_PAYMENT_STARTED`, the amount in pence only. A
+draft whose payment may have taken money is never deleted by expiry. See
 [docs/CITIZEN-PAYMENT.md](docs/CITIZEN-PAYMENT.md).
 
 ## Authentication

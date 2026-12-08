@@ -75,24 +75,18 @@ public class CitizenPaymentRepository {
     /**
      * Created payments whose last seen status is not final, for drafts that are past their expiry and not submitted:
      * the payments draft expiry asks GOV.UK Pay about, so a draft whose payment has since ended unpaid can be deleted.
-     * Oldest first, at most {@code limit}.
+     * Least recently asked first ({@code updated_at} moves on every ask, whatever the answer), at most {@code limit},
+     * so payments that keep answering the same way cannot hold the head of the queue.
      */
-    public List<UUID> unsettledForExpiredDrafts(int limit) {
+    public List<PaymentRow> unsettledForExpiredDrafts(int limit) {
         return jdbc.query("""
-            SELECT p.id FROM deedpoll_citizen_payment p
+            SELECT p.id, p.reference, p.govuk_payment_id, p.amount_pence, p.status, p.created_at
+              FROM deedpoll_citizen_payment p
               JOIN deedpoll_citizen_application a ON a.id = p.draft_id AND a.owner_uid = p.owner_uid
              WHERE a.expires_at <= now() AND a.submitted_at IS NULL AND p.govuk_payment_id IS NOT NULL
                AND p.status IN ('created', 'started', 'submitted', 'capturable', 'unknown')
              ORDER BY p.updated_at, p.id LIMIT ?
-            """, (rs, i) -> rs.getObject("id", UUID.class), limit);
-    }
-
-    /** One created payment by its own id, for draft expiry's refresh; empty when it holds no GOV.UK Pay id. */
-    public Optional<PaymentRow> findCreated(UUID id) {
-        return jdbc.query("""
-            SELECT id, reference, govuk_payment_id, amount_pence, status, created_at FROM deedpoll_citizen_payment
-             WHERE id = ? AND govuk_payment_id IS NOT NULL
-            """, CitizenPaymentRepository::row, id).stream().findFirst();
+            """, CitizenPaymentRepository::row, limit);
     }
 
     /**
@@ -107,16 +101,32 @@ public class CitizenPaymentRepository {
     }
 
     /**
-     * Claims the draft's one create.
+     * Marks every draft's claims older than {@code seconds} {@link #NOT_CREATED}, for draft expiry: a claim whose pod
+     * stopped would otherwise hold its draft for ever, because only its own citizen's next start clears it, and an
+     * expired draft can no longer be started.
+     */
+    public int abandonStaleClaims(long seconds) {
+        return jdbc.update("""
+            UPDATE deedpoll_citizen_payment SET status = 'not_created', updated_at = now()
+             WHERE status = 'creating' AND created_at < now() - make_interval(secs => ?)
+            """, seconds);
+    }
+
+    /**
+     * Claims the draft's one create, only while the draft holds no payment that has not ended unpaid: a start that
+     * read the draft before another start's create was bound must not create a second payment. V65's partial unique
+     * index covers the claims in flight; this condition covers the payments already created.
      *
-     * @return false when the draft already has a claim in flight; nothing is written then
+     * @return false when the draft already has a claim in flight or a live payment; nothing is written then
      */
     public boolean claim(UUID id, String ownerUid, UUID draftId, String reference, int amountPence) {
         return jdbc.update("""
             INSERT INTO deedpoll_citizen_payment (id, owner_uid, draft_id, reference, amount_pence, status)
-            VALUES (?, ?, ?, ?, ?, 'creating')
+            SELECT ?, ?, ?, ?, ?, 'creating'
+             WHERE NOT EXISTS (SELECT 1 FROM deedpoll_citizen_payment p
+                 WHERE p.draft_id = ? AND p.status NOT IN ('not_created', 'failed', 'cancelled', 'error'))
             ON CONFLICT DO NOTHING
-            """, id, ownerUid, draftId, reference, amountPence) > 0;
+            """, id, ownerUid, draftId, reference, amountPence, draftId) > 0;
     }
 
     /**
@@ -141,12 +151,22 @@ public class CitizenPaymentRepository {
             """, id);
     }
 
-    /** Records the status GOV.UK Pay last reported for a created payment. A convenience, never evidence. */
+    /**
+     * Records the status GOV.UK Pay last reported for a created payment, and that it was asked now. A convenience,
+     * never evidence.
+     */
     public void recordStatus(UUID id, String status) {
         jdbc.update("""
             UPDATE deedpoll_citizen_payment SET status = ?, updated_at = now()
-             WHERE id = ? AND govuk_payment_id IS NOT NULL AND status IS DISTINCT FROM ?
-            """, status, id, status);
+             WHERE id = ? AND govuk_payment_id IS NOT NULL
+            """, status, id);
+    }
+
+    /** Records that GOV.UK Pay was asked about a created payment now, when its answer could not be used. */
+    public void markAsked(UUID id) {
+        jdbc.update("""
+            UPDATE deedpoll_citizen_payment SET updated_at = now() WHERE id = ? AND govuk_payment_id IS NOT NULL
+            """, id);
     }
 
     private static PaymentRow row(ResultSet rs, int i) throws SQLException {

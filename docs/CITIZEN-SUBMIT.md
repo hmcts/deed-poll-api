@@ -12,7 +12,7 @@ application, pay, submit, and the application is confirmed and in the admin queu
    about. `DeedPollService`'s own refusal is mapped to the same 503.
 4. Map the answers (`docs/CITIZEN-ANSWER-MAPPING.md`), check the correspondence email and the existing submission
    completeness rules: 400 naming fields only, before any payment is verified and before anything is written.
-5. `PaymentGate.verify(uid, draftId)`. A refusal is 402 (no acceptable payment), 409 (`PAYMENT_ALREADY_USED`) or 503 (gate not onboarded), as decision 11 states; a request never carries evidence.
+5. `PaymentGate.verify(uid, draftId)`. A refusal is 402 (no acceptable payment), 409 (`PAYMENT_ALREADY_USED`) or 503 (gate not onboarded, or GOV.UK Pay could not be asked: unreachable, a non-2xx including 404, or an unreadable body), as decision 11 states; a request never carries evidence.
 6. One transaction: the case (`DeedPollService.createDeedPoll`, so it gets a reference), `deedpoll_citizen_submission`
    (V62: payment evidence, origin `Online`, draft-to-case link), the draft marked submitted, and the confirmation row
    (V63). Any failure rolls back all of it.
@@ -70,7 +70,7 @@ A timer drains the ledger: `CITIZEN_CONFIRMATION_DRAIN_ENABLED` (default true, o
 
 Pay before submitting (today web submits, then asks for the fee, then pays, against the mock), start and read the
 payment through the api as `docs/CITIZEN-PAYMENT.md` describes, apply the same completeness check before sending the
-citizen to pay, and handle 400 (fields), 402 (no acceptable payment), 404 (unknown, expired or another citizen's draft), 409 `PAYMENT_ALREADY_USED`, and 503 (creation off or gate not onboarded). A replay answers 200.
+citizen to pay, and handle 400 (fields), 402 (no acceptable payment), 404 (unknown, expired or another citizen's draft), 409 `PAYMENT_ALREADY_USED`, and 503 (creation off, gate not onboarded, or GOV.UK Pay could not be asked). A replay answers 200.
 
 ## Still needed outside this repo
 

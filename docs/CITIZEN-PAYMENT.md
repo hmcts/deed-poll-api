@@ -29,14 +29,17 @@ There is no webhook: the api asks GOV.UK Pay itself whenever it needs to know.
 | not finished (`created`, `started`, `submitted`, `capturable`) | `200` with that payment's `nextUrl`; nothing is created |
 | `success` | `200`, `state: success`, no `nextUrl`; nothing is created |
 | `failed`, `cancelled`, `error` (an expired link is `failed`) | `201`, a new payment replaces it |
-| a status the api does not know | `503`, because it cannot be told apart from money taken |
+| a status the api does not know, not finished | `200` with that payment's `nextUrl`; nothing is created |
+| a status the api does not know, finished | `503`, because it cannot be told apart from money taken |
 
 Before calling GOV.UK Pay, a start commits a claim row (status `creating`, no GOV.UK Pay id). V65 allows one claim per
-draft, so two starts at the same moment cannot take two payments: the second one gets `503`. A create is **never
+draft, and a claim is refused while the draft holds a payment that has not ended unpaid, so two starts at the same
+moment cannot take two payments: the second one gets `503`. The fee and the return URL are read only when a payment is
+created, so a paid or in-progress draft is answered even if either is unset. A create is **never
 retried**. If GOV.UK Pay fails, the claim becomes `not_created` and the citizen was never given anywhere to pay. If
 GOV.UK Pay answered but the id could not be recorded, the payment is left as an orphan: it has no reference in the api,
 is unpaid and expires. One WARN names its last four characters. A claim older than two minutes is treated as
-abandoned.
+abandoned, by the draft's next start or by draft expiry, which abandons every such claim before it runs.
 
 The reference sent to GOV.UK Pay is `DP-` followed by 20 random hex digits. It contains nothing of the citizen, the
 draft or the case. The description is the fixed `Deed poll application fee`. No email is sent to GOV.UK Pay.
@@ -104,7 +107,8 @@ return URL agreed, and `CASE_CREATION_ENABLED` re-enabled by Steve.
 
 `CitizenDraftExpiry` does not delete an unsubmitted draft whose payment is `success`, or not known to have ended
 unpaid (anything other than `not_created`, `failed`, `cancelled`, `error`). Each run first asks GOV.UK Pay about up to
-25 such payments for expired drafts (`ExpiredDraftPayments.refresh`), so a draft holding an abandoned payment is freed
+25 such payments for expired drafts (`ExpiredDraftPayments.refresh`), least recently asked first, so that payments which
+keep answering a 404 or the same status cannot hold the head of the queue, and so a draft holding an abandoned payment is freed
 once GOV.UK Pay reports that payment ended unpaid. Without a key nothing is asked, and those drafts are kept until a
 key is configured. Each run ends with one WARN giving how many expired, never-submitted drafts are kept because their
 payment succeeded. That WARN is the signal to run the query below. It is not an alert design.

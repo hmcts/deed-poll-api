@@ -215,7 +215,9 @@ alone or a bearer for another client is 401; another service is 403. No role is 
   `RATE_LIMIT_MODE`. `RateLimitFilter` stays on `securityFilterChain` only and never matches a citizen route.
 - **Audit**: `CITIZEN_DRAFT_CREATED` (field names of the first page) and `CITIZEN_DRAFT_DELETED` under
   `AuditActor.citizen(uid)` (the `uid`, the fixed name "Citizen"), `CITIZEN_DRAFT_EXPIRED` under the system actor. No
-  answer value is ever written; a page save is not audited (`save_count` counts them).
+  answer value is ever written; a page save is not audited (`save_count` counts them). `CITIZEN_PAYMENT_STARTED`, under
+  the citizen, records the field name and allowlisted detail `amountPence` only: never the payment id, reference or
+  `nextUrl`.
 - **Published** under `CitizenAuthorization` (the citizen's bearer) and `ServiceAuthorization` together, by
   `OpenAPICitizenSecurity`. See `docs/plans/completed/20261019-citizen-s2s-gate.md` and
   `docs/plans/20261202-citizen-2a-api-drafts.md`.

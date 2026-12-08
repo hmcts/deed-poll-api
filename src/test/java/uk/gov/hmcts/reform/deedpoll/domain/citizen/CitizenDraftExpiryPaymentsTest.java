@@ -248,4 +248,50 @@ class CitizenDraftExpiryPaymentsTest extends AbstractPostgresContainerTest {
 
         assertThat(stored(draft)).isTrue();
     }
+
+    @Test
+    @DisplayName("a claim left creating by a stopped pod does not keep its expired draft for ever")
+    void staleClaimFreesItsDraft() {
+        UUID draft = expired();
+        jdbc.update("INSERT INTO deedpoll_citizen_payment (id, owner_uid, draft_id, reference, amount_pence, status, "
+                + "created_at) VALUES (?, ?, ?, ?, 4200, 'creating', now() - interval '1 hour')",
+            UUID.randomUUID(), OWNER, draft, "DP-" + UUID.randomUUID());
+
+        assertThat(run(noKey)).isEqualTo(1);
+
+        assertThat(stored(draft)).isFalse();
+    }
+
+    @Test
+    @DisplayName("payments that keep answering 404 move to the back, so the others are still asked about")
+    void unusableAnswersDoNotHoldTheQueue() {
+        for (int i = 0; i < ExpiredDraftPayments.REFRESH_PER_RUN; i++) {
+            String gone = payment(expired(), "created");
+            jdbc.update("UPDATE deedpoll_citizen_payment SET updated_at = now() - interval '2 hours' "
+                + "WHERE govuk_payment_id = ?", gone);
+        }
+        PAY.stubFor(get(anyUrl()).atPriority(10).willReturn(aResponse().withStatus(404)));
+        UUID abandoned = expired();
+        answer(payment(abandoned, "created"), "failed", true);
+
+        run(withKey());
+        assertThat(stored(abandoned)).as("the first run asks only the 25 that answer 404").isTrue();
+        run(withKey());
+
+        assertThat(stored(abandoned)).isFalse();
+    }
+
+    @Test
+    @DisplayName("a claim is refused while the draft holds a created payment that has not ended unpaid")
+    void claimRefusedBesideALivePayment() {
+        UUID draft = draft("1 day", false);
+        payment(draft, "created");
+
+        assertThat(paymentRows.claim(UUID.randomUUID(), OWNER, draft, "DP-" + UUID.randomUUID(), 4200)).isFalse();
+
+        jdbc.update("UPDATE deedpoll_citizen_payment SET status = 'failed' WHERE draft_id = ?", draft);
+        assertThat(paymentRows.claim(UUID.randomUUID(), OWNER, draft, "DP-" + UUID.randomUUID(), 4200)).isTrue();
+        assertThat(paymentRows.claim(UUID.randomUUID(), OWNER, draft, "DP-" + UUID.randomUUID(), 4200))
+            .as("one claim in flight per draft").isFalse();
+    }
 }

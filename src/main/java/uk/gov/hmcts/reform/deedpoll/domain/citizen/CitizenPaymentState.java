@@ -20,6 +20,16 @@ public enum CitizenPaymentState {
     }
 
     static CitizenPaymentState of(GovUkPayStatus status) {
-        return valueOf(status.name());
+        return switch (status) {
+            case CREATED -> CREATED;
+            case STARTED -> STARTED;
+            case SUBMITTED -> SUBMITTED;
+            case CAPTURABLE -> CAPTURABLE;
+            case SUCCESS -> SUCCESS;
+            case FAILED -> FAILED;
+            case CANCELLED -> CANCELLED;
+            case ERROR -> ERROR;
+            case UNKNOWN -> UNKNOWN;
+        };
     }
 }

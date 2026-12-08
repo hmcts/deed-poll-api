@@ -110,6 +110,21 @@ class CitizenPaymentServiceTest {
     }
 
     @Test
+    @DisplayName("a paid draft is answered paid with no fee or return page set: they are needed only to create")
+    void paidNeedsNoFee() {
+        when(settings.feeAmountPence()).thenReturn(Optional.empty());
+        when(payments.latest(DRAFT, CALLER.uid())).thenReturn(Optional.of(new CitizenPaymentRepository.PaymentRow(
+            UUID.randomUUID(), "DP-paid", "pay-unit-0001", 4200, "success", Instant.now())));
+        when(pay.get("pay-unit-0001")).thenReturn(new GovUkPayment("pay-unit-0001", 4200, "DP-paid",
+            GovUkPayStatus.SUCCESS, true, null));
+
+        var view = service(null).start(CALLER, DRAFT);
+
+        assertThat(view.state()).isEqualTo(CitizenPaymentState.SUCCESS);
+        verify(pay, never()).create(any());
+    }
+
+    @Test
     @DisplayName("a claim another start holds is 503 and nothing is sent")
     void claimTaken() {
         when(payments.claim(any(), anyString(), any(), anyString(), anyInt())).thenReturn(false);

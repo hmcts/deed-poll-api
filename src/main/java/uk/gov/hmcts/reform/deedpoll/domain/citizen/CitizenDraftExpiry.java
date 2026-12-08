@@ -74,6 +74,15 @@ public class CitizenDraftExpiry {
         return expired.size();
     }
 
+    /** Asks about expired drafts' payments; a failure here must not stop unpaid drafts being deleted. */
+    private void refreshPayments() {
+        try {
+            payments.refresh();
+        } catch (RuntimeException e) {
+            LOG.warn("Citizen draft expiry could not refresh payments: {}", e.getClass().getName());
+        }
+    }
+
     /**
      * One run: batches until one comes back short or the run's limit is reached. Never throws: a failure is one WARN
      * naming the exception class, and the next run tries again.
@@ -85,7 +94,7 @@ public class CitizenDraftExpiry {
     public int run() {
         int deleted = 0;
         try {
-            payments.refresh();
+            refreshPayments();
             for (int batch = 0; batch < MAX_BATCHES_PER_RUN; batch++) {
                 Integer removed = transaction.execute(status -> expireBatch());
                 int count = removed == null ? 0 : removed;

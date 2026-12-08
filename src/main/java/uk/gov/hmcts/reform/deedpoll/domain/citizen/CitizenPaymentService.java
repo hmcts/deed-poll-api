@@ -107,8 +107,9 @@ public class CitizenPaymentService {
         requireNoTransaction();
         String uid = caller.uid();
         requireDraft(draftId, uid);
-        final int fee = settings.feeAmountPence().orElseThrow(() -> unavailable("no fee is set"));
-        requireConfigured();
+        if (!pay.configured()) {
+            throw unavailable("no GOV.UK Pay key is configured");
+        }
 
         payments.abandonStaleClaims(draftId, STALE_CLAIM_SECONDS);
         Optional<PaymentRow> latest = payments.latest(draftId, uid);
@@ -124,6 +125,11 @@ public class CitizenPaymentService {
             if (seen.status() == GovUkPayStatus.UNKNOWN) {
                 throw unavailable("its payment has a status this service does not know");
             }
+        }
+        // The fee and the return page are needed only to create: a paid or in-progress payment is answered without.
+        final int fee = settings.feeAmountPence().orElseThrow(() -> unavailable("no fee is set"));
+        if (!properties.returnUrlConfigured()) {
+            throw unavailable("no return page is configured");
         }
         return create(caller, draftId, fee);
     }
@@ -153,7 +159,7 @@ public class CitizenPaymentService {
         UUID id = UUID.randomUUID();
         String reference = newReference();
         if (!payments.claim(id, caller.uid(), draftId, reference, fee)) {
-            throw unavailable("another start for this draft is in flight");
+            throw unavailable("another start for this draft is in flight or has created its payment");
         }
         GovUkPayment created;
         try {
@@ -218,15 +224,6 @@ public class CitizenPaymentService {
     private void requireDraft(UUID draftId, String uid) {
         if (drafts.find(draftId, uid).isEmpty()) {
             throw new NotFoundError(CitizenDraftService.NOT_FOUND);
-        }
-    }
-
-    private void requireConfigured() {
-        if (!pay.configured()) {
-            throw unavailable("no GOV.UK Pay key is configured");
-        }
-        if (!properties.returnUrlConfigured()) {
-            throw unavailable("no return page is configured");
         }
     }
 
