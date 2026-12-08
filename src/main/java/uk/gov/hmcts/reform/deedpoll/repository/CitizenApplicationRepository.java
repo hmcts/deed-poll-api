@@ -1,0 +1,153 @@
+package uk.gov.hmcts.reform.deedpoll.repository;
+
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.stereotype.Repository;
+
+import java.time.Instant;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+/**
+ * Citizens' draft applications (V57's {@code deedpoll_citizen_application}). Plain JDBC, joining the service's
+ * transaction.
+ *
+ * <p><strong>Every statement is scoped to the owner</strong> and, for a read or write of one draft, to a draft that
+ * has not expired ({@code expires_at > now()}): another citizen's id, an expired draft and an id that never existed
+ * are all "no row", and the caller cannot tell which. The JSON columns are passed and returned as text.
+ */
+@Repository
+public class CitizenApplicationRepository {
+
+    /** The most live drafts one citizen may hold. */
+    public static final int MAX_DRAFTS = 10;
+
+    private final JdbcTemplate jdbc;
+
+    public CitizenApplicationRepository(JdbcTemplate jdbc) {
+        this.jdbc = jdbc;
+    }
+
+    /**
+     * One draft, its JSON columns as text. {@code citizenship} is null when none was given.
+     */
+    public record Draft(UUID id, String answers, String progress, String citizenship, int revision, int saveCount,
+                        Instant createdAt, Instant updatedAt, Instant expiresAt) {
+
+        @Override
+        public String toString() {
+            return "Draft[id=" + id + ", revision=" + revision + "]";
+        }
+    }
+
+    /** One line of a citizen's list. */
+    public record Summary(UUID id, Instant updatedAt, Instant expiresAt) {
+    }
+
+    /**
+     * Serialises one citizen's creates, so the cap holds under concurrency. Released at the transaction's end.
+     */
+    public void lockOwner(String ownerUid) {
+        jdbc.query("SELECT pg_advisory_xact_lock(hashtextextended(?, 0))", rs -> {
+        }, "citizen-draft:" + ownerUid);
+    }
+
+    public int countLive(String ownerUid) {
+        Integer count = jdbc.queryForObject(
+            "SELECT count(*) FROM deedpoll_citizen_application WHERE owner_uid = ? AND expires_at > now()",
+            Integer.class, ownerUid);
+        return count == null ? 0 : count;
+    }
+
+    /**
+     * Inserts a draft whose expiry is now plus {@code retentionDays}.
+     */
+    public UUID insert(String ownerUid, String answers, String progress, String citizenship, int retentionDays) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO deedpoll_citizen_application
+                (id, owner_uid, answers, progress, citizenship, created_at, updated_at, expires_at)
+            VALUES (?, ?, ?::jsonb, ?::jsonb, ?::jsonb, now(), now(), now() + make_interval(days => ?))
+            """, id, ownerUid, answers, progress, citizenship, retentionDays);
+        return id;
+    }
+
+    public Optional<Draft> find(UUID id, String ownerUid) {
+        return jdbc.query(SELECT + " WHERE id = ? AND owner_uid = ? AND expires_at > now()", this::row, id, ownerUid)
+            .stream().findFirst();
+    }
+
+    /**
+     * As {@link #find}, locking the row for the save that follows.
+     */
+    public Optional<Draft> findForUpdate(UUID id, String ownerUid) {
+        return jdbc.query(SELECT + " WHERE id = ? AND owner_uid = ? AND expires_at > now() FOR UPDATE", this::row,
+            id, ownerUid).stream().findFirst();
+    }
+
+    /**
+     * Saves a page: the new content, the next revision, one more save, and an expiry of now plus
+     * {@code retentionDays}, never past {@code created_at} plus {@code maxDays}.
+     */
+    public void save(UUID id, String ownerUid, String answers, String progress, String citizenship,
+                     int retentionDays, int maxDays) {
+        jdbc.update("""
+            UPDATE deedpoll_citizen_application
+               SET answers = ?::jsonb, progress = ?::jsonb, citizenship = ?::jsonb,
+                   revision = revision + 1, save_count = save_count + 1, updated_at = now(),
+                   expires_at = LEAST(now() + make_interval(days => ?), created_at + make_interval(days => ?))
+             WHERE id = ? AND owner_uid = ?
+            """, answers, progress, citizenship, retentionDays, maxDays, id, ownerUid);
+    }
+
+    /**
+     * Deletes up to {@code batchSize} drafts whose expiry has passed, {@code FOR UPDATE SKIP LOCKED} so concurrent
+     * runs never take one row twice.
+     *
+     * @return the ids of the drafts deleted
+     */
+    public List<UUID> deleteExpired(int batchSize) {
+        return jdbc.query("""
+            DELETE FROM deedpoll_citizen_application WHERE id IN (
+                SELECT id FROM deedpoll_citizen_application WHERE expires_at <= now()
+                 ORDER BY expires_at, id LIMIT ? FOR UPDATE SKIP LOCKED)
+            RETURNING id
+            """, (rs, i) -> rs.getObject("id", UUID.class), batchSize);
+    }
+
+    /**
+     * How many drafts are more than {@code hours} hours past their expiry and still stored.
+     */
+    public int countOverdue(int hours) {
+        Integer count = jdbc.queryForObject(
+            "SELECT count(*) FROM deedpoll_citizen_application WHERE expires_at <= now() - make_interval(hours => ?)",
+            Integer.class, hours);
+        return count == null ? 0 : count;
+    }
+
+    public boolean delete(UUID id, String ownerUid) {
+        return jdbc.update("DELETE FROM deedpoll_citizen_application WHERE id = ? AND owner_uid = ? "
+            + "AND expires_at > now()", id, ownerUid) > 0;
+    }
+
+    public List<Summary> list(String ownerUid) {
+        return jdbc.query("""
+            SELECT id, updated_at, expires_at FROM deedpoll_citizen_application
+             WHERE owner_uid = ? AND expires_at > now() ORDER BY updated_at DESC, id
+            """, (rs, i) -> new Summary(rs.getObject("id", UUID.class),
+            rs.getTimestamp("updated_at").toInstant(), rs.getTimestamp("expires_at").toInstant()), ownerUid);
+    }
+
+    private static final String SELECT = """
+        SELECT id, answers::text AS answers, progress::text AS progress, citizenship::text AS citizenship, revision,
+               save_count, created_at, updated_at, expires_at
+          FROM deedpoll_citizen_application
+        """;
+
+    private Draft row(java.sql.ResultSet rs, int index) throws java.sql.SQLException {
+        return new Draft(rs.getObject("id", UUID.class), rs.getString("answers"), rs.getString("progress"),
+            rs.getString("citizenship"), rs.getInt("revision"), rs.getInt("save_count"),
+            rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("updated_at").toInstant(),
+            rs.getTimestamp("expires_at").toInstant());
+    }
+}

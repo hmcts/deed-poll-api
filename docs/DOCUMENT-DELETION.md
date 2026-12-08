@@ -125,7 +125,7 @@ Decided in the domain, again at admission, replay and status. An id or an old co
 | any of those whose case is fenced by an application deletion request | 404 (the case reads as gone; the fence) | 404 | 404 |
 | judge only (`caseworker-deedpoll-judicial`) | 403 (`/caseworker/**` rule) | 403 | 403 |
 | no token | 401 | 401 | 401 |
-| S2S-only service (`/citizen/**` chain) | no route on that chain | — | — |
+| `/citizen/**` caller (S2S plus citizen bearer) | no route on that chain | — | — |
 | CCD system user (`/ccd-persistence/**`) | no route on that chain | — | — |
 
 - **No new capability, no uploader ownership.** Every case a staff member can open is one whose documents they can

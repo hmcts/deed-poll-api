@@ -62,6 +62,13 @@ class UploadContentPolicyTest {
     }
 
     @Test
+    @DisplayName("adjacent PDF names are both read, even when the second ends at the end of the file")
+    void readsAdjacentPdfNames() {
+        assertThatThrownBy(() -> verifyPdf("%PDF-1.7\n/Type/JS"))
+            .isInstanceOf(InvalidInputError.class).hasMessage(UploadContentPolicy.ACTIVE_PDF);
+    }
+
+    @Test
     @DisplayName("OLE-wrapped uploads get format guidance without claiming to detect encryption")
     void refusesLegacyWordAndOleDisguisedAsDocx() {
         byte[] ole = {(byte) 0xd0, (byte) 0xcf, 0x11, (byte) 0xe0, (byte) 0xa1, (byte) 0xb1, 0x1a, (byte) 0xe1};
@@ -74,7 +81,8 @@ class UploadContentPolicyTest {
     @DisplayName("Word macro, ActiveX and embedded-object parts are refused")
     @ValueSource(strings = {"word/vbaProject.bin", "word/activeX/activeX1.bin", "word/embeddings/oleObject1.bin"})
     void refusesDangerousWordParts(String path) {
-        assertThatThrownBy(() -> verify(DocumentFixtures.docx(Map.of(path, "payload")), DocumentFixtures.DOCX))
+        byte[] docx = DocumentFixtures.docx(Map.of(path, "payload"));
+        assertThatThrownBy(() -> verify(docx, DocumentFixtures.DOCX))
             .isInstanceOf(InvalidInputError.class).hasMessage(UploadContentPolicy.UNSAFE_WORD);
     }
 
@@ -89,17 +97,19 @@ class UploadContentPolicyTest {
                 Target="https://example.invalid/template" TargetMode="External"/>
             </Relationships>
             """.formatted(type);
-        assertThatThrownBy(() -> verify(DocumentFixtures.docx(Map.of("word/_rels/document.xml.rels", relationships)),
-            DocumentFixtures.DOCX)).isInstanceOf(InvalidInputError.class).hasMessage(UploadContentPolicy.UNSAFE_WORD);
+        byte[] docx = DocumentFixtures.docx(Map.of("word/_rels/document.xml.rels", relationships));
+        assertThatThrownBy(() -> verify(docx, DocumentFixtures.DOCX))
+            .isInstanceOf(InvalidInputError.class).hasMessage(UploadContentPolicy.UNSAFE_WORD);
     }
 
     @Test
     @DisplayName("non-Word ZIPs and highly compressed DOCX packages are refused")
     void refusesNonWordZipAndZipBomb() {
-        assertThatThrownBy(() -> verify(DocumentFixtures.zip(Map.of("hello.txt", "hello")), DocumentFixtures.DOCX))
+        byte[] nonWord = DocumentFixtures.zip(Map.of("hello.txt", "hello"));
+        byte[] compressed = DocumentFixtures.docx(Map.of("word/large.xml", "a".repeat(2_000_000)));
+        assertThatThrownBy(() -> verify(nonWord, DocumentFixtures.DOCX))
             .isInstanceOf(InvalidInputError.class).hasMessage(UploadContentPolicy.MISMATCH);
-        assertThatThrownBy(() -> verify(DocumentFixtures.docx(Map.of("word/large.xml", "a".repeat(2_000_000))),
-            DocumentFixtures.DOCX)).isInstanceOf(InvalidInputError.class);
+        assertThatThrownBy(() -> verify(compressed, DocumentFixtures.DOCX)).isInstanceOf(InvalidInputError.class);
     }
 
     @Test
@@ -112,8 +122,9 @@ class UploadContentPolicyTest {
                 ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
             </Types>
             """;
-        assertThatThrownBy(() -> verify(DocumentFixtures.docx(Map.of("[Content_Types].xml", types)),
-            DocumentFixtures.DOCX)).isInstanceOf(InvalidInputError.class).hasMessage(UploadContentPolicy.MISMATCH);
+        byte[] docx = DocumentFixtures.docx(Map.of("[Content_Types].xml", types));
+        assertThatThrownBy(() -> verify(docx, DocumentFixtures.DOCX))
+            .isInstanceOf(InvalidInputError.class).hasMessage(UploadContentPolicy.MISMATCH);
     }
 
     @Test
@@ -126,16 +137,17 @@ class UploadContentPolicyTest {
                 ContentType="application/vnd.ms-word.document.macroEnabled.main+xml"/>
             </Types>
             """;
-        assertThatThrownBy(() -> verify(DocumentFixtures.docx(Map.of("[Content_Types].xml", types)),
-            DocumentFixtures.DOCX)).isInstanceOf(InvalidInputError.class);
+        byte[] macro = DocumentFixtures.docx(Map.of("[Content_Types].xml", types));
+        assertThatThrownBy(() -> verify(macro, DocumentFixtures.DOCX)).isInstanceOf(InvalidInputError.class);
         String renamedMacro = types.replace("application/vnd.ms-word.document.macroEnabled.main+xml",
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml")
             .replace("</Types>", """
                 <Override PartName="/word/payload.bin" ContentType="application/vnd.ms-office.vbaProject"/>
                 </Types>
                 """);
-        assertThatThrownBy(() -> verify(DocumentFixtures.docx(Map.of("[Content_Types].xml", renamedMacro,
-            "word/payload.bin", "payload")), DocumentFixtures.DOCX)).isInstanceOf(InvalidInputError.class);
+        byte[] renamed = DocumentFixtures.docx(Map.of("[Content_Types].xml", renamedMacro,
+            "word/payload.bin", "payload"));
+        assertThatThrownBy(() -> verify(renamed, DocumentFixtures.DOCX)).isInstanceOf(InvalidInputError.class);
     }
 
     @Test
@@ -159,7 +171,8 @@ class UploadContentPolicyTest {
         for (int index = 0; index < 1001; index++) {
             entries.put("word/part" + index + ".xml", "<test/>");
         }
-        assertThatThrownBy(() -> verify(DocumentFixtures.docx(entries), DocumentFixtures.DOCX))
+        byte[] docx = DocumentFixtures.docx(entries);
+        assertThatThrownBy(() -> verify(docx, DocumentFixtures.DOCX))
             .isInstanceOf(InvalidInputError.class);
     }
 

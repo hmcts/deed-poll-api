@@ -1,5 +1,6 @@
 package uk.gov.hmcts.reform.deedpoll.domain.gazette;
 
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -30,8 +31,10 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -47,10 +50,12 @@ public class GazetteRequestLedger {
     private final GazetteConfiguration configuration;
     private final TransactionTemplate transaction;
     private final AuditTrail audit;
+    private final GazetteFileRetention retention;
 
     public GazetteRequestLedger(GazetteRequestRepository requests, DeedPollRepository cases, NoteService notes,
                                 PlatformTransactionManager transactions, GazetteConfiguration configuration,
-                                AuditTrail audit) {
+                                AuditTrail audit, GazetteFileRetention retention) {
+        this.retention = retention;
         this.requests = requests;
         this.cases = cases;
         this.notes = notes;
@@ -97,19 +102,22 @@ public class GazetteRequestLedger {
                 GazetteSelection.ready(id, record, requests.reserved(id));
                 members.add(record);
             }
-            List<GazetteInput> inputs = members.stream().map(GazetteInput::from)
+            // Under the case locks taken above, as a plain read: see GazetteRequestRepository.referred.
+            Set<String> referred = requests.referred(members);
+            List<GazetteInput> inputs = members.stream()
+                .map(member -> GazetteInput.from(member, referred.contains(member.getId())))
                 .sorted(GazettePreviews.order()).toList();
             GazetteConfirmation.verify(fingerprint, inputs);
             int adults = (int) inputs.stream().filter(input -> input.kind().equals("adult")).count();
             GazetteDeliveryConfiguration frozenConfiguration = Objects.requireNonNull(
-                configuration.forGroups(adults, inputs.size() - adults));
+                configuration.forBatch());
             LocalDateTime now = AuditClock.now();
             GazetteRequest row = new GazetteRequest(UUID.randomUUID(), key, identity, subject, caller.name(), now,
                 settings.recipientEmail(), settings.revision(), adults, members.size() - adults, frozenConfiguration,
                 UUID.randomUUID(), now.plusMinutes(5), GazetteRequestState.Preparing, null, null, null);
             requests.insert(row, fingerprint);
             for (GazetteInput input : inputs) {
-                requests.member(row.id(), input.caseId(), input.referenceNumber(), input.kind());
+                requests.member(row.id(), input.caseId(), input.referenceNumber(), input.group().key());
                 note(input.caseId(), row, "London Gazette publication request submitted.");
             }
             return new Reservation(row, new Claim(row.id(), row.owner()), inputs);
@@ -147,20 +155,41 @@ public class GazetteRequestLedger {
         return requests.read(id, false).orElseThrow(() -> new NotFoundError("Gazette request not found"));
     }
 
-    /** Commits send authority once, after every required file has been prepared. */
-    public boolean startSend(Claim claim, List<GazetteFileEvidence> files) {
+    /**
+     * Commits send authority once, after every required file has been prepared. The files' bytes are stored in the
+     * same transaction, so a batch that reaches Sending always has them and one that cannot store them never sends.
+     */
+    public boolean startSend(Claim claim, List<GeneratedGazetteSpreadsheet> files) {
+        if (files == null || files.stream().anyMatch(Objects::isNull)) {
+            throw new IllegalArgumentException("Missing Gazette files");
+        }
+        List<GazetteFileEvidence> evidence = files.stream().map(GazetteFileEvidence::of).toList();
         return commit(() -> {
             GazetteRequest row = owned(claim);
             if (!active(row, GazetteRequestState.Preparing)) {
                 return false;
             }
-            requireFiles(row, files);
-            for (GazetteFileEvidence file : files) {
-                requests.file(row.id(), file);
+            requireFiles(evidence, requests.groupCounts(row.id()));
+            LocalDateTime now = AuditClock.now();
+            try {
+                for (int index = 0; index < evidence.size(); index++) {
+                    requests.file(row.id(), evidence.get(index));
+                    requests.fileContent(row.id(), evidence.get(index).kind(), files.get(index).content(),
+                        evidence.get(index).sha256(), retention.expiryFrom(now));
+                }
+            } catch (DataAccessException unstorable) {
+                throw new FilesNotStored();
             }
-            requests.start(row.id(), AuditClock.now());
+            requests.start(row.id(), now);
             return true;
         });
+    }
+
+    /** The files could not be stored; the transaction rolled back, so nothing was sent and nothing can be. */
+    public static final class FilesNotStored extends RuntimeException {
+        FilesNotStored() {
+            super("Gazette files could not be stored");
+        }
     }
 
     public boolean preparationFailed(Claim claim) {
@@ -299,17 +328,17 @@ public class GazetteRequestLedger {
         return transaction.execute(status -> action.get());
     }
 
-    private static void requireFiles(GazetteRequest row, List<GazetteFileEvidence> files) {
+    /** Exactly one file per non-empty group, each holding that group's members. */
+    private static void requireFiles(List<GazetteFileEvidence> files, Map<String, Integer> groups) {
         if (files == null || files.stream().anyMatch(Objects::isNull)) {
             throw new IllegalArgumentException("Missing Gazette file evidence");
         }
-        int required = (row.adultCount() > 0 ? 1 : 0) + (row.minorCount() > 0 ? 1 : 0);
-        if (files.size() != required || files.stream().map(GazetteFileEvidence::kind).distinct().count() != required) {
+        if (files.size() != groups.size() || files.stream().map(GazetteFileEvidence::kind).distinct().count()
+            != groups.size()) {
             throw new IllegalArgumentException("Prepare every required Gazette file exactly once");
         }
         for (GazetteFileEvidence file : files) {
-            int expected = file.kind().equals("adult") ? row.adultCount() : row.minorCount();
-            if (file.caseCount() != expected) {
+            if (!Integer.valueOf(file.caseCount()).equals(groups.get(file.kind()))) {
                 throw new IllegalArgumentException("Gazette file membership does not match the request");
             }
         }

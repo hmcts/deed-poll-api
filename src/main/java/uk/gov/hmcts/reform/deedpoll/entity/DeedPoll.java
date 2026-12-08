@@ -349,6 +349,16 @@ public class DeedPoll {
     @Column(name = "publishToLondonGazette", nullable = false)
     private boolean publishToLondonGazette = true;
 
+    // --- Gazette publication choice (V59) ---
+    // With publishToLondonGazette this holds the three-way choice: Customise is publish = true with this set. The
+    // choice is read and written as the derived field gazettePublication, so nothing else reads this column.
+    @Column(name = "gazetteCustomised", nullable = false)
+    private boolean gazetteCustomised;
+
+    // GazetteColumn.code of each sheet column a Customise case publishes. Empty rather than null, like iShall.
+    @Column(name = "gazetteDetails")
+    private Integer[] gazetteDetails = new Integer[0];
+
     // --- Current referral state, denormalised ---
     // NOT part of the ported block above, and not maintained by anything that writes it. This is a
     // read-model of "deedpoll_referral".state, maintained by the referral state machine so that the
@@ -373,6 +383,15 @@ public class DeedPoll {
     // those. The list surfaces this beside the state, never inside it.
     @Column(name = "awaitingConfirmationSince")
     private LocalDateTime awaitingConfirmationSince;
+
+    // --- Publication direction, denormalised ---
+    // The third read-model of "deedpoll_referral": true exactly when the case's latest directed live referral
+    // has "changesToStandardPublication" = true (PublicationDirection holds the rule). Recomputed from the
+    // referral table in every transaction that writes a referral and written only through
+    // DeedPollRepository.writePublicationChangesDirected, so a save of the loaded case cannot overwrite it.
+    // See V54__case_publication_changes_directed.sql.
+    @Column(name = "publicationChangesDirected", nullable = false, insertable = false, updatable = false)
+    private boolean publicationChangesDirected;
 
     // --- The linked CCD case ---
     // NOT part of the ported block, and not a field of the case in any sense a caller sees: it is the reference

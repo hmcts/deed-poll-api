@@ -43,14 +43,9 @@ public final class DeletionNote {
         if (trimmed.isEmpty()) {
             throw refusal("Enter why this application is being deleted");
         }
-        for (int index = 0; index < trimmed.length(); index++) {
-            char unit = trimmed.charAt(index);
-            if (Character.isHighSurrogate(unit) && index + 1 < trimmed.length()
-                && Character.isLowSurrogate(trimmed.charAt(index + 1))) {
-                index++;
-            } else if (Character.isSurrogate(unit) || Character.isISOControl(unit)) {
-                throw refusal("The reason for deletion must not contain tabs, line breaks or control characters");
-            }
+        if (trimmed.codePoints().anyMatch(point -> Character.getType(point) == Character.SURROGATE
+            || Character.isISOControl(point))) {
+            throw refusal("The reason for deletion must not contain tabs, line breaks or control characters");
         }
         int length = trimmed.codePointCount(0, trimmed.length());
         if (length < MIN_LENGTH || length > MAX_LENGTH) {

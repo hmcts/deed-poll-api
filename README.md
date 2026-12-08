@@ -32,8 +32,8 @@ endpoint (http://localhost:4550/prometheus). Those are the only actuator endpoin
 ## The API surface
 
 Thirty-five caseworker operations across twenty-two paths, plus eight judicial ones on a namespace of their
-own (below), three privileged CCD-attempt ones (see [Repairing attempts](#repairing-attempts)), eight
-Delivery Manager-only Gazette operations (see [Gazette publication foundation](#gazette-publication-foundation)),
+own (below), three privileged CCD-attempt ones (see [Repairing attempts](#repairing-attempts)), twelve
+Gazette operations (Team leader or Delivery Manager, the resend included) (see [Gazette publication foundation](#gazette-publication-foundation)),
 two Delivery Manager-only process-settings operations, three Masters-list and three bank-holiday operations whose
 reads any staff role may call and whose writes need `MANAGE_PROCESS_CONFIG` (see [Process settings](#process-settings)),
 two referral-queue operations that need `ALLOCATE_REFERRALS` (see [The referral queue](#the-referral-queue)),
@@ -354,7 +354,7 @@ cannot be reused for the judiciary by accident. An ArchUnit rule asserts the sep
 | GET | `/judicial/referrals/{referralId}/documents/{documentId}/file` | Download one of the application's readable documents — the judge the referral is visible to may; nobody may for an `Open` one. Records `DOCUMENT_DOWNLOADED` and is served with the caseworker download's headers |
 | GET | `/judicial/referrals/{referralId}/documents/{documentId}/preview` | A read-only PDF rendition of it, to whoever may download it — counted apart; see [Document previews](#document-previews) |
 | POST | `/judicial/referrals/{referralId}/claim` | **Deprecated** for one release: there is no pool to claim from, because the office sends referrals |
-| POST | `/judicial/referrals/{referralId}/direction` | Record a direction — `decision`, `changesToStandardPublication`, and `directionsText` (required when there are changes) |
+| POST | `/judicial/referrals/{referralId}/direction` | Record a direction — `decision`, `changesToStandardPublication` (required when `Approved`; ignored and stored as null when `Rejected`), and `directionsText` (required when there are changes) |
 | PUT | `/judicial/referrals/{referralId}/direction` | Revise the judge's own direction (the `POST`'s body) while the referral is `Decided` and not yet closed |
 | POST | `/judicial/referrals/{referralId}/direction/withdraw` | Withdraw the judge's own direction, no body — the referral returns to `Claimed` by the same judge, who may direct again |
 
@@ -434,9 +434,11 @@ Team leader, Delivery Manager and the temporary legacy admin each grant that cap
 Every failure answers the same envelope — `{"error": "...", "errors": [{"field": "...", "message": "..."}]}`
 (`api/ApiError.java`), so a form can render a message against the input it belongs to.
 
-`/citizen/**` exists, is **empty**, and has its own controller and DTO packages. It is reserved for
-`deed-poll-web` and already sits behind an S2S-only gate (below); its first endpoint still needs its own rate
-limiting and OpenAPI security scheme. An ArchUnit rule (`NamespaceSeparationSecurityTest`) is what stops a later plan
+`/citizen/**` has its own controller and DTO packages and is called only by `deed-poll-web`, for a signed-in citizen
+(both credentials, below). Its five operations are the citizen's draft applications (`/citizen/applications`, owned by
+the citizen's IDAM `uid`, kept for the Delivery Manager's draft retention setting and then deleted). They are published
+under the `CitizenAuthorization` and `ServiceAuthorization` security schemes, rate limited per `uid`
+(`docs/RATE-LIMITS.md`) and audited as `CITIZEN_DRAFT_CREATED`, `_DELETED` and `_EXPIRED`, field names only. An ArchUnit rule (`NamespaceSeparationSecurityTest`) is what stops a later plan
 sharing a caseworker DTO into it.
 
 ## Authentication
@@ -474,7 +476,7 @@ to any other authenticated caller, a judge included, before any capability check
 since OWASP plan 01 Task 12 (2026-11-17), which removed report mode and `STAFF_GATE_MODE`.
 Domain capability gates then enforce independently.
 
-All eight Gazette HTTP operations and `GET /caseworker/cases?filter=readyForPublication`, including
+All twelve Gazette HTTP operations and `GET /caseworker/cases?filter=readyForPublication`, including
 its count and saved-query links, require `caseworker-deedpoll-delivery-manager`. Other authenticated
 roles receive 403 before reads, outbox drain or CCD sweep; unauthenticated callers receive 401.
 Ordinary case fields, conditions and visibility are unchanged. Background delivery uses durable
@@ -500,7 +502,8 @@ Enabling it also needs the outbound S2S settings (`IDAM_S2S_AUTH_URL`, `DEED_POL
 admitting `deed_poll_api`. See `CLAUDE.md` for the activation order.
 
 `/citizen/**` is the second exception, also with a chain of its own: it admits only a verified `deed_poll_web` S2S
-token and never reads an IDAM bearer (a bearer alone is 401; another service's S2S token is 403).
+token **and** the citizen's own IDAM bearer for the `deed-poll-web` client (either alone is 401; another service's S2S
+token is 403).
 
 `/ccd-persistence/**` is the first exception, with a chain of its own: it is where CCD's data-store calls this
 service back, so it admits an S2S token verified as `ccd_data` and nobody else, plus an IDAM user whose role
@@ -1158,18 +1161,21 @@ key to work around uncertainty. Subjects, request keys, owner claims and provide
 receipts are not published. Sent means accepted by Notify, not delivered or published.
 
 `GAZETTE_ENABLED` defaults false; provisioned previews also need the configured
-recipient, the required `NOTIFY_TEMPLATE_GAZETTE_ADULT`/`MINOR`/`MIXED` variant and
+recipient, the single `NOTIFY_TEMPLATE_GAZETTE` template and
 existing Notify key/reply-to/retention settings. Disabled or incomplete configuration
 returns 503 `GAZETTE_UNAVAILABLE` before admitting a new request. Existing requests
 remain readable and repeatable while delivery is disabled.
 
 The originating POST generates all required files, commits send authority, then sends
-one email with download links. Known refusals (400/403/429) end `NotSent`; ambiguous
+one email with up to four plain spreadsheet download links (adult/minor by referred/not referred, one per non-empty group); the files carry no password, as Notify's link, confirmation and expiry protect them (ADR-0014). Known refusals (400/403/429) end `NotSent`; ambiguous
 responses or failed local acceptance settlement stop as `Uncertain`. No request is
 automatically sent again. Recovery runs independently every minute, settling at most
 25 expired requests per pass without calling Notify. It releases expired preparation
-reservations and retains every possible-send reservation. File bytes and upload values
-stay in memory; only file metadata/checksums and provider receipt evidence are stored.
+reservations and retains every possible-send reservation. The prepared workbooks are stored
+(`deedpoll_gazette_request_file_content`) for `GAZETTE_FILE_RETENTION_DAYS` (default 90, 1 to 365) after the send,
+then deleted by a sweep (`GAZETTE_FILE_EXPIRY_*`); `POST /caseworker/gazette-notices/{batchId}/resends` re-sends a
+`Sent` batch's stored files with fresh links to the current recipient, once at a time, never retried after an
+unknown outcome. The files are stored as sent, expire together and are reused unchanged by a resend; a batch sent before V60 cannot be resent (`FILES_UNAVAILABLE`). Upload values stay in memory.
 
 Gazette uses a dedicated HTTP transport with connection retries and redirects disabled,
 a non-replayable body, 5-second connect, 30-second read/write and 60-second call timeouts.
@@ -1193,7 +1199,7 @@ and renamed it `windowCap`. The [referral queue](#the-referral-queue) and its se
 | Method | Path | Access and response |
 |---|---|---|
 | GET | `/caseworker/process-settings` (`getProcessSettings`) | `MANAGE_PROCESS_CONFIG` (Delivery Manager only): every value below, `revision` and the last change's attribution |
-| PUT | `/caseworker/process-settings` (`updateProcessSettings`) | The same capability; requires `referralClaimExpiryMinutes` and `revision`, and takes the six V42 keys and `deletionGraceDays` optionally |
+| PUT | `/caseworker/process-settings` (`updateProcessSettings`) | The same capability; requires `referralClaimExpiryMinutes` and `revision`, and takes the six V42 keys and `deletionGraceDays` and `draftRetentionDays` optionally |
 | GET | `/caseworker/process-settings/bank-holidays` (`listBankHolidays`) | Any staff role: `date` and `name`, ordered by date |
 | POST | `/caseworker/process-settings/bank-holidays` (`addBankHoliday`) | `MANAGE_PROCESS_CONFIG`; `{date, name}`, 409 on a listed date |
 | DELETE | `/caseworker/process-settings/bank-holidays/{date}` (`removeBankHoliday`) | `MANAGE_PROCESS_CONFIG`; 204, or 404 on an unlisted date |
@@ -1209,10 +1215,13 @@ and renamed it `windowCap`. The [referral queue](#the-referral-queue) and its se
 | Morning window | `morningWindowStart`, `morningWindowEnd` | `HH:mm` on the quarter hour, `Europe/London` | 07:00–10:30 |
 | Afternoon window | `afternoonWindowStart`, `afternoonWindowEnd` | the same | 14:00–14:30 |
 | Application deletion grace period | `deletionGraceDays` | 1–90 days | 14 |
+| Citizen draft retention | `draftRetentionDays` | 1–90 days | 30 |
 
 Each window's start must be before its end, and the morning end before the afternoon start. V50's
 `deletionGraceDays` is read at each [application deletion](#deleting-an-application)'s admission and frozen onto the
-request, so a change applies only to deletions confirmed after it; it is optional on the PUT. The six V42 keys are
+request, so a change applies only to deletions confirmed after it; it is optional on the PUT. V58's
+`draftRetentionDays` is read at each citizen draft save, which stores the draft's `expires_at` (never past 90 days from
+creation), so a change applies only to drafts saved after it; it is also optional on the PUT. The six V42 keys are
 optional for one release, so an admin that sends only the window and `revision` keeps working; an absent key leaves
 its value alone. V42 re-seeded the window to 7 days only where the row was still at revision 0; a value a Delivery
 Manager had chosen below a day was raised to 1,440 minutes with a history row attributed to the service account, and

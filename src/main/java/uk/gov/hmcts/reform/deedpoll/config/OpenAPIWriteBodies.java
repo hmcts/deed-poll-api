@@ -50,6 +50,7 @@ import uk.gov.hmcts.reform.deedpoll.storage.DocumentStorageRule;
 
 import java.util.Arrays;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -237,6 +238,11 @@ public class OpenAPIWriteBodies {
             ProcessSettingsService.MIN_DELETION_GRACE_DAYS, ProcessSettingsService.MAX_DELETION_GRACE_DAYS,
             "How long a confirmed application deletion can still be restored by a Delivery Manager, in whole days,"
                 + " from 1 to 90. A change applies only to deletions confirmed after it. Optional; absent leaves it"
+                + " unchanged, null is refused."));
+        settings.addProperty(ProcessSettings.DRAFT_RETENTION_DAYS, wholeNumber(
+            ProcessSettingsService.MIN_DRAFT_RETENTION_DAYS, ProcessSettingsService.MAX_DRAFT_RETENTION_DAYS,
+            "How long a citizen's saved draft application is kept after its last save, in whole days, from 1 to 90."
+                + " A change applies only to drafts saved after it. Optional for one release; absent leaves it"
                 + " unchanged, null is refused."));
         settings.addProperty(REVISION_PROPERTY, new IntegerSchema().minimum(java.math.BigDecimal.ZERO)
             .description("The revision returned by the settings read; stale values return 409."));
@@ -851,17 +857,19 @@ public class OpenAPIWriteBodies {
     }
 
     /**
-     * The one judicial body: a judge's direction, with two required fields and one optional, taken by both the
+     * The one judicial body: a judge's direction, with one required field, one conditional and one
+     * optional, taken by both the
      * direction {@code POST} and the {@code PUT} that revises it.
      *
      * <p>The decision vocabulary is {@link MasterDecision}'s and the cap is
      * {@link ReferralSchemas#MAX_DIRECTIONS_LENGTH}, so both reach the document from what enforces them.
      *
-     * <p><strong>{@code changesToStandardPublication} is declared required and as a boolean, and both halves matter to
-     * a consumer.</strong> Publication puts the applicant's former and new names in a public notice, so the schema
+     * <p><strong>{@code changesToStandardPublication} is declared as a boolean and is not in the schema's required
+     * list, because it is required only when {@code decision} is {@code Approved}; the description says so.</strong>
+     * Publication puts the applicant's former and new names in a public notice, so the schema
      * refuses the string {@code "false"} rather than reading it truthily -- a document that called this a string
-     * would have clients sending the one value that coerces wrongly. Required because a direction that did not
-     * answer it is not a direction.
+     * would have clients sending the one value that coerces wrongly. On a {@code Rejected} direction it is ignored and
+     * stored as null.
      *
      * <p>Nothing here can name the referral, the case, the state, the author or the date: the referral is the
      * path, the case is resolved from it, and the rest come from the clock and the token. Those keys are stripped
@@ -882,16 +890,22 @@ public class OpenAPIWriteBodies {
         direction.addProperty("directionsText", new StringSchema()
             .maxLength(ReferralSchemas.MAX_DIRECTIONS_LENGTH)
             .description("What the judge directed. Optional on a standard publication: an approval that needs no "
-                + "comment is a real answer. Required when changesToStandardPublication is true, to say whether "
-                + "to publish nothing or what to publish. Trimmed, and a whitespace-only value counts as none."));
-        direction.addProperty(GAZETTE_FIELD, new BooleanSchema()
+                + "comment is a real answer, and a rejection's reasons are optional too. Required when "
+                + "changesToStandardPublication is true, to say whether to publish nothing or what to publish. "
+                + "Trimmed, and a whitespace-only value counts as none."));
+        BooleanSchema gazette = new BooleanSchema();
+        // Nullable, because a Rejected direction may send null (or nothing), and its answer is discarded either way.
+        gazette.setTypes(new LinkedHashSet<>(List.of("boolean", "null")));
+        direction.addProperty(GAZETTE_FIELD, gazette
             .description("The Master's answer to \"Are there any changes to the standard publications in the "
                 + "Gazette?\": true for do not publish, or publish only as directionsText says; false for publish "
                 + "as standard. The judge's decision, never derived from a caseworker's referral reasons. A JSON "
                 + "boolean -- the string \"false\" is refused rather than coerced, because publication cannot be "
-                + "taken back."));
+                + "taken back. Required when decision is Approved. When decision is Rejected it is ignored and "
+                + "stored as null, because the applicant is asked whether to proceed and a publication answer "
+                + "means nothing; it is not a required property of the schema, and null is accepted, for that "
+                + "reason."));
         direction.addRequiredItem(DECISION_FIELD);
-        direction.addRequiredItem(GAZETTE_FIELD);
         direction.setAdditionalProperties(true);
         direction.setDescription("A judge's direction on a referral, always complete -- there is no draft and "
             + "no patch, because the check-your-answers page and the attestation are the admin's. POST records "

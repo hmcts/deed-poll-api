@@ -261,10 +261,15 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
             .containsExactlyInAnyOrder("caseIds", "selectionFingerprint", "recipientRevision");
         assertThat(spec.at("/components/schemas/GazetteStatusResponse/properties").fieldNames()).toIterable()
             .containsExactlyInAnyOrder("batchId", "state", "submittedAt", "submittedBy", "recipientEmail",
-                "recipientRevision", "caseCount", "adultCount", "minorCount", "sentAt", "failureCode");
+                "recipientRevision", "caseCount", "adultCount", "minorCount", "sentAt", "failureCode",
+                "filesAvailableUntil", "resendCount");
         assertThat(spec.at("/components/schemas/GazettePreviewResponse/properties").fieldNames()).toIterable()
             .containsExactlyInAnyOrder("recipientEmail", "recipientRevision", "caseCount", "adultCount", "minorCount",
                 "cases", "selectionFingerprint", "expiresAt");
+        assertThat(spec.at("/components/schemas/GazetteResendRecipientResponse/properties").fieldNames())
+            .toIterable().containsExactlyInAnyOrder("recipientEmail", "recipientRevision");
+        assertThat(typesOf(spec.at("/components/schemas/GazetteResendRecipientResponse/properties/recipientEmail")))
+            .contains("string", "null");
         assertThat(spec.at("/components/schemas/GazetteError/properties").fieldNames()).toIterable()
             .containsExactlyInAnyOrder("error", "code", "conflicts");
         JsonNode send = spec.get("paths").get(GAZETTE_HISTORY_PATH).get("post");
@@ -292,6 +297,9 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
         assertThat(body.get("required").toString()).contains("recipientEmail", "revision");
         assertThat(body.get("additionalProperties").asBoolean()).isFalse();
         assertThat(body.at("/properties/recipientEmail/maxLength").asInt()).isEqualTo(254);
+        // The draft retention belongs to the process settings body, never the recipient's.
+        assertThat(body.get("properties").fieldNames()).toIterable()
+            .containsExactlyInAnyOrder("recipientEmail", "revision");
     }
 
     @Test
@@ -333,7 +341,7 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
         assertThat(spec.at("/components/schemas/ProcessSettingsResponse/properties").fieldNames()).toIterable()
             .containsExactlyInAnyOrder("referralClaimExpiryMinutes", "reminderIntervalHours", "windowCap",
                 "morningWindowStart", "morningWindowEnd", "afternoonWindowStart", "afternoonWindowEnd",
-                "deletionGraceDays", "revision", "updatedAt", "updatedBy");
+                "deletionGraceDays", "draftRetentionDays", "revision", "updatedAt", "updatedBy");
         JsonNode body = spec.at("/components/schemas/UpdateProcessSettingsRequest");
         assertThat(body.get("required")).extracting(JsonNode::asText)
             .containsExactlyInAnyOrder("referralClaimExpiryMinutes", "revision");
@@ -356,6 +364,9 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
             assertThat(body.at("/properties/" + time + "/pattern").asText()).as(time)
                 .isEqualTo("^([01][0-9]|2[0-3]):(00|15|30|45)$");
         }
+        assertThat(body.at("/properties/draftRetentionDays/minimum").asInt()).isEqualTo(1);
+        assertThat(body.at("/properties/draftRetentionDays/maximum").asInt()).isEqualTo(90);
+        assertThat(body.get("required").toString()).doesNotContain("draftRetentionDays");
         assertThat(body.at("/properties/revision/minimum").asInt()).isZero();
     }
 
@@ -947,6 +958,11 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
         known.add("/caseworker/gazette-notice-requests");
         known.add("/caseworker/gazette-notices/{batchId}");
         known.add("/caseworker/gazette-notices/{batchId}/cases");
+        known.add("/caseworker/gazette-notices/{batchId}/resend-recipient");
+        known.add("/caseworker/gazette-notices/{batchId}/resends");
+        known.add("/caseworker/gazette-notices/{batchId}/resends/{resendId}");
+        known.add("/citizen/applications");
+        known.add("/citizen/applications/{id}");
         known.add("/");
         known.add("/me");
 
@@ -983,6 +999,10 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
                     continue;
                 }
                 String name = method.toUpperCase(Locale.ROOT) + " " + path.getKey();
+                if (path.getKey().startsWith("/citizen/")) {
+                    // The citizen operations are not staff ones; their own security scheme is plan 2a task 5.
+                    continue;
+                }
                 if (StaffArea.of(path.getKey()).isEmpty()) {
                     assertThat(operation.at("/responses/403").isMissingNode()).as(name).isTrue();
                     exempt.add(name);
@@ -1496,7 +1516,7 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
             .toList();
         assertThat(publishedDecisions)
             .containsExactlyElementsOf(Arrays.stream(MasterDecision.values()).map(Enum::name).toList());
-        // A boolean and required, which is the pair that matters: publication puts the applicant's former and new
+        // A boolean, which is the half that matters: publication puts the applicant's former and new
         // names in a public notice, so a document calling this a string would have clients sending "false" -- the
         // one value a truthy read gets wrong, and a disclosure that cannot be taken back.
         assertThat(typesOf(spec.at(direction + "changesToStandardPublication"))).contains("boolean");
@@ -1506,13 +1526,16 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
             .isTrue();
         assertThat(spec.at("/components/schemas/JudicialReferralDetail/properties/publishToGazette").isMissingNode())
             .isTrue();
-        assertThat(spec.at("/components/schemas/JudicialDirectionRequest/required").size()).isEqualTo(2);
+        assertThat(spec.at("/components/schemas/JudicialDirectionRequest/required").size()).isEqualTo(1);
         assertThat(StreamSupport
                        .stream(spec.at("/components/schemas/JudicialDirectionRequest/required").spliterator(),
                                false)
                        .map(JsonNode::asText)
                        .toList())
-            .containsExactlyInAnyOrder("decision", "changesToStandardPublication");
+            .containsExactly("decision");
+        // Required only on Approved, so it is described rather than listed.
+        assertThat(spec.at(direction + "changesToStandardPublication/description").asText())
+            .contains("Required when decision is Approved");
         // Nothing nullable anywhere on it: a direction is recorded once and complete, so there is no field to
         // clear and no patch that could clear one.
         assertThat(typesOf(spec.at(direction + "decision")))
@@ -1768,6 +1791,17 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
             assertThat(since.at("/format").asText())
                 .as("%s publishes it as a date-time, as it does every other case date", caseSchema)
                 .isEqualTo("date-time");
+        }
+
+        // The Master's publication direction is a boolean on every case schema, the summary included because the
+        // Gazette ready list returns summaries, and it says what it is not.
+        for (String caseSchema : List.of("CaseSummaryResponse", "CaseDetailResponse", "SavedCaseResponse")) {
+            JsonNode flag = spec.at("/components/schemas/" + caseSchema + "/properties/publicationChangesDirected");
+            assertThat(flag.isObject()).as("%s publishes the publication direction", caseSchema).isTrue();
+            assertThat(typesOf(flag)).as("%s types it as a boolean", caseSchema).contains("boolean");
+            assertThat(flag.at("/description").asText())
+                .as("%s says what it means", caseSchema)
+                .contains("directed live referral").contains("publishToLondonGazette");
         }
 
         // And no judicial schema publishes any of it, asserted over the whole document: a judge decided the

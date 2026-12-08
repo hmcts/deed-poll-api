@@ -49,7 +49,7 @@ class GazettePermissionsTest {
         GazetteNoticeBatchRepository batches = mock(GazetteNoticeBatchRepository.class);
         GazetteNoticeBatchCaseRepository members = mock(GazetteNoticeBatchCaseRepository.class);
         GazetteRequestLedger ledger = new GazetteRequestLedger(requests, cases, notes, transactions, configuration,
-            mock(AuditTrail.class));
+            mock(AuditTrail.class), new GazetteFileRetention(90));
         GazettePreviews previews = new GazettePreviews(cases, requests, settings, configuration);
         GazetteSettingsService settingsService = new GazetteSettingsService(settings, mock(AuditTrail.class));
         GazetteNoticeHistory history = new GazetteNoticeHistory(batches, members);

@@ -2,6 +2,7 @@ package uk.gov.hmcts.reform.deedpoll.api.caseworker.dto;
 
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollFields;
 import uk.gov.hmcts.reform.deedpoll.entity.DeedPoll;
+import uk.gov.hmcts.reform.deedpoll.entity.enums.GazettePublication;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.ReferralState;
 
 import java.lang.reflect.RecordComponent;
@@ -40,7 +41,7 @@ final class CaseResponseFields {
      * Read alongside the case for the detail page only (repository/CaseLastChanged), so not a stored field, and not on
      * the saved response, which does not read the case's audit trail.
      */
-    static final Set<String> DETAIL_ONLY = Set.of("lastChangedOn");
+    static final Set<String> DETAIL_ONLY = Set.of("lastChangedOn", "gazetteWithheld");
 
     /** Fetched with the case, and mapped from the child entities rather than from a case column. */
     static final Set<String> CHILDREN = Set.of("notes", "witnesses", "documents");
@@ -48,14 +49,14 @@ final class CaseResponseFields {
     /**
      * Set directly rather than through a patch: {@link DeedPollFields} deliberately cannot write them.
      *
-     * <p>The first seven are allocated or stamped by the service. The last two are unwritable for a different
+     * <p>The first seven are allocated or stamped by the service. The last three are unwritable for a different
      * reason -- each is a read-model of the referral table, so a caller able to patch one could tell the case list
      * a case has a decided referral when it has none, or take a case out of the waiting list with nobody having
      * answered.
      */
     static final Set<String> NOT_WRITABLE_BY_A_CALLER = Set.of(
         "id", "referencenumber", "displayReference", "createdOn", "modifiedOn", "createdBy", "modifiedBy",
-        "currentReferralState", "awaitingConfirmationSince");
+        "currentReferralState", "awaitingConfirmationSince", "publicationChangesDirected");
 
     private static final LocalDateTime BASE = LocalDateTime.parse("2026-01-01T09:00:00");
 
@@ -76,7 +77,7 @@ final class CaseResponseFields {
     /**
      * A case whose every stored field holds a value unique to it, for the given response type.
      *
-     * <p>The four booleans are the awkward case -- four fields and two possible values cannot all differ in one
+     * <p>The five booleans are the awkward case -- five fields and two possible values cannot all differ in one
      * run -- so the vector for the run is supplied by the caller, which is what makes two runs able to give each
      * flag a distinct pair. Every element must be consumed, or the vector and the DTO have drifted apart and the
      * uniqueness the correspondence assertion rests on is no longer there.
@@ -91,15 +92,30 @@ final class CaseResponseFields {
         Map<String, Object> expected = new LinkedHashMap<>();
 
         int ordinal = 0;
+        boolean gazettePublicationPresent = false;
         for (RecordComponent component : responseType.getRecordComponents()) {
             String name = component.getName();
             if (DERIVED.contains(name) || DETAIL_ONLY.contains(name) || CHILDREN.contains(name)) {
+                continue;
+            }
+            if (name.equals("gazettePublication")) {
+                // Derived from publishToLondonGazette and the stored customise flag, so it is not given a value of
+                // its own: writing one would overwrite the boolean this run has already chosen. Settled below.
+                gazettePublicationPresent = true;
                 continue;
             }
             ordinal++;
             Object value = valueFor(component, name, ordinal, flags);
             expected.put(name, value);
             set(record, name, value);
+        }
+
+        if (gazettePublicationPresent) {
+            // The customise flag is not a published field, so the fixture sets it: with publish true the choice reads
+            // Customise, with publish false DoNotPublish, and both are exercised across the flag vectors.
+            record.setGazetteCustomised(true);
+            expected.put("gazettePublication",
+                GazettePublication.of(record.isPublishToLondonGazette(), record.isGazetteCustomised()));
         }
 
         assertThat(flags).as("every flag vector element consumed by " + responseType.getSimpleName()).isEmpty();
@@ -176,6 +192,7 @@ final class CaseResponseFields {
             case "createdBy" -> record.setCreatedBy((String) value);
             case "modifiedBy" -> record.setModifiedBy((String) value);
             case "currentReferralState" -> record.setCurrentReferralState((ReferralState) value);
+            case "publicationChangesDirected" -> record.setPublicationChangesDirected((Boolean) value);
             case "awaitingConfirmationSince" -> record.setAwaitingConfirmationSince((LocalDateTime) value);
             default -> fail(name + " is neither writable through DeedPollFields nor set here");
         }

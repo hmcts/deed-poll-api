@@ -6,7 +6,10 @@ import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.OffsetDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.Arrays;
+import java.util.Collection;
 import java.util.Objects;
+import java.util.stream.Collectors;
 
 /**
  * One field's before and after, as {@code deedpoll_audit_event_value} stores it. This is applicant data, and is
@@ -53,7 +56,15 @@ public record AuditValue(String field, String oldValue, String newValue) {
             case OffsetDateTime timestamp -> DateTimeFormatter.ISO_OFFSET_DATE_TIME.format(timestamp);
             case Instant instant -> DateTimeFormatter.ISO_INSTANT.format(instant);
             case BigDecimal decimal -> decimal.toPlainString();
+            // A multiselect holds its option-set codes. An array's own toString is an object identity, which would
+            // record no value and a change for every identical array, so list the members, as a collection does.
+            case Object[] members -> list(Arrays.asList(members));
+            case Collection<?> members -> list(members);
             default -> value.toString();
         };
+    }
+
+    private static String list(Collection<?> members) {
+        return members.stream().map(AuditValue::encode).collect(Collectors.joining(",", "[", "]"));
     }
 }

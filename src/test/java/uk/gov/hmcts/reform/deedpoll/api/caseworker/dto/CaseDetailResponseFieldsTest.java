@@ -88,14 +88,16 @@ class CaseDetailResponseFieldsTest {
         assertThat(unwritable).containsExactlyInAnyOrderElementsOf(CaseResponseFields.NOT_WRITABLE_BY_A_CALLER);
     }
 
-    @ParameterizedTest(name = "flags {0} {1} {2} {3}")
-    @CsvSource({"true,true,false,false", "true,false,true,false"})
+    @ParameterizedTest(name = "flags {0} {1} {2} {3} {4}")
+    // Three vectors so the five flags' columns are pairwise distinct (110, 101, 011, 100, 010): with two, the fifth
+    // repeated the second's values, and a mapping that read one for the other passed.
+    @CsvSource({"true,true,false,true,false", "true,false,true,false,true", "false,true,true,false,false"})
     @DisplayName("maps every field to its own value, so no two are transposed")
-    void mapsEveryFieldToItsOwnValue(boolean first, boolean second, boolean third, boolean fourth)
+    void mapsEveryFieldToItsOwnValue(boolean first, boolean second, boolean third, boolean fourth, boolean fifth)
         throws Exception {
 
         CaseResponseFields.Populated populated =
-            CaseResponseFields.populate(CaseDetailResponse.class, first, second, third, fourth);
+            CaseResponseFields.populate(CaseDetailResponse.class, first, second, third, fourth, fifth);
 
         LocalDateTime lastChanged = LocalDateTime.of(2031, 7, 9, 8, 7, 6);
         CaseDetailResponse published = CaseDetailResponse.from(
@@ -110,5 +112,31 @@ class CaseDetailResponseFieldsTest {
         assertThat(published.notes()).isEmpty();
         assertThat(published.witnesses()).isEmpty();
         assertThat(published.documents()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("publishes the withheld columns from the sheet's own rule, and none for an ordinary case")
+    void publishesWhatTheSheetWithholds() {
+        DeedPoll record = new DeedPoll();
+        record.setId("case-1");
+        record.setType(uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType.Adult);
+        record.setGazetteCustomised(true);
+        record.setGazetteDetails(new Integer[] {7});
+        var customised = CaseDetailResponse.from(
+            new DeedPollWithComputed(record, new ComputedFields(null, null)), null);
+        assertThat(customised.gazetteWithheld()).contains("newForename", "applicantPostcode")
+            .doesNotContain("newSurname", "applicantEmail");
+
+        record.setType(uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType.MinorTransgender);
+        record.setGazetteCustomised(false);
+        record.setGazetteDetails(new Integer[0]);
+        var minor = CaseDetailResponse.from(
+            new DeedPollWithComputed(record, new ComputedFields(null, null)), null);
+        assertThat(minor.gazetteWithheld())
+            .containsExactly("newForename", "newMiddleName", "oldForename", "oldMiddleName");
+
+        record.setType(uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType.Adult);
+        assertThat(CaseDetailResponse.from(
+            new DeedPollWithComputed(record, new ComputedFields(null, null)), null).gazetteWithheld()).isEmpty();
     }
 }
