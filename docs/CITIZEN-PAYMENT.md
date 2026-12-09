@@ -118,7 +118,8 @@ At submit the case's `feeReference` is set to the GOV.UK Pay payment ID the gate
 from `govuk_payment_id`), and admin shows it as the Fee reference in the application tab's General section. That is
 GOV.UK Pay's own id, not the merchant reference: the random `DP-` reference stays the replay key and is kept in
 `deedpoll_citizen_submission.payment_reference`. The id is evidence rather than a secret, but the logging rule stands:
-`VerifiedPayment.toString` omits it and a log line carries at most its last four. Staff cannot change it on an online case,
+`VerifiedPayment.toString` omits it and a log line carries at most its last four. As the case's Fee reference it is case
+data, so the case's `CASE_CREATED` audit values hold it in full, disposed with the case like every field value. Staff cannot change it on an online case,
 and the case details list it in `readOnlyFields` (ADR-0015; `docs/CITIZEN-SUBMIT.md`). Cases submitted before this change
 keep an empty Fee reference; nothing is backfilled.
 

@@ -266,7 +266,9 @@ No CFT Fees & Pay and no webhook. `POST /citizen/applications/{id}/payment` star
   expiry unless its payment is known to have ended unpaid, and `ExpiredDraftPayments` refreshes up to 25 a run. V65 has
   **no foreign key** to the draft, so a deleted draft leaves its payment rows; never add a cascade.
 - **Never log, audit or put in an error** the key, `nextUrl`, a response body, the `uid` or an email; a payment id only as
-  its last four (`GovUkPayment.lastFour`). `GovUkPayProperties.toString` hides the key. Tests use WireMock only.
+  its last four (`GovUkPayment.lastFour`). The one exception is the case's own `feeReference`: once the payment id is
+  the case's Fee reference it is case data, so `CASE_CREATED`'s value rows hold it in full, as any field's value, and
+  they are disposed with the case. `GovUkPayProperties.toString` hides the key. Tests use WireMock only.
 - **The chart mounts `govuk-pay-api-key` in aat, demo and ithc**, so that vault secret must exist before the chart deploys
   there. Prod's Flux list omits it, so prod mounts no key and stays fail-closed.
 
