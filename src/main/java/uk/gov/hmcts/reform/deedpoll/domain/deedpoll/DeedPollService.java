@@ -26,6 +26,7 @@ import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollState;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.Privacy;
 import uk.gov.hmcts.reform.deedpoll.repository.CaseLastChanged;
+import uk.gov.hmcts.reform.deedpoll.repository.CitizenSubmissionRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.DeedPollRepository;
 
 import java.time.LocalDateTime;
@@ -110,6 +111,7 @@ public class DeedPollService {
     private final ReferenceNumberService referenceNumbers;
     private final AuditTrail audit;
     private final CaseListStatementTimeout listTimeout;
+    private final CitizenSubmissionRepository submissions;
     private final boolean creationEnabled;
 
     /**
@@ -124,7 +126,9 @@ public class DeedPollService {
     @Autowired
     public DeedPollService(DeedPollRepository deedPolls, ReferenceNumberService referenceNumbers,
                            AuditTrail audit, CaseListStatementTimeout listTimeout, CaseLastChanged lastChanged,
+                           CitizenSubmissionRepository submissions,
                            @Value("${deedpoll.cases.creation-enabled:true}") boolean creationEnabled) {
+        this.submissions = submissions;
         this.lastChanged = lastChanged;
         this.deedPolls = deedPolls;
         this.referenceNumbers = referenceNumbers;
@@ -406,13 +410,15 @@ public class DeedPollService {
     public CaseForReview findDeedPollForReview(String id) {
         LocalDateTime changed = lastChanged.of(id)
             .orElseThrow(() -> new NotFoundError("DeedPoll " + id + " not found"));
-        return new CaseForReview(readCaseWithComputed(id), changed);
+        return new CaseForReview(readCaseWithComputed(id), changed,
+            OnlineCaseFields.readOnly(submissions.submittedOnline(id)));
     }
 
     /**
-     * A case and its {@link CaseLastChanged} value, read in that order.
+     * A case, its {@link CaseLastChanged} value, read in that order, and the fields staff may not change on it
+     * ({@link OnlineCaseFields}).
      */
-    public record CaseForReview(DeedPollWithComputed found, LocalDateTime lastChangedOn) {
+    public record CaseForReview(DeedPollWithComputed found, LocalDateTime lastChangedOn, List<String> readOnlyFields) {
     }
 
     /** Updates a case as the service account, non-admin. */
@@ -448,6 +454,7 @@ public class DeedPollService {
         }
         DeedPollPatch data = dto.copy().coerceDates();
         final Map<String, Object> before = DeedPollFields.readAll(record);
+        requireOnlineFieldsUnchanged(id, before, data);
         final DeedPollState fromState = record.getState();
 
         // If Type is part of this update, recompute the prefix from the new type, preserving the existing
@@ -679,6 +686,18 @@ public class DeedPollService {
         }
         values.putAll(data.values());
         return ValidationInput.of(values);
+    }
+
+    /**
+     * Refuses, before anything is written, a patch that would change a field read-only on an online case
+     * ({@link OnlineCaseFields}, ADR-0015). The submission row is read only when the patch names such a field, inside
+     * this update's transaction and under the case's row lock.
+     */
+    private void requireOnlineFieldsUnchanged(String id, Map<String, Object> stored, DeedPollPatch data) {
+        List<FieldError> errors = OnlineCaseFields.changes(stored, data);
+        if (!errors.isEmpty() && submissions.submittedOnline(id)) {
+            throw new InvalidInputError("Case field is read-only on an online application", errors);
+        }
     }
 
     private static void requireUsableGazetteChoice(ValidationInput merged) {

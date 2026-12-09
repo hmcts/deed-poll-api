@@ -284,6 +284,21 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
     }
 
     @Test
+    void documentsTheCaseDetailsReadOnlyFields() throws Exception {
+        JsonNode spec = JSON.readTree(mvc.perform(get("/v3/api-docs"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray());
+        JsonNode detail = spec.at("/components/schemas/CaseDetailResponse");
+        assertThat(detail.get("required")).extracting(JsonNode::asText).contains("readOnlyFields");
+        JsonNode field = detail.at("/properties/readOnlyFields");
+        assertThat(field.get("type").asText()).isEqualTo("array");
+        assertThat(field.at("/items/type").asText()).isEqualTo("string");
+        assertThat(field.get("description").asText()).contains("feeReference", "GOV.UK Pay payment ID", "400");
+        // Detail only: the saved-case response and the list rows do not carry it.
+        assertThat(spec.at("/components/schemas/SavedCaseResponse/properties/readOnlyFields").isMissingNode())
+            .isTrue();
+    }
+
+    @Test
     void documentsGazetteSettingsAndTheStaleEditContract() throws Exception {
         JsonNode spec = JSON.readTree(mvc.perform(get("/v3/api-docs"))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray());

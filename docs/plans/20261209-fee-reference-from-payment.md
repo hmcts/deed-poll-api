@@ -89,10 +89,10 @@ git diff --check
 - [x] Check an existing case-detail test or add one: the case detail response for such a case carries `feeReference`.
 
 ### Task 2: Read-only on online cases
-- [ ] A `CitizenSubmissionRepository` method answering whether a case has a submission row, and the update refusal
+- [x] A `CitizenSubmissionRepository` method answering whether a case has a submission row, and the update refusal
   (decision 5), with tests: a changed value and a null are refused 400 naming `feeReference` and write nothing (no audit
   row); the same value saves; any other field on an online case saves; a paper case's Fee reference still changes.
-- [ ] `readOnlyFields` on the case details (decision 6), with controller tests for both kinds of case, and the OpenAPI
+- [x] `readOnlyFields` on the case details (decision 6), with controller tests for both kinds of case, and the OpenAPI
   document updated (the `OpenAPIPublisherTest` spec reflects it; regenerate any checked-in copy the repository keeps).
 
 ### Task 3: Docs
