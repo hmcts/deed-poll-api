@@ -42,7 +42,9 @@ a page. The draft's `progress` is navigation state and is not read.
 ## Set by the server, never by the draft
 
 `postCounter` is Online, `inPerson` is false (the submission validation requires the column, the journey never asks, and an
-online application is not made in person) and `dateReceived` is the day of submission, so the case gets its reference year. Everything
+online application is not made in person) and `dateReceived` is the day of submission, so the case gets its reference year.
+`feeReference` comes from the payment, not from an answer: it is the verified GOV.UK Pay payment ID, set in
+`CitizenSubmitService.persist` after the gate answers, and read-only to staff on the case (`docs/CITIZEN-SUBMIT.md`). Everything
 else a caseworker-created case gets (privacy, state, defaults) comes from `DeedPollService.createDeedPoll`.
 
 ## For decision

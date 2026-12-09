@@ -96,7 +96,7 @@ git diff --check
   document updated (the `OpenAPIPublisherTest` spec reflects it; regenerate any checked-in copy the repository keeps).
 
 ### Task 3: Docs
-- [ ] `docs/CITIZEN-PAYMENT.md` and `docs/CITIZEN-SUBMIT.md`: the case's Fee reference is the GOV.UK Pay payment ID, written at
+- [x] `docs/CITIZEN-PAYMENT.md` and `docs/CITIZEN-SUBMIT.md`: the case's Fee reference is the GOV.UK Pay payment ID, written at
   submit, shown in admin's General section; `docs/CITIZEN-ANSWER-MAPPING.md` (a row saying `feeReference` comes from the
   payment, not from an answer); `CLAUDE.md` where the submit's writes are listed. Say plainly that the merchant
   reference is a different value, kept in the submission row. Document the read-only rule and `readOnlyFields`, citing

@@ -235,6 +235,13 @@ transaction, and never change the answer.
   `false` everywhere, `DeploymentChartConformanceTest`), else `GovUkPayPaymentGate` when
   `GOVUK_PAY_API_KEY` is not blank, else `NotOnboardedPaymentGate`, which refuses everything.
 - **The draft-to-case link is the submission row, not the draft**, so draft expiry cannot lose it; it goes with the case.
+- **The case's `feeReference` is the GOV.UK Pay payment ID** (`VerifiedPayment.paymentId`; the stand-in's recorded
+  reference), set on the patch in `persist` after the gate and before `createDeedPoll`, so one create and one audit event.
+  It is not the merchant reference, which stays the replay key in the submission row. **On an online case (a submission
+  row names it) staff cannot change it** (ADR-0015 in deed-poll-documentation): `DeedPollService.update` refuses a
+  different value or a null with a 400 on `feeReference`, the same value is no change, and the case detail's required
+  `readOnlyFields` (`OnlineCaseFields`, the one statement of the rule) says so. Earlier online cases keep an empty one;
+  no backfill.
 - **The confirmation is not an `EmailTemplate`** and is not in `deedpoll_notification`: it has its own ledger
   (`deedpoll_citizen_confirmation`), is skipped while its template is unprovisioned, and writes no case note.
 - The journey-to-column table is `docs/CITIZEN-ANSWER-MAPPING.md`, pinned to the vendored journey field list.

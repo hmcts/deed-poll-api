@@ -112,6 +112,16 @@ Pay and writes it to each vault. Prod's Flux restates the `keyVaults` list witho
 gate stays fail-closed. Going live in prod needs a live key in `deed-poll-prod`, prod's Flux list naming it, prod's
 return URL agreed, and `CASE_CREATION_ENABLED` re-enabled by Steve.
 
+## The case's Fee reference
+
+At submit the case's `feeReference` is set to the GOV.UK Pay payment ID the gate verified (`VerifiedPayment.paymentId`,
+from `govuk_payment_id`), and admin shows it as the Fee reference in the application tab's General section. That is
+GOV.UK Pay's own id, not the merchant reference: the random `DP-` reference stays the replay key and is kept in
+`deedpoll_citizen_submission.payment_reference`. The id is evidence rather than a secret, but the logging rule stands:
+`VerifiedPayment.toString` omits it and a log line carries at most its last four. Staff cannot change it on an online case,
+and the case details list it in `readOnlyFields` (ADR-0015; `docs/CITIZEN-SUBMIT.md`). Cases submitted before this change
+keep an empty Fee reference; nothing is backfilled.
+
 ## Money taken never loses its draft
 
 `CitizenDraftExpiry` does not delete an unsubmitted draft whose payment is `success`, or not known to have ended

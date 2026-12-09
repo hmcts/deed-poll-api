@@ -13,7 +13,8 @@ application, pay, submit, and the application is confirmed and in the admin queu
 4. Map the answers (`docs/CITIZEN-ANSWER-MAPPING.md`), check the correspondence email and the existing submission
    completeness rules: 400 naming fields only, before any payment is verified and before anything is written.
 5. `PaymentGate.verify(uid, draftId)`. A refusal is 402 (no acceptable payment), 409 (`PAYMENT_ALREADY_USED`) or 503 (gate not onboarded, or GOV.UK Pay could not be asked: unreachable, a non-2xx including 404, or an unreadable body), as decision 11 states; a request never carries evidence.
-6. One transaction: the case (`DeedPollService.createDeedPoll`, so it gets a reference), `deedpoll_citizen_submission`
+6. One transaction: the case (`DeedPollService.createDeedPoll`, so it gets a reference, with its Fee reference set to the
+   verified payment's GOV.UK Pay payment ID; see below), `deedpoll_citizen_submission`
    (V62: payment evidence, origin `Online`, draft-to-case link), the draft marked submitted, and the confirmation row
    (V63). Any failure rolls back all of it.
 7. After commit, outside any transaction: the CCD link (`CcdLinkOnCreate`) and the confirmation drain. Neither changes
@@ -21,6 +22,26 @@ application, pay, submit, and the application is confirmed and in the admin queu
 
 Two simultaneous submits of one draft are serialised by the draft lock and create one case. Two drafts presenting one
 payment are decided by the unique `payment_reference` index: the loser gets 409 `PAYMENT_ALREADY_USED` and rolls back whole.
+
+## The case's Fee reference (plan 20261209, ADR-0015)
+
+The case is created with `feeReference` set to `VerifiedPayment.paymentId`, the GOV.UK Pay payment ID the gate verified
+(the stand-in's recorded reference outside production). It is written in the case's one create, with one audit event, not
+created and then patched, and admin shows it as the Fee reference in the application tab's General section. It is not
+the merchant reference (`DP-` plus 20 hex digits): that is a different value, the api's own replay key, kept in
+`deedpoll_citizen_submission.payment_reference` and unchanged. A replay never touches the case.
+
+**Read-only on an online case** (Steve, 2026-12-09; ADR-0015 in deed-poll-documentation). A case is online when a
+`deedpoll_citizen_submission` row names it. On such a case a caseworker `PATCH` carrying `feeReference` with a value
+different from the stored one, an explicit null included, is a 400 with a field error on `feeReference`, before anything
+is written or audited; sending the stored value back is no change and is accepted, because admin's edit form sends every
+rendered text field. Every other field saves as before. The case details carry a required `readOnlyFields` array,
+`["feeReference"]` on an online case and `[]` otherwise, so admin draws the field read-only from the api's own rule
+(`OnlineCaseFields`), never restating it. Paper and admin-created cases are unchanged: staff type and edit their Fee
+reference as before.
+
+Applications submitted before this change keep an empty Fee reference: nothing is backfilled. They are still online
+cases, so their Fee reference stays empty and read-only (an empty string over a null is a change and is refused).
 
 ## Retention
 
