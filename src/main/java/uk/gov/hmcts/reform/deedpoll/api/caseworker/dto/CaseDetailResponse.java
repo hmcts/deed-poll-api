@@ -330,7 +330,7 @@ public record CaseDetailResponse(
 
             lastChangedOn,
 
-            List.copyOf(readOnlyFields),
+            readOnlyFields,
 
             NoteResponse.from(record.getNotes()),
             WitnessResponse.from(record.getWitnesses()),

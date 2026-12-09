@@ -241,7 +241,8 @@ transaction, and never change the answer.
   row names it) staff cannot change it** (ADR-0015 in deed-poll-documentation): `DeedPollService.update` refuses a
   different value or a null with a 400 on `feeReference`, the same value is no change, and the case detail's required
   `readOnlyFields` (`OnlineCaseFields`, the one statement of the rule) says so. Earlier online cases keep an empty one;
-  no backfill.
+  no backfill. Admin's copied spec needs a refresh for `readOnlyFields`, and this api deploys before admin's read-only
+  Fee reference; admin must send the stored value or a null over an empty one, or omit the key.
 - **The confirmation is not an `EmailTemplate`** and is not in `deedpoll_notification`: it has its own ledger
   (`deedpoll_citizen_confirmation`), is skipped while its template is unprovisioned, and writes no case note.
 - The journey-to-column table is `docs/CITIZEN-ANSWER-MAPPING.md`, pinned to the vendored journey field list.

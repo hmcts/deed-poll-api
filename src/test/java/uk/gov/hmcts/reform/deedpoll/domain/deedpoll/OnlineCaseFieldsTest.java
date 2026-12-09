@@ -35,4 +35,17 @@ class OnlineCaseFieldsTest {
         assertThat(OnlineCaseFields.changes(STORED, patch(Map.of("feeReference", "pay-id-1")))).isEmpty();
         assertThat(OnlineCaseFields.changes(STORED, patch(Map.of("newSurname", "Jones")))).isEmpty();
     }
+
+    @Test
+    @DisplayName("over an empty Fee reference, null is no change, and a value or an empty string is a change")
+    void anEarlierOnlineCaseWithNoFeeReference() {
+        Map<String, Object> empty = new HashMap<>();
+        empty.put("feeReference", null);
+        Map<String, Object> cleared = new HashMap<>();
+        cleared.put("feeReference", null);
+
+        assertThat(OnlineCaseFields.changes(empty, patch(cleared))).isEmpty();
+        assertThat(OnlineCaseFields.changes(empty, patch(Map.of("feeReference", "typed")))).hasSize(1);
+        assertThat(OnlineCaseFields.changes(empty, patch(Map.of("feeReference", "")))).hasSize(1);
+    }
 }

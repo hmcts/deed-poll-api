@@ -144,6 +144,22 @@ class OnlineCaseFeeReferenceTest extends CitizenSubmitTestBase {
     }
 
     @Test
+    @DisplayName("an earlier online case with no Fee reference saves a null one and refuses a typed one")
+    void earlierOnlineCaseWithNoFeeReference() throws Exception {
+        submitOnlineCase();
+        // Cases submitted before this change keep an empty Fee reference, with no backfill.
+        jdbc.update("UPDATE deedpoll_deedpoll SET \"feeReference\" = NULL");
+
+        patchAsStaff("{\"feeReference\": null, \"newSurname\": \"Changed\"}").andExpect(status().isOk());
+        assertThat(stored("newSurname")).isEqualTo("Changed");
+
+        patchAsStaff("{\"feeReference\": \"typed-by-staff\"}")
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors[0].field").value("feeReference"));
+        assertThat(feeReference()).isNull();
+    }
+
+    @Test
     @DisplayName("any other field on an online case saves")
     void otherFieldSaves() throws Exception {
         submitOnlineCase();

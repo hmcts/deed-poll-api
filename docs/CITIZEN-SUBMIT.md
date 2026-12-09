@@ -43,6 +43,10 @@ reference as before.
 Applications submitted before this change keep an empty Fee reference: nothing is backfilled. They are still online
 cases, so their Fee reference stays empty and read-only (an empty string over a null is a change and is refused).
 
+Deploy order: this api before admin's read-only Fee reference, and admin's copied OpenAPI spec needs a refresh for
+`readOnlyFields`. Admin must send the stored value back, or omit the key; a field it leaves out of the form must not be
+turned into a null over a stored payment ID, which is a change and is refused.
+
 ## Retention
 
 The draft-to-case link lives in `deedpoll_citizen_submission`, apart from the draft, so draft expiry and cleanup can

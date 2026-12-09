@@ -16,34 +16,33 @@ import java.util.Objects;
  */
 public final class OnlineCaseFields {
 
-    /** Each read-only field and the sentence its refusal carries. */
-    private static final Map<String, String> REFUSALS = Map.of("feeReference",
-        "The fee reference of an online application is its GOV.UK Pay payment ID and cannot be changed.");
+    /** The one field read-only on an online case, which submit writes as the payment id. */
+    public static final String FEE_REFERENCE = "feeReference";
 
-    /** Read-only on an online case. */
-    public static final List<String> READ_ONLY = List.copyOf(REFUSALS.keySet());
+    private static final String REFUSAL =
+        "The fee reference of an online application is its GOV.UK Pay payment ID and cannot be changed.";
+
+    private static final List<String> READ_ONLY = List.of(FEE_REFERENCE);
 
     private OnlineCaseFields() {
     }
 
     /**
-     * The fields staff may not change on this case: {@link #READ_ONLY} for an online case, else none.
+     * The fields staff may not change on this case: {@link #FEE_REFERENCE} for an online case, else none.
      */
     public static List<String> readOnly(boolean online) {
         return online ? READ_ONLY : List.of();
     }
 
     /**
-     * One error per read-only field the patch would change. Sending the stored value is no change and is accepted,
+     * An error if the patch would change the Fee reference. Sending the stored value is no change and is accepted,
      * because admin's edit form sends every rendered text field back; an explicit null over a stored value is a
      * change. Compared as the field's writer would store it ({@code String.valueOf}).
      */
     static List<FieldError> changes(Map<String, Object> stored, DeedPollPatch patch) {
-        return READ_ONLY.stream()
-            .filter(patch::has)
-            .filter(field -> !Objects.equals(asStored(patch.get(field)), stored.get(field)))
-            .map(field -> new FieldError(field, REFUSALS.get(field)))
-            .toList();
+        boolean changed = patch.has(FEE_REFERENCE)
+            && !Objects.equals(asStored(patch.get(FEE_REFERENCE)), stored.get(FEE_REFERENCE));
+        return changed ? List.of(new FieldError(FEE_REFERENCE, REFUSAL)) : List.of();
     }
 
     private static String asStored(Object value) {

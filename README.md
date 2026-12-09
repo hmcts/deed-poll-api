@@ -54,10 +54,10 @@ documented paths outside the counted surfaces; `documentsNoUnlistedPath` allowli
 | GET | `/me` | The caller's own access: `staff` and `judicial` (does each area admit their roles) plus `capabilities` in `Capability` order. Any authenticated caller, `no-store`, no identity; a caller with no deed-poll role gets `false`, `false`, `[]` rather than 403 |
 | GET | `/caseworker/cases` | The case list — a `filter` key (one of seven tabs), `where` conditions, a `q` search term, `sort`, `page` and `size`. The default order is newest first except `awaitingConfirmation` (longest wait first) and `readyForPublication` (oldest enrolment first) |
 | GET | `/caseworker/cases/field-rules` | Show / hide / mandate rules for a `type`, `migrated` and `publishToGazette` |
-| GET | `/caseworker/cases/{id}` | One case **with** its notes, witnesses and documents — one call, not four |
+| GET | `/caseworker/cases/{id}` | One case **with** its notes, witnesses and documents — one call, not four; its required `readOnlyFields` is `["feeReference"]` on an online application, else `[]` |
 | GET | `/caseworker/document-types` | Every supporting-document type, with its applicability arrays |
 | POST | `/caseworker/cases` | Create a case, allocating its reference number; `returnReason`, `referralNotes` and `masterDirections` are capped at 2,000 characters, a CRLF or CR counting as one |
-| PATCH | `/caseworker/cases/{id}` | Apply a patch — PATCH, not PUT, because the forms save one tab at a time; the same 2,000-character cap applies to a narrative field the patch carries |
+| PATCH | `/caseworker/cases/{id}` | Apply a patch — PATCH, not PUT, because the forms save one tab at a time; the same 2,000-character cap applies to a narrative field the patch carries. On an online application a different `feeReference`, null included, is a 400 on `feeReference`; its stored value is no change (ADR-0015) |
 | GET | `/caseworker/cases/{id}/notes` | A case's notes |
 | POST | `/caseworker/cases/{id}/notes` | Add a note |
 | GET | `/caseworker/cases/{id}/notes/{noteId}` | One note |
@@ -444,7 +444,8 @@ sharing a caseworker DTO into it.
 
 A sixth operation, `POST /citizen/applications/{id}/submit`, turns a paid draft into a case and queues one confirmation
 email on its own ledger. Payment is a fail-closed seam (`PaymentGate`); prod
-stays off. See [docs/CITIZEN-SUBMIT.md](docs/CITIZEN-SUBMIT.md) and
+stays off. The case's Fee reference is the verified GOV.UK Pay payment ID (not the `DP-` merchant reference), and
+staff cannot change it on that case. See [docs/CITIZEN-SUBMIT.md](docs/CITIZEN-SUBMIT.md) and
 [docs/CITIZEN-ANSWER-MAPPING.md](docs/CITIZEN-ANSWER-MAPPING.md).
 
 Two more, `POST` and `GET /citizen/applications/{id}/payment`, start and read the draft's GOV.UK Pay payment directly
