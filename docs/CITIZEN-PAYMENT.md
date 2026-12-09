@@ -92,7 +92,9 @@ payment already in progress and never lets a citizen pay less than the fee.
 Sandbox and live use the same URL. **The key chooses the account**: a sandbox account's key in AAT, demo and ithc
 (and so the Jenkins preview), and a live account's key in prod. The key is never logged, audited, put in an error or
 printed by `toString`, and neither is `nextUrl`, a GOV.UK Pay response body, the citizen's `uid` or email. A payment id
-appears only as its last four characters.
+appears in logs and errors only as its last four characters. The exception is the case's own Fee reference: once the id
+is the case's `feeReference` it is case data, published on the case and held in full in `CASE_CREATED`'s audit values
+(see *The case's Fee reference* below).
 
 **Which gate is live** is decided by `PaymentGateChoice`, failing closed:
 

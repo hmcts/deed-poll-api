@@ -157,6 +157,12 @@ class OnlineCaseFeeReferenceTest extends CitizenSubmitTestBase {
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.errors[0].field").value("feeReference"));
         assertThat(feeReference()).isNull();
+
+        // An empty string is not the stored null, so it is refused too: admin sends a null or omits the key.
+        patchAsStaff("{\"feeReference\": \"\"}")
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors[0].field").value("feeReference"));
+        assertThat(feeReference()).isNull();
     }
 
     @Test

@@ -153,6 +153,15 @@ class CitizenSubmitGovUkPayTest extends CitizenSubmitTestBase {
         assertThat(body).doesNotContain("pay-submit-0001", reference("pay-submit-0001"));
         // The case's Fee reference is GOV.UK Pay's payment id; the merchant reference stays the replay key.
         assertThat(feeReference()).isEqualTo("pay-submit-0001").isNotEqualTo(reference("pay-submit-0001"));
+        // Written with the create: one CASE_CREATED holding the value, and no later update.
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_audit_event WHERE case_id = ?"
+            + " AND action = 'CASE_CREATED'", Integer.class, caseId())).isEqualTo(1);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_audit_event WHERE case_id = ?"
+            + " AND action = 'CASE_UPDATED'", Integer.class, caseId())).isZero();
+        assertThat(jdbc.queryForObject("SELECT v.new_value FROM deedpoll_audit_event_value v"
+            + " JOIN deedpoll_audit_event e ON e.id = v.event_id"
+            + " WHERE e.case_id = ? AND e.action = 'CASE_CREATED' AND v.field = 'feeReference'",
+            String.class, caseId())).isEqualTo("pay-submit-0001");
         assertThat((String) JsonPath.read(caseDetailAsStaff(), "$.feeReference")).isEqualTo("pay-submit-0001");
 
         // A replay creates nothing and asks GOV.UK Pay nothing more.
