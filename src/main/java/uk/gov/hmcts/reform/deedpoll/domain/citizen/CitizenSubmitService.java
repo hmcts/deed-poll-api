@@ -58,6 +58,9 @@ public class CitizenSubmitService {
 
     private static final ZoneId LONDON = ZoneId.of("Europe/London");
 
+    /** The case field the payment id is written to. */
+    static final String FEE_REFERENCE = "feeReference";
+
     private final CitizenApplicationRepository drafts;
     private final CitizenSubmissionRepository submissions;
     private final PaymentGate gate;
@@ -180,7 +183,9 @@ public class CitizenSubmitService {
         if (submissions.paymentUsed(payment.reference())) {
             throw paymentUsed();
         }
-        DeedPoll created = deedPolls.createDeedPoll(patch,
+        // The case's Fee reference is the payment id (GOV.UK Pay's own, not the merchant reference), written with
+        // the create so the case is made in one write and one audit event (plan 20261209, decision 3).
+        DeedPoll created = deedPolls.createDeedPoll(patch.copy().set(FEE_REFERENCE, payment.paymentId()),
             new WriteContext(false, AuditActor.CITIZEN_NAME, uid)).deedPoll();
         // The submission row's foreign key reads the case through JDBC, so the insert must have reached the database.
         cases.flush();

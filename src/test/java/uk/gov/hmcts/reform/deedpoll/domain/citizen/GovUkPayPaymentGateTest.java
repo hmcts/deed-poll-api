@@ -117,6 +117,7 @@ class GovUkPayPaymentGateTest {
         VerifiedPayment verified = gate.verify(UID, DRAFT);
 
         assertThat(verified.reference()).isEqualTo(REFERENCE);
+        assertThat(verified.paymentId()).as("GOV.UK Pay's own id, not the merchant reference").isEqualTo(PAYMENT_ID);
         assertThat(verified.amountPence()).isEqualTo(FEE);
         assertThat(verified.currency()).isEqualTo("GBP");
         assertThat(verified.takenAt()).isEqualTo(NOW);

@@ -75,7 +75,8 @@ public class GovUkPayPaymentGate implements PaymentGate {
                 GovUkPayment.lastFour(row.govukPaymentId()));
             throw new PaymentRefusedException(PaymentRefusedException.Reason.WRONG_AMOUNT);
         }
-        return new VerifiedPayment(row.reference(), row.amountPence(), CURRENCY, clock.instant(), false);
+        return new VerifiedPayment(row.reference(), row.govukPaymentId(), row.amountPence(), CURRENCY,
+            clock.instant(), false);
     }
 
     /** One read, and one more only when the first had no answer or a 5xx. */

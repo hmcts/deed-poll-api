@@ -44,8 +44,9 @@ public class StandInPaymentGate implements PaymentGate {
         if (!"GBP".equals(recorded.currency())) {
             throw new PaymentRefusedException(PaymentRefusedException.Reason.WRONG_CURRENCY);
         }
-        VerifiedPayment verified = new VerifiedPayment(recorded.reference(), recorded.amountPence(),
-            recorded.currency(), recorded.takenAt(), true);
+        // The stand-in has no GOV.UK Pay id, so its recorded reference is its payment id too.
+        VerifiedPayment verified = new VerifiedPayment(recorded.reference(), recorded.reference(),
+            recorded.amountPence(), recorded.currency(), recorded.takenAt(), true);
         LOG.info("Stand-in payment verified (not a real payment): {}", verified);
         return verified;
     }

@@ -79,14 +79,14 @@ git diff --check
 ## Implementation Steps
 
 ### Task 1: Carry the payment ID and write it to the case
-- [ ] Add `paymentId` to `VerifiedPayment` (validated, kept out of `toString`), set in `GovUkPayPaymentGate` from
+- [x] Add `paymentId` to `VerifiedPayment` (validated, kept out of `toString`), set in `GovUkPayPaymentGate` from
   `row.govukPaymentId()` and in `StandInPaymentGate` from the recorded reference; fix every construction site and test.
-- [ ] In `CitizenSubmitService.persist`, create the case with `feeReference` set to `payment.paymentId()` (decision 3).
-- [ ] Tests: a paid submit through the real service creates a case whose `feeReference` equals the payment ID (GOV.UK Pay
+- [x] In `CitizenSubmitService.persist`, create the case with `feeReference` set to `payment.paymentId()` (decision 3).
+- [x] Tests: a paid submit through the real service creates a case whose `feeReference` equals the payment ID (GOV.UK Pay
   gate) and the recorded reference (stand-in); the merchant reference is still what `paymentUsed` and the submission row hold;
   a replay leaves `feeReference` unchanged; a refused or unavailable payment creates no case; no log line holds more than the last
   four characters of the ID (extend the existing log test if there is one).
-- [ ] Check an existing case-detail test or add one: the case detail response for such a case carries `feeReference`.
+- [x] Check an existing case-detail test or add one: the case detail response for such a case carries `feeReference`.
 
 ### Task 2: Read-only on online cases
 - [ ] A `CitizenSubmissionRepository` method answering whether a case has a submission row, and the update refusal

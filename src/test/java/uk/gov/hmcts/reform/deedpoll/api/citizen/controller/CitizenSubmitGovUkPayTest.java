@@ -8,9 +8,12 @@ import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
@@ -35,6 +38,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  * successful, for the frozen fee, with this draft's id and reference, makes a case.
  */
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
+@ExtendWith(OutputCaptureExtension.class)
 @SpringBootTest
 @AutoConfigureMockMvc
 @ActiveProfiles("test")
@@ -130,7 +134,7 @@ class CitizenSubmitGovUkPayTest extends CitizenSubmitTestBase {
 
     @Test
     @DisplayName("a paid draft becomes one case with one queued confirmation and the payment's evidence")
-    void paidDraftBecomesOneCase() throws Exception {
+    void paidDraftBecomesOneCase(CapturedOutput output) throws Exception {
         UUID draft = createDraft(completeAnswers());
         startPayment(draft, "pay-submit-0001");
         answerGet("pay-submit-0001", "success", true);
@@ -147,12 +151,18 @@ class CitizenSubmitGovUkPayTest extends CitizenSubmitTestBase {
         assertThat(evidence.get("payment_currency")).isEqualTo("GBP");
         assertThat(evidence.get("payment_stand_in")).isEqualTo(false);
         assertThat(body).doesNotContain("pay-submit-0001", reference("pay-submit-0001"));
+        // The case's Fee reference is GOV.UK Pay's payment id; the merchant reference stays the replay key.
+        assertThat(feeReference()).isEqualTo("pay-submit-0001").isNotEqualTo(reference("pay-submit-0001"));
+        assertThat((String) JsonPath.read(caseDetailAsStaff(), "$.feeReference")).isEqualTo("pay-submit-0001");
 
         // A replay creates nothing and asks GOV.UK Pay nothing more.
         int reads = PAY.getAllServeEvents().size();
         submit(draft, 200);
         assertThat(cases()).isEqualTo(1);
         assertThat(PAY.getAllServeEvents()).hasSize(reads);
+        assertThat(feeReference()).isEqualTo("pay-submit-0001");
+        // A log line carries at most the payment's last four characters.
+        assertThat(output.getAll()).doesNotContain("pay-submit-0001", reference("pay-submit-0001"));
     }
 
     @Test

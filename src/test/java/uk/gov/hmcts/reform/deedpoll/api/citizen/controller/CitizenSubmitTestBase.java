@@ -15,8 +15,10 @@ import uk.gov.hmcts.reform.deedpoll.auth.StubIdam;
 import uk.gov.hmcts.reform.deedpoll.auth.StubS2s;
 import uk.gov.hmcts.reform.deedpoll.config.AbstractPostgresContainerTest;
 
+import java.util.List;
 import java.util.UUID;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -96,6 +98,28 @@ abstract class CitizenSubmitTestBase extends AbstractPostgresContainerTest {
 
     int cases() {
         return jdbc.queryForObject("SELECT count(*) FROM deedpoll_deedpoll", Integer.class);
+    }
+
+    /** The one case's Fee reference, as stored. */
+    String feeReference() {
+        return jdbc.queryForObject("SELECT \"feeReference\" FROM deedpoll_deedpoll", String.class);
+    }
+
+    /** The one case's id. */
+    String caseId() {
+        return jdbc.queryForObject("SELECT id::text FROM deedpoll_deedpoll", String.class);
+    }
+
+    /** The one case's details as a caseworker reads them; the citizen is signed in again afterwards. */
+    String caseDetailAsStaff() throws Exception {
+        IDAM.stubUserInfo(StubIdam.SUBJECT, "A Caseworker", List.of("caseworker-deedpoll"));
+        try {
+            return mvc.perform(get("/caseworker/cases/" + caseId()).header(HttpHeaders.AUTHORIZATION,
+                    "Bearer " + IDAM.accessToken()))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        } finally {
+            signIn(uid);
+        }
     }
 
     int submissions() {
