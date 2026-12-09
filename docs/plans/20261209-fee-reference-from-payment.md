@@ -23,7 +23,9 @@ Master (`JudicialApplicationView` omits `feeReference` and stays so), and backfi
 - `domain/citizen/CitizenSubmitService.persist` builds the case with `deedPolls.createDeedPoll(patch, WriteContext)`, where
   `patch` comes from `CitizenApplicationMapper` before the gate is asked about payment. `feeReference` is a writable case column
   (`DeedPollFields` writer, `DeedPollSchemas` `optionalText`), so a patch carrying it needs nothing new.
-- `repository/CitizenPaymentRepository.PaymentRow` has `govukPaymentId()`; the stand-in's `Recorded` has only a reference.
+- `repository/CitizenPaymentRepository.PaymentRow` has `govukPaymentId()`, non-null by the time `verify` reads GOV.UK Pay with
+  it; the stand-in's `Recorded` has only a reference.
+- `VerifiedPayment` is constructed in four places: the two gates and two tests in `PaymentGateTest`.
 - The payment ID is evidence, not a secret, but the existing rule stands: a log line carries at most its last four
   characters (`lastFour`), and `VerifiedPayment.toString()` never prints it.
 - Validation rules for this repository are in `CLAUDE.md`; test in `CitizenSubmitServiceTest` and the submit controller tests
@@ -37,13 +39,14 @@ Master (`JudicialApplicationView` omits `feeReference` and stays so), and backfi
    of `toString()`; `lastFour()` is unchanged and `paymentIdLastFour()` is not needed because nothing logs it.
 3. **The patch is completed in `persist`, after the gate answers and before `createDeedPoll`**, so the case is created with
    `feeReference` in one write and one audit event, never created and patched. `CitizenApplicationMapper` is not told about
-   payments: add the one field to the patch where the payment is in hand (a copy of the patch with `feeReference` set, patches
-   being immutable; read how `DeedPollPatch` is built before choosing the smallest way).
+   payments: `DeedPollPatch` is mutable (`set`, `copy`), so pass `patch.copy().set("feeReference", payment.paymentId())` to
+   `createDeedPoll`, leaving the checked patch untouched. `feeReference` is in `DeedPollFields`' writers, so `createDeedPoll`
+   keeps it; its create defaults and gates do not touch it.
 4. **A replay changes nothing**: the replay path returns the earlier submission and never touches the case.
 5. **No other writer sets it**: a case created in the admin or a paper case keeps whatever staff type. Do not make the column
    read-only for staff.
-6. **Length**: GOV.UK Pay IDs are at most 26 characters and the gate already refuses a stored ID over 255; the case column is
-   `text`, so there is no truncation to handle.
+6. **Length**: `deedpoll_citizen_payment.govuk_payment_id` is checked to 1 to 255 characters and the case column is `text`, so
+   there is no truncation to handle.
 
 ## Development Approach
 
@@ -75,7 +78,8 @@ git diff --check
 
 ### Task 2: Docs
 - [ ] `docs/CITIZEN-PAYMENT.md` and `docs/CITIZEN-SUBMIT.md`: the case's Fee reference is the GOV.UK Pay payment ID, written at
-  submit, shown in admin's General section; `CLAUDE.md` where the submit's writes are listed. Say plainly that the merchant
+  submit, shown in admin's General section; `docs/CITIZEN-ANSWER-MAPPING.md` (a row saying `feeReference` comes from the
+  payment, not from an answer); `CLAUDE.md` where the submit's writes are listed. Say plainly that the merchant
   reference is a different value, kept in the submission row.
 
 ## Success criteria
