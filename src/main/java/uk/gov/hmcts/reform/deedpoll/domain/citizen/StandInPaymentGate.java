@@ -10,8 +10,9 @@ import java.util.UUID;
 /**
  * A NON-PRODUCTION stand-in for GOV.UK Pay, present only while {@code deedpoll.citizen.payment.stand-in=true}
  * ({@code CITIZEN_PAYMENT_STAND_IN}; the chart sets it false everywhere, and a test fails the build if a
- * values file changes that). It applies {@link PaymentGate}'s whole contract to a payment recorded in {@link StandInPayments}
- * for this citizen and draft, against a fixed placeholder fee, so a tester cannot invent evidence for another draft.
+ * values file changes that). It applies {@link PaymentGate}'s whole contract to a payment recorded in
+ * {@link StandInPayments} for this citizen and draft, against a fixed placeholder fee, so a tester cannot invent
+ * evidence for another draft.
  */
 @Component
 @Conditional(PaymentGateChoice.StandInChosen.class)
