@@ -42,6 +42,10 @@ public class CitizenConfirmationTransactions {
      */
     public static final String TEMPLATE_KEY = "citizen-confirmation";
 
+    private static final String PENDING = "Pending";
+    private static final String SKIPPED = "Skipped";
+    private static final String FAILED = "Failed";
+
     private final CitizenConfirmationRepository confirmations;
     private final DeedPollRepository cases;
     private final NotifyProperties notify;
@@ -95,7 +99,7 @@ public class CitizenConfirmationTransactions {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public boolean enqueue(String deedPollId) {
-        return confirmations.enqueue(UUID.randomUUID(), deedPollId, isProvisioned() ? "Pending" : "Skipped",
+        return confirmations.enqueue(UUID.randomUUID(), deedPollId, isProvisioned() ? PENDING : SKIPPED,
                                      AuditClock.now());
     }
 
@@ -125,23 +129,23 @@ public class CitizenConfirmationTransactions {
     public Optional<Claim> claim(UUID id) {
         LocalDateTime now = AuditClock.now();
         CitizenConfirmationRepository.Row row = confirmations.lock(id).orElse(null);
-        if (row == null || !"Pending".equals(row.state())
+        if (row == null || !PENDING.equals(row.state())
             || row.leaseUntil() != null && row.leaseUntil().isAfter(now)
             || row.nextAttemptAt() != null && row.nextAttemptAt().isAfter(now)) {
             return Optional.empty();
         }
         if (row.sendStartedAt() != null) {
-            confirmations.fail(id, "Failed", NotificationFailure.TECHNICAL.name(), now);
+            confirmations.fail(id, FAILED, NotificationFailure.TECHNICAL.name(), now);
             log.error("Citizen confirmation {} may have been sent already; investigate before any resend", id);
             return Optional.empty();
         }
         if (!isProvisioned()) {
-            confirmations.fail(id, "Skipped", null, now);
+            confirmations.fail(id, SKIPPED, null, now);
             log.info("Citizen confirmation {} skipped: template {} is not provisioned", id, TEMPLATE_KEY);
             return Optional.empty();
         }
         if (NotificationBackoff.exhausted(row.attempts())) {
-            confirmations.fail(id, "Failed", NotificationFailure.TEMPORARY.name(), now);
+            confirmations.fail(id, FAILED, NotificationFailure.TEMPORARY.name(), now);
             log.warn("Citizen confirmation {} failed: its claims expired {} times without a completed attempt", id,
                      row.attempts());
             return Optional.empty();
@@ -192,7 +196,7 @@ public class CitizenConfirmationTransactions {
      */
     @Transactional
     public void skip(Claim claim) {
-        if (confirmations.settle(claim.id(), claim.owner(), claim.attempt(), "Skipped", null, AuditClock.now())) {
+        if (confirmations.settle(claim.id(), claim.owner(), claim.attempt(), SKIPPED, null, AuditClock.now())) {
             log.info("Citizen confirmation {} skipped: its case has no address to send to", claim.id());
         }
     }
@@ -221,7 +225,7 @@ public class CitizenConfirmationTransactions {
                     log.warn("Citizen confirmation {} will be tried again ({}, attempt {})", claim.id(), failure,
                              claim.attempt());
                 } else {
-                    settled = confirmations.settle(claim.id(), claim.owner(), claim.attempt(), "Failed",
+                    settled = confirmations.settle(claim.id(), claim.owner(), claim.attempt(), FAILED,
                                                    failure.name(), now);
                     log.error("Citizen confirmation {} failed ({}, attempt {}); investigate before any resend",
                               claim.id(), failure, claim.attempt());

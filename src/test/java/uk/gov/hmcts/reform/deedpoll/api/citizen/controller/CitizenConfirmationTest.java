@@ -79,7 +79,7 @@ class CitizenConfirmationTest extends CitizenSubmitTestBase {
     }
 
     private void pay(UUID draft, String reference) {
-        payments.record(uid, draft, new StandInPayments.Recorded(reference, true,
+        payments.recordPayment(uid, draft, new StandInPayments.Recorded(reference, true,
             StandInPaymentGate.STAND_IN_FEE_PENCE, "GBP", Instant.parse("2026-12-07T10:00:00Z")));
     }
 

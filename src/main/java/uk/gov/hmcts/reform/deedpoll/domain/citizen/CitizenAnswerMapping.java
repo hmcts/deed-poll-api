@@ -18,6 +18,9 @@ public final class CitizenAnswerMapping {
         }
     }
 
+    private static final String REQUIRED_TRIMMED = "Required, trimmed.";
+    private static final String CITIZENSHIP_INPUT = "An input to the citizenship section, which is stored.";
+
     /** The target of a field that is read or checked but writes no column. */
     public static final String NOT_STORED = "-";
 
@@ -39,17 +42,17 @@ public final class CitizenAnswerMapping {
             "ajyourself_radios_1", NOT_STORED, "Only 'changing my own name' is accepted; the legal-representative and "
             + "on-behalf branches have no pages yet and are refused.");
         add(table,
-            "ajnewname_text_1", "newForename", "Required, trimmed.");
+            "ajnewname_text_1", "newForename", REQUIRED_TRIMMED);
         add(table,
             "ajnewname_text_2", "newMiddleName", "Optional, trimmed; blank is not stored.");
         add(table,
-            "ajnewname_text_3", "newSurname", "Required, trimmed.");
+            "ajnewname_text_3", "newSurname", REQUIRED_TRIMMED);
         add(table,
-            "ajoldname_text_1", "oldForename", "Required, trimmed.");
+            "ajoldname_text_1", "oldForename", REQUIRED_TRIMMED);
         add(table,
             "ajoldname_text_2", "oldMiddleName", "Optional, trimmed; blank is not stored.");
         add(table,
-            "ajoldname_text_3", "oldSurname", "Required, trimmed.");
+            "ajoldname_text_3", "oldSurname", REQUIRED_TRIMMED);
         add(table,
             "applicantsaddress_address_1", "applicantAddress1, applicantAddress2, applicantTownCity, "
             + "applicantPostcode", "line one to applicantAddress1; line two, county and a country outside England, "
@@ -79,11 +82,11 @@ public final class CitizenAnswerMapping {
             "dateofbirth_date_1", NOT_STORED, "An input to the citizenship section, which is stored; the case "
             + "has no column for an adult's date of birth (minorDateOfBirth is the minor's).");
         add(table,
-            "naturalisation_radios_1", NOT_STORED, "An input to the citizenship section, which is stored.");
+            "naturalisation_radios_1", NOT_STORED, CITIZENSHIP_INPUT);
         add(table,
-            "parentstatusatbirth_radios_1", NOT_STORED, "An input to the citizenship section, which is stored.");
+            "parentstatusatbirth_radios_1", NOT_STORED, CITIZENSHIP_INPUT);
         add(table,
-            "britishcitizen_radios_1", NOT_STORED, "An input to the citizenship section, which is stored.");
+            "britishcitizen_radios_1", NOT_STORED, CITIZENSHIP_INPUT);
         return java.util.Collections.unmodifiableMap(table);
     }
 

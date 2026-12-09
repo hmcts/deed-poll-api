@@ -33,7 +33,7 @@ public class StandInPayments {
 
     private final Map<Key, Recorded> payments = new ConcurrentHashMap<>();
 
-    public void record(String citizenUid, UUID draftId, Recorded payment) {
+    public void recordPayment(String citizenUid, UUID draftId, Recorded payment) {
         payments.put(new Key(Objects.requireNonNull(citizenUid), Objects.requireNonNull(draftId)), payment);
     }
 

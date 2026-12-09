@@ -29,12 +29,19 @@ import java.util.regex.Pattern;
  */
 public final class CitizenApplicationMapper {
 
+    private static final String ANSWERS = "answers";
+    private static final String UNKNOWN = "Unknown";
+    private static final String ADDRESS_FIELD = "applicantsaddress_address_1";
+    private static final String EMAIL_FIELD = "submittersemailaddress_email_1";
+    private static final String REQUIRED = "This answer is required";
+
     static final String DECLARATION = "By ticking this box, I declare that all the information provided is true and "
         + "documents provided are genuine";
     static final String OWN_NAME = "Yes, I am changing my own name";
 
-    private static final String ATOM = "[^\\s@,;<>()\\[\\]\"]+";
-    private static final Pattern EMAIL = Pattern.compile("^" + ATOM + "@" + ATOM + "\\." + ATOM + "$");
+    private static final String ATOM = "[^\\s@,;<>()\\[\\]\".]+";
+    private static final Pattern EMAIL = Pattern.compile(
+        "^[^\\s@,;<>()\\[\\]\"]+@" + ATOM + "(?:\\." + ATOM + ")+$");
     private static final int EMAIL_MAX = 256;
     private static final int TELEPHONE_MAX = 50;
     private static final int ADDRESS_PART_MAX = 100;
@@ -51,7 +58,7 @@ public final class CitizenApplicationMapper {
         "British citizen", "BritishCitizen",
         "British dependent territories citizen", "BritishDependantTerritoriesCitizen",
         "Commonwealth citizen", "CommonwealthCitizen",
-        "None of these", "Unknown");
+        "None of these", UNKNOWN);
     private static final Map<String, String> SECTION = Map.of(
         "Section 1 (1)", "Section1",
         "Section 11 (1)", "Section11",
@@ -62,11 +69,11 @@ public final class CitizenApplicationMapper {
         Map.entry("newForename", "ajnewname_text_1"), Map.entry("newMiddleName", "ajnewname_text_2"),
         Map.entry("newSurname", "ajnewname_text_3"), Map.entry("oldForename", "ajoldname_text_1"),
         Map.entry("oldMiddleName", "ajoldname_text_2"), Map.entry("oldSurname", "ajoldname_text_3"),
-        Map.entry("applicantAddress1", "applicantsaddress_address_1"),
-        Map.entry("applicantAddress2", "applicantsaddress_address_1"),
-        Map.entry("applicantTownCity", "applicantsaddress_address_1"),
-        Map.entry("applicantPostcode", "applicantsaddress_address_1"),
-        Map.entry("applicantEmail", "submittersemailaddress_email_1"),
+        Map.entry("applicantAddress1", ADDRESS_FIELD),
+        Map.entry("applicantAddress2", ADDRESS_FIELD),
+        Map.entry("applicantTownCity", ADDRESS_FIELD),
+        Map.entry("applicantPostcode", ADDRESS_FIELD),
+        Map.entry("applicantEmail", EMAIL_FIELD),
         Map.entry("applicantTelephone", "contacttelephonenumber_number_1"),
         Map.entry("maritalStatus", "ajcurrentstatus_radios_1"), Map.entry("nationality", "ajnationality_radios_1"),
         Map.entry("type", "journeytype_radios_1"));
@@ -88,7 +95,7 @@ public final class CitizenApplicationMapper {
         JsonNode given = answers == null || !answers.isObject() ? null : answers;
         if (given == null) {
             throw new InvalidInputError("The application is not complete",
-                List.of(new FieldError("answers", "There are no answers")));
+                List.of(new FieldError(ANSWERS, "There are no answers")));
         }
         given.fieldNames().forEachRemaining(name -> {
             if (!CitizenAnswerMapping.entries().containsKey(name)) {
@@ -104,7 +111,7 @@ public final class CitizenApplicationMapper {
         text(given, "ajoldname_text_1", "oldForename", true, fields, problems);
         text(given, "ajoldname_text_2", "oldMiddleName", false, fields, problems);
         text(given, "ajoldname_text_3", "oldSurname", true, fields, problems);
-        address(given.get("applicantsaddress_address_1"), fields, problems);
+        address(given.get(ADDRESS_FIELD), fields, problems);
         choice(given, "ajcurrentstatus_radios_1", "maritalStatus", MARITAL, fields, problems);
         choice(given, "ajnationality_radios_1", "nationality", NATIONALITY, fields, problems);
         declaration(given.get("ajconsent_checkboxes_1"), problems);
@@ -120,7 +127,7 @@ public final class CitizenApplicationMapper {
                 return DeedPollSchemas.parseCreate(fields);
             } catch (InvalidInputError refused) {
                 refused.errors().forEach(error -> problems.add(
-                    JOURNEY_FIELD.getOrDefault(error.field(), "answers"), "This answer is not valid"));
+                    JOURNEY_FIELD.getOrDefault(error.field(), ANSWERS), "This answer is not valid"));
             }
         }
         throw new InvalidInputError("The application cannot be turned into a case", problems.errors);
@@ -130,7 +137,7 @@ public final class CitizenApplicationMapper {
      * The journey field a case column's refusal is reported under, or {@code answers} when none is known.
      */
     public static String journeyField(String column) {
-        return JOURNEY_FIELD.getOrDefault(column, "answers");
+        return JOURNEY_FIELD.getOrDefault(column, ANSWERS);
     }
 
     /** The correspondence email address of an application, if it holds a usable one. Never logged. */
@@ -138,7 +145,7 @@ public final class CitizenApplicationMapper {
         if (answers == null || !answers.isObject()) {
             return Optional.empty();
         }
-        JsonNode value = answers.get("submittersemailaddress_email_1");
+        JsonNode value = answers.get(EMAIL_FIELD);
         if (value == null || !value.isTextual()) {
             return Optional.empty();
         }
@@ -151,7 +158,7 @@ public final class CitizenApplicationMapper {
         String field = "journeytype_radios_1";
         String value = scalar(answers, field);
         if (value == null) {
-            problems.add(field, "This answer is required");
+            problems.add(field, REQUIRED);
         } else if ("Adult".equals(value)) {
             fields.put("type", "Adult");
         } else {
@@ -163,7 +170,7 @@ public final class CitizenApplicationMapper {
         String field = "ajyourself_radios_1";
         String value = scalar(answers, field);
         if (value == null) {
-            problems.add(field, "This answer is required");
+            problems.add(field, REQUIRED);
         } else if (!OWN_NAME.equals(value)) {
             problems.add(field, "Only an application for your own name can be submitted online");
         }
@@ -174,7 +181,7 @@ public final class CitizenApplicationMapper {
         String value = scalar(answers, field);
         if (value == null || value.isBlank()) {
             if (required) {
-                problems.add(field, "This answer is required");
+                problems.add(field, REQUIRED);
             } else if (answers.has(field) && !answers.get(field).isTextual()) {
                 problems.add(field, "This answer is not valid");
             }
@@ -187,7 +194,7 @@ public final class CitizenApplicationMapper {
                                 Map<String, Object> fields, Collector problems) {
         String value = scalar(answers, field);
         if (value == null || value.isBlank()) {
-            problems.add(field, "This answer is required");
+            problems.add(field, REQUIRED);
         } else if (value.trim().length() > max) {
             problems.add(field, "This answer is too long");
         } else {
@@ -196,9 +203,9 @@ public final class CitizenApplicationMapper {
     }
 
     private static void email(JsonNode answers, Map<String, Object> fields, Collector problems) {
-        String field = "submittersemailaddress_email_1";
+        String field = EMAIL_FIELD;
         if (scalar(answers, field) == null || scalar(answers, field).isBlank()) {
-            problems.add(field, "This answer is required");
+            problems.add(field, REQUIRED);
         } else if (correspondenceEmail(answers).isEmpty()) {
             problems.add(field, "Enter an email address in the correct format");
         } else {
@@ -210,7 +217,7 @@ public final class CitizenApplicationMapper {
                                Map<String, Object> fields, Collector problems) {
         String value = scalar(answers, field);
         if (value == null) {
-            problems.add(field, "This answer is required");
+            problems.add(field, REQUIRED);
         } else if (!options.containsKey(value)) {
             problems.add(field, "This answer is not one of the choices");
         } else {
@@ -232,9 +239,9 @@ public final class CitizenApplicationMapper {
     }
 
     private static void address(JsonNode value, Map<String, Object> fields, Collector problems) {
-        String field = "applicantsaddress_address_1";
+        String field = ADDRESS_FIELD;
         if (value == null || !value.isObject()) {
-            problems.add(field, "This answer is required");
+            problems.add(field, REQUIRED);
             return;
         }
         String line1 = part(value, "address_line_one");
@@ -269,13 +276,13 @@ public final class CitizenApplicationMapper {
 
     private static String section(JsonNode citizenship, Collector problems) {
         if (citizenship == null || !citizenship.isObject() || !citizenship.hasNonNull("section")) {
-            return "Unknown";
+            return UNKNOWN;
         }
         JsonNode section = citizenship.get("section");
         String mapped = section.isTextual() ? SECTION.get(section.asText()) : null;
         if (mapped == null) {
             problems.add("citizenship.section", "This answer is not one of the choices");
-            return "Unknown";
+            return UNKNOWN;
         }
         return mapped;
     }
