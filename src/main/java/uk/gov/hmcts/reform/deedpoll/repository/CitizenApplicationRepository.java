@@ -54,7 +54,8 @@ public class CitizenApplicationRepository {
 
     public int countLive(String ownerUid) {
         Integer count = jdbc.queryForObject(
-            "SELECT count(*) FROM deedpoll_citizen_application WHERE owner_uid = ? AND expires_at > now()",
+            "SELECT count(*) FROM deedpoll_citizen_application "
+                + "WHERE owner_uid = ? AND expires_at > now() AND submitted_at IS NULL",
             Integer.class, ownerUid);
         return count == null ? 0 : count;
     }
@@ -73,16 +74,16 @@ public class CitizenApplicationRepository {
     }
 
     public Optional<Draft> find(UUID id, String ownerUid) {
-        return jdbc.query(SELECT + " WHERE id = ? AND owner_uid = ? AND expires_at > now()", this::row, id, ownerUid)
-            .stream().findFirst();
+        return jdbc.query(SELECT + " WHERE id = ? AND owner_uid = ? AND expires_at > now() "
+                + "AND submitted_at IS NULL", this::row, id, ownerUid).stream().findFirst();
     }
 
     /**
      * As {@link #find}, locking the row for the save that follows.
      */
     public Optional<Draft> findForUpdate(UUID id, String ownerUid) {
-        return jdbc.query(SELECT + " WHERE id = ? AND owner_uid = ? AND expires_at > now() FOR UPDATE", this::row,
-            id, ownerUid).stream().findFirst();
+        return jdbc.query(SELECT + " WHERE id = ? AND owner_uid = ? AND expires_at > now() "
+                + "AND submitted_at IS NULL FOR UPDATE", this::row, id, ownerUid).stream().findFirst();
     }
 
     /**
@@ -96,7 +97,7 @@ public class CitizenApplicationRepository {
                SET answers = ?::jsonb, progress = ?::jsonb, citizenship = ?::jsonb,
                    revision = revision + 1, save_count = save_count + 1, updated_at = now(),
                    expires_at = LEAST(now() + make_interval(days => ?), created_at + make_interval(days => ?))
-             WHERE id = ? AND owner_uid = ?
+             WHERE id = ? AND owner_uid = ? AND submitted_at IS NULL
             """, answers, progress, citizenship, retentionDays, maxDays, id, ownerUid);
     }
 
@@ -127,13 +128,27 @@ public class CitizenApplicationRepository {
 
     public boolean delete(UUID id, String ownerUid) {
         return jdbc.update("DELETE FROM deedpoll_citizen_application WHERE id = ? AND owner_uid = ? "
-            + "AND expires_at > now()", id, ownerUid) > 0;
+            + "AND expires_at > now() AND submitted_at IS NULL", id, ownerUid) > 0;
+    }
+
+    /**
+     * Marks a draft submitted, linking it to the case it became. Called in the submit's transaction, after
+     * {@link #findForUpdate} locked the row; a submitted draft is hidden from every read and write above, its
+     * answers are cleared (they now live on the case, and application deletion would not reach them), and it is
+     * left to expire (the {@code deedpoll_citizen_submission} record, not this row, is the durable link).
+     */
+    public void markSubmitted(UUID id, String ownerUid, String deedPollId) {
+        jdbc.update("""
+            UPDATE deedpoll_citizen_application SET submitted_at = now(), deed_poll_id = ?::uuid, updated_at = now(),
+                   answers = '{}'::jsonb, progress = '[]'::jsonb, citizenship = NULL
+             WHERE id = ? AND owner_uid = ? AND submitted_at IS NULL
+            """, deedPollId, id, ownerUid);
     }
 
     public List<Summary> list(String ownerUid) {
         return jdbc.query("""
             SELECT id, updated_at, expires_at FROM deedpoll_citizen_application
-             WHERE owner_uid = ? AND expires_at > now() ORDER BY updated_at DESC, id
+             WHERE owner_uid = ? AND expires_at > now() AND submitted_at IS NULL ORDER BY updated_at DESC, id
             """, (rs, i) -> new Summary(rs.getObject("id", UUID.class),
             rs.getTimestamp("updated_at").toInstant(), rs.getTimestamp("expires_at").toInstant()), ownerUid);
     }

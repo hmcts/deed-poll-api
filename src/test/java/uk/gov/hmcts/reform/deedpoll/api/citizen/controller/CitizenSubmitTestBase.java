@@ -1,0 +1,104 @@
+package uk.gov.hmcts.reform.deedpoll.api.citizen.controller;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
+import com.jayway.jsonpath.JsonPath;
+import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.http.HttpHeaders;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.test.web.servlet.request.MockHttpServletRequestBuilder;
+import uk.gov.hmcts.reform.authorisation.filters.ServiceAuthFilter;
+import uk.gov.hmcts.reform.deedpoll.auth.StubIdam;
+import uk.gov.hmcts.reform.deedpoll.auth.StubS2s;
+import uk.gov.hmcts.reform.deedpoll.config.AbstractPostgresContainerTest;
+
+import java.util.UUID;
+
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+
+/** Shared setup for the citizen submit tests: stubs, a signed-in citizen and a complete draft. */
+abstract class CitizenSubmitTestBase extends AbstractPostgresContainerTest {
+
+    static final String PATH = "/citizen/applications";
+    static final String WEB = "deed-poll-web-s2s-token";
+    static final String AUDIENCE = "deed-poll-web";
+    static final ObjectMapper JSON = new ObjectMapper();
+    static final StubIdam IDAM = new StubIdam();
+    static final StubS2s S2S = new StubS2s();
+
+    static {
+        IDAM.start();
+        S2S.start();
+    }
+
+    @Autowired
+    MockMvc mvc;
+    @Autowired
+    JdbcTemplate jdbc;
+
+    String uid;
+
+    @BeforeEach
+    void signInCitizen() {
+        S2S.reset();
+        S2S.token(WEB, "deed_poll_web");
+        IDAM.stubDefaults();
+        signIn("citizen-" + UUID.randomUUID());
+    }
+
+    void signIn(String as) {
+        uid = as;
+        IDAM.stubUserInfoBody("{\"sub\": \"%s\", \"uid\": \"%s\"}".formatted(StubIdam.SUBJECT, as));
+    }
+
+    MockHttpServletRequestBuilder as(MockHttpServletRequestBuilder request) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.set(ServiceAuthFilter.AUTHORISATION, "Bearer " + WEB);
+        headers.setBearerAuth(IDAM.accessToken(c -> c.audience(AUDIENCE).jwtID(UUID.randomUUID().toString())));
+        return request.headers(headers).contentType("application/json");
+    }
+
+    /** The journey's answers for a complete adult application. */
+    static ObjectNode completeAnswers() {
+        ObjectNode node = JSON.createObjectNode();
+        node.put("journeytype_radios_1", "Adult");
+        node.put("ajyourself_radios_1", "Yes, I am changing my own name");
+        node.put("ajnewname_text_1", "Alexandra");
+        node.put("ajnewname_text_3", "Okonkwo");
+        node.put("ajoldname_text_1", "Alexander");
+        node.put("ajoldname_text_3", "Smith");
+        ObjectNode address = node.putObject("applicantsaddress_address_1");
+        address.put("address_line_one", "12 Cedar Road");
+        address.put("city", "Leeds");
+        address.put("postcode", "LS1 4AB");
+        address.put("country", "England");
+        node.put("ajcurrentstatus_radios_1", "Widowed");
+        node.put("ajnationality_radios_1", "British citizen");
+        node.putArray("ajconsent_checkboxes_1").add("By ticking this box, I declare that all the information "
+            + "provided is true and documents provided are genuine");
+        node.put("submittersemailaddress_email_1", "a.okonkwo@example.com");
+        node.put("contacttelephonenumber_number_1", "+44 7700 900123");
+        return node;
+    }
+
+    UUID createDraft(ObjectNode answers) throws Exception {
+        ObjectNode body = JSON.createObjectNode();
+        body.set("answers", answers);
+        body.putArray("progress");
+        MvcResult result = mvc.perform(as(post(PATH)).content(body.toString()))
+            .andExpect(status().isCreated()).andReturn();
+        return UUID.fromString(JsonPath.read(result.getResponse().getContentAsString(), "$.id"));
+    }
+
+    int cases() {
+        return jdbc.queryForObject("SELECT count(*) FROM deedpoll_deedpoll", Integer.class);
+    }
+
+    int submissions() {
+        return jdbc.queryForObject("SELECT count(*) FROM deedpoll_citizen_submission", Integer.class);
+    }
+}

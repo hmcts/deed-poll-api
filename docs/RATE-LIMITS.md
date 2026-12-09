@@ -6,7 +6,7 @@ either switchable or not:
 | Limit | Where | Answer | Mode |
 |---|---|---|---|
 | Per-identity budgets: `search`, `email-preview`, `email-send`, `upload` | `config/RateLimitFilter`, V37's `deedpoll_request_budget` | 429, `Retry-After` to the window's end | `RATE_LIMIT_MODE` |
-| A citizen's draft operations on `/citizen/**`: `citizen-draft-read` (300 per 10 minutes) and `citizen-draft-write` (120 per 10 minutes; create, save, delete), per `uid` | `config/CitizenRateLimitFilter` on `citizenFilterChain`, the same V37 table keyed on the SHA-256 of the `uid` | 429, `Retry-After` to the window's end | `RATE_LIMIT_MODE` |
+| A citizen's draft operations on `/citizen/**`: `citizen-draft-read` (300 per 10 minutes) and `citizen-draft-write` (120 per 10 minutes; create, save, delete, submit), per `uid` | `config/CitizenRateLimitFilter` on `citizenFilterChain`, the same V37 table keyed on the SHA-256 of the `uid` | 429, `Retry-After` to the window's end | `RATE_LIMIT_MODE` |
 | Uploads in flight on one pod (default 4) | the same filter, a `Semaphore` | 429, `Retry-After: 5` | **always enforced** |
 | Emails of one template to one case in 24 hours (default 3) | `CaseEmailService.send` | 409, "This email has already been sent 3 times for this case today" | **always enforced** |
 | One statement of the case list read (default `5s`) | `CaseListStatementTimeout` | the existing failed-read 500 | **always enforced** |
@@ -19,7 +19,7 @@ refuses (S2S alone, a bearer alone, another service) spends nothing; it keys on 
 string. There is no citizen upload bucket, because no citizen upload exists (plan 20261202-citizen-2a, Task 4 skipped).
 `RateLimitFilter` never matches a citizen route and `CitizenRateLimitFilter` never matches a staff one
 (`RateLimitBucket.citizen()`). The six staff operations and their defaults are in `RateLimitBucket`, and the published OpenAPI document carries
-429 on those six, on the five citizen draft operations and on the two document previews. A preview's 429 is the conversion permit's `PREVIEW_BUSY`,
+429 on those six, on the six citizen operations and on the two document previews. A preview's 429 is the conversion permit's `PREVIEW_BUSY`,
 published by `OpenAPIDocumentPreviews`, not a budget: previews have no V37 per-person budget. An unfiltered `GET /caseworker/cases` is never counted: only one carrying `q` or `where` is
 a `search`.
 

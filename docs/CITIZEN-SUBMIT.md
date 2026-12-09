@@ -1,0 +1,71 @@
+# Citizen submit and confirmation
+
+Plan `docs/plans/completed/20261207-citizen-submit-and-confirmation.md` (Steve, 2026-12-07). The journey is: complete the
+application, pay, submit, and the application is confirmed and in the admin queue. A case is never created unpaid, so
+`docs/plans/unpaid-online-applications.md`'s lifecycle does not apply to this route.
+
+## The order of `POST /citizen/applications/{id}/submit`
+
+1. Load the draft, owner-scoped, `FOR UPDATE`. Another citizen's, an expired and an unknown draft are one 404.
+2. Already submitted: answer 200 with the existing reference, without verifying payment again or creating anything.
+3. Creation switch (`CASE_CREATION_ENABLED`; off in prod): 503, before a reference is allocated or a payment is asked
+   about. `DeedPollService`'s own refusal is mapped to the same 503.
+4. Map the answers (`docs/CITIZEN-ANSWER-MAPPING.md`), check the correspondence email and the existing submission
+   completeness rules: 400 naming fields only, before any payment is verified and before anything is written.
+5. `PaymentGate.verify(uid, draftId)`. A refusal is 402 (no acceptable payment), 409 (`PAYMENT_ALREADY_USED`) or 503 (gate not onboarded), as decision 11 states; a request never carries evidence.
+6. One transaction: the case (`DeedPollService.createDeedPoll`, so it gets a reference), `deedpoll_citizen_submission`
+   (V62: payment evidence, origin `Online`, draft-to-case link), the draft marked submitted, and the confirmation row
+   (V63). Any failure rolls back all of it.
+7. After commit, outside any transaction: the CCD link (`CcdLinkOnCreate`) and the confirmation drain. Neither changes
+   the answer; a failure leaves the case persisted and the email owed.
+
+Two simultaneous submits of one draft are serialised by the draft lock and create one case. Two drafts presenting one
+payment are decided by the unique `payment_reference` index: the loser gets 409 `PAYMENT_ALREADY_USED` and rolls back whole.
+
+## Retention
+
+The draft-to-case link lives in `deedpoll_citizen_submission`, apart from the draft, so draft expiry and cleanup can
+never lose it. It is kept for the case's life and removed with it (`ON DELETE CASCADE`, so application deletion clears
+it). A replay therefore still answers after the draft has expired and been deleted.
+
+## The payment seam
+
+`PaymentGate` is the only thing that decides whether a submit proceeds. A real gate must confirm that the payment is
+successful, is for exactly the fee the api expects, is in GBP, and is bound to this citizen and this draft.
+
+- `NotOnboardedPaymentGate` is the default everywhere: every submit is refused with a citizen-safe 503 and nothing is
+  written.
+- `StandInPaymentGate` exists only while `CITIZEN_PAYMENT_STAND_IN=true`. The chart sets that in AAT (and so in a Jenkins
+  preview) and nowhere else; `DeploymentChartConformanceTest` fails any other values file that sets it. It reads a payment
+  recorded for a (citizen, draft) pair in `StandInPayments` (memory, per pod), so there is no free-text reference a tester
+  can use against someone else's draft. The case's payment evidence is flagged `payment_stand_in`.
+  Nothing in the deployed service calls `StandInPayments.record` yet (plan decision 12 allows a test helper or a later
+  stand-in-only setup endpoint), so in a deployed AAT pod every submit is refused with 402 until such a path is added.
+- Prod stays off: creation is disabled and no real gate exists. Re-enabling needs Steve, the serial range deployed and a
+  real `PaymentGate`.
+
+## The confirmation email
+
+Its own ledger, `deedpoll_citizen_confirmation`, beside `deedpoll_master_email`; not `EmailTemplate`, so it is in no
+case history, Email tab, selectable type or published spec. One row per case. It is sent to the correspondence email in
+the draft's answers, read from the case at send time (the row holds no address), so a retry after a caseworker edits the case's email goes to the new address. Template id
+`NOTIFY_TEMPLATE_CITIZEN_CONFIRMATION` (`DEED_POLL_PLACEHOLDER` until provisioned: the row is written `Skipped`, so
+provisioning later never sends a backlog). Personalisation is `reference` and `applicant_name`. An unknown outcome is
+never resent (ADR-0007). No case note is written for it. Suggested template text:
+
+> Your application to change your name by deed poll has been received. Your reference number is ((reference)). Keep it in
+> case you need to contact us. We will check your application and contact you at this address if we need anything else.
+
+A timer drains the ledger: `CITIZEN_CONFIRMATION_DRAIN_ENABLED` (default true, off in the Jenkins preview) every
+`CITIZEN_CONFIRMATION_DRAIN_INTERVAL` (`PT1M`). The submit itself drains at most three rows on its own thread.
+
+## What web must change
+
+Pay before submitting (today web submits, then asks for the fee, then pays, against the mock), apply the same
+completeness check before sending the citizen to pay, and handle 400 (fields), 402 (no acceptable payment), 404 (unknown, expired or another citizen's draft), 409 `PAYMENT_ALREADY_USED`, and 503 (creation off or gate not onboarded). A replay answers 200.
+
+## Still needed outside this repo
+
+- deed-poll-web: the pay-then-submit order above.
+- GOV.UK Pay onboarding, the fee, and a real `PaymentGate`.
+- The Notify template text and its id in each environment's flux.

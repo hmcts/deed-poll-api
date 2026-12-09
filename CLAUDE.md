@@ -49,9 +49,9 @@ api/caseworker/{controller,dto}   the caseworker HTTP surface — 35 operations 
                                   route; counted apart as DOCUMENT_DELETION_PATHS)
 api/judicial/{controller,dto}     the judicial surface — 8 operations, keyed on the referral, never on the case,
                                   plus its own document preview (counted apart with the caseworker one)
-api/citizen/{controller,dto}      the citizen's draft applications (5 operations under /citizen/applications), for
+api/citizen/{controller,dto}      the citizen's draft applications (6 operations under /citizen/applications: five draft ones and submit), for
                                   deed-poll-web only, behind citizenFilterChain (S2S plus the citizen's own bearer)
-domain/citizen                    CitizenCaller (the uid), the draft service and schemas, CitizenDraftExpiry — NOT a port
+domain/citizen                    CitizenCaller (the uid), the draft service and schemas, CitizenDraftExpiry, CitizenSubmitService, CitizenApplicationMapper, the PaymentGate seam, CitizenConfirmation* — NOT a port
 api/caller/{controller,dto}       GET /me, the caller's own areas and capabilities — outside both staff areas,
                                   because a caller with no deed-poll role must be told so rather than refused
 domain/{deedpoll,notes,witnesses,documents}   the ported specification layer
@@ -216,6 +216,21 @@ alone or a bearer for another client is 401; another service is 403. No role is 
 - **Published** under `CitizenAuthorization` (the citizen's bearer) and `ServiceAuthorization` together, by
   `OpenAPICitizenSecurity`. See `docs/plans/completed/20261019-citizen-s2s-gate.md` and
   `docs/plans/20261202-citizen-2a-api-drafts.md`.
+
+### Citizen submit turns a paid draft into a case (plan 20261207; `docs/CITIZEN-SUBMIT.md`)
+
+`POST /citizen/applications/{id}/submit` checks in a fixed order: owner-scoped draft lock, replay (200 with the existing
+reference, no payment re-check), creation switch (503 before anything is allocated), mapping, correspondence email and
+completeness (400, field names only), `PaymentGate`, then one transaction (case, V62 `deedpoll_citizen_submission`, draft
+marked submitted, V63 confirmation row). `CcdLinkOnCreate` and the confirmation drain run after commit, outside any
+transaction, and never change the answer.
+- **`PaymentGate` is the only evidence of payment**; a request never carries one. The default `NotOnboardedPaymentGate`
+  refuses everything. `CITIZEN_PAYMENT_STAND_IN` selects a non-production stand-in and the chart sets it in AAT only;
+  never set it elsewhere (`DeploymentChartConformanceTest`).
+- **The draft-to-case link is the submission row, not the draft**, so draft expiry cannot lose it; it goes with the case.
+- **The confirmation is not an `EmailTemplate`** and is not in `deedpoll_notification`: it has its own ledger
+  (`deedpoll_citizen_confirmation`), is skipped while its template is unprovisioned, and writes no case note.
+- The journey-to-column table is `docs/CITIZEN-ANSWER-MAPPING.md`, pinned to the vendored journey field list.
 
 ## Rules that break things silently if ignored
 

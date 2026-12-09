@@ -295,7 +295,8 @@ class DeploymentChartConformanceTest {
         Map<String, Object> environment = (Map<String, Object>) java.get("environment");
         assertThat(environment)
             .containsEntry("REFERRAL_UNASSIGN_ENABLED", "false")
-            .containsEntry("MASTER_EMAILS_ENABLED", "false");
+            .containsEntry("MASTER_EMAILS_ENABLED", "false")
+            .containsEntry("CITIZEN_CONFIRMATION_DRAIN_ENABLED", "false");
     }
 
     @SuppressWarnings("unchecked")
@@ -351,6 +352,21 @@ class DeploymentChartConformanceTest {
     private static String groovyString(String jenkinsfile, String name) {
         return firstGroup(Pattern.compile("def\\s+" + name + "\\s*=\\s*\"([^\"]+)\""), jenkinsfile,
             "Jenkinsfile_CNP declares no " + name);
+    }
+
+    @Test
+    @DisplayName("the payment stand-in is on in AAT (and so a preview) only: never prod, demo or ithc")
+    void paymentStandInIsAatOnly() throws IOException {
+        assertThat(environment()).containsEntry("CITIZEN_PAYMENT_STAND_IN",
+            "{{ if eq .Values.global.environment `aat` }}true{{ else }}false{{ end }}");
+        assertThat(read(APPLICATION_YAML)).contains("stand-in: ${CITIZEN_PAYMENT_STAND_IN:false}");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"values.aat.template.yaml", "values.preview.template.yaml"})
+    @DisplayName("no override template sets the payment stand-in: values.yaml's one expression is the only place")
+    void noOverrideTemplateSetsThePaymentStandIn(String file) throws IOException {
+        assertThat(read(CHART_DIR.resolve(file))).doesNotContain("CITIZEN_PAYMENT_STAND_IN");
     }
 
     private static String firstGroup(Pattern pattern, String haystack, String describeFailure) {
