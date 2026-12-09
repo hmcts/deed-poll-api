@@ -168,7 +168,7 @@ class CitizenConfirmationTest extends CitizenSubmitTestBase {
 
         assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_notification", Integer.class)).isZero();
         List<String> keys = Arrays.stream(EmailTemplate.values()).map(EmailTemplate::key).toList();
-        assertThat(keys).doesNotContain(CitizenConfirmationTransactions.TEMPLATE_KEY);
+        assertThat(keys).isNotEmpty().doesNotContain(CitizenConfirmationTransactions.TEMPLATE_KEY);
     }
 
     @Test
