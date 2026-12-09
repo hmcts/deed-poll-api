@@ -34,7 +34,7 @@ class PaymentGateTest {
 
     @Test
     void recordedSuccessfulPaymentIsVerifiedAndLabelledAStandIn() {
-        payments.record("uid-1", DRAFT, paid("pay-ref-1234"));
+        payments.recordPayment("uid-1", DRAFT, paid("pay-ref-1234"));
 
         VerifiedPayment verified = gate.verify("uid-1", DRAFT);
 
@@ -52,7 +52,7 @@ class PaymentGateTest {
 
     @Test
     void paymentRecordedForAnotherCitizenOrAnotherDraftIsNotThisOnes() {
-        payments.record("uid-1", DRAFT, paid("pay-ref-1234"));
+        payments.recordPayment("uid-1", DRAFT, paid("pay-ref-1234"));
 
         refused("uid-2", DRAFT, PaymentRefusedException.Reason.NO_PAYMENT);
         refused("uid-1", UUID.randomUUID(), PaymentRefusedException.Reason.NO_PAYMENT);
@@ -60,20 +60,20 @@ class PaymentGateTest {
 
     @Test
     void anUnsuccessfulPaymentIsRefused() {
-        payments.record("uid-1", DRAFT,
+        payments.recordPayment("uid-1", DRAFT,
             new StandInPayments.Recorded("r-1", false, StandInPaymentGate.STAND_IN_FEE_PENCE, "GBP", TAKEN));
         refused("uid-1", DRAFT, PaymentRefusedException.Reason.NOT_SUCCESSFUL);
     }
 
     @Test
     void wrongAmountIsRefused() {
-        payments.record("uid-1", DRAFT, new StandInPayments.Recorded("r-1", true, 1, "GBP", TAKEN));
+        payments.recordPayment("uid-1", DRAFT, new StandInPayments.Recorded("r-1", true, 1, "GBP", TAKEN));
         refused("uid-1", DRAFT, PaymentRefusedException.Reason.WRONG_AMOUNT);
     }
 
     @Test
     void wrongCurrencyIsRefused() {
-        payments.record("uid-1", DRAFT, new StandInPayments.Recorded("r-1", true,
+        payments.recordPayment("uid-1", DRAFT, new StandInPayments.Recorded("r-1", true,
             StandInPaymentGate.STAND_IN_FEE_PENCE, "EUR", TAKEN));
         refused("uid-1", DRAFT, PaymentRefusedException.Reason.WRONG_CURRENCY);
     }
@@ -89,7 +89,9 @@ class PaymentGateTest {
 
     @Test
     void theNotOnboardedGateRefusesEverySubmit() {
-        assertThatThrownBy(() -> new NotOnboardedPaymentGate().verify("uid-1", DRAFT))
+        NotOnboardedPaymentGate gate = new NotOnboardedPaymentGate();
+
+        assertThatThrownBy(() -> gate.verify("uid-1", DRAFT))
             .isInstanceOf(PaymentGateUnavailableException.class);
     }
 

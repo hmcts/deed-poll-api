@@ -70,7 +70,7 @@ class CitizenSubmitControllerTest extends CitizenSubmitTestBase {
     }
 
     private void pay(UUID draft, String reference) {
-        payments.record(uid, draft, new StandInPayments.Recorded(reference, true,
+        payments.recordPayment(uid, draft, new StandInPayments.Recorded(reference, true,
             StandInPaymentGate.STAND_IN_FEE_PENCE, "GBP", Instant.parse("2026-12-07T10:00:00Z")));
     }
 
@@ -92,15 +92,15 @@ class CitizenSubmitControllerTest extends CitizenSubmitTestBase {
         assertThat(cases()).isEqualTo(1);
         var row = jdbc.queryForMap("SELECT \"displayReference\", \"state\"::text AS state, "
             + "\"postCounter\"::text AS pc, \"createdBy\", \"applicantEmail\" FROM deedpoll_deedpoll");
-        assertThat(row.get("displayReference")).isEqualTo(reference);
-        assertThat(row.get("pc")).isEqualTo("Online");
-        assertThat(row.get("createdBy")).isEqualTo("Citizen");
+        assertThat(row).containsEntry("displayReference", reference);
+        assertThat(row).containsEntry("pc", "Online");
+        assertThat(row).containsEntry("createdBy", "Citizen");
         var evidence = jdbc.queryForMap("SELECT * FROM deedpoll_citizen_submission");
-        assertThat(evidence.get("payment_reference")).isEqualTo("stand-in-0001");
-        assertThat(evidence.get("payment_amount_pence")).isEqualTo((long) StandInPaymentGate.STAND_IN_FEE_PENCE);
-        assertThat(evidence.get("payment_stand_in")).isEqualTo(true);
-        assertThat(evidence.get("origin")).isEqualTo("Online");
-        assertThat(evidence.get("reference")).isEqualTo(reference);
+        assertThat(evidence).containsEntry("payment_reference", "stand-in-0001");
+        assertThat(evidence).containsEntry("payment_amount_pence", (long) StandInPaymentGate.STAND_IN_FEE_PENCE);
+        assertThat(evidence).containsEntry("payment_stand_in", true);
+        assertThat(evidence).containsEntry("origin", "Online");
+        assertThat(evidence).containsEntry("reference", reference);
 
         // The draft is hidden from the citizen once submitted, and no longer counts towards their drafts.
         mvc.perform(as(get(PATH + "/" + draft))).andExpect(status().isNotFound());
@@ -153,7 +153,7 @@ class CitizenSubmitControllerTest extends CitizenSubmitTestBase {
     @DisplayName("a payment recorded for another citizen's draft is not this one's")
     void anotherCitizensPayment() throws Exception {
         UUID draft = createDraft(completeAnswers());
-        payments.record("someone-else", draft, new StandInPayments.Recorded("stand-in-0004", true,
+        payments.recordPayment("someone-else", draft, new StandInPayments.Recorded("stand-in-0004", true,
             StandInPaymentGate.STAND_IN_FEE_PENCE, "GBP", Instant.now()));
 
         submit(draft, 402);
@@ -246,7 +246,7 @@ class CitizenSubmitControllerTest extends CitizenSubmitTestBase {
         UUID one = createDraft(completeAnswers());
         UUID two = createDraft(completeAnswers());
         pay(one, "stand-in-0009");
-        payments.record(uid, two, new StandInPayments.Recorded("stand-in-0009", true,
+        payments.recordPayment(uid, two, new StandInPayments.Recorded("stand-in-0009", true,
             StandInPaymentGate.STAND_IN_FEE_PENCE, "GBP", Instant.now()));
 
         List<String> outcomes = race(List.of(() -> outcome(one), () -> outcome(two)));

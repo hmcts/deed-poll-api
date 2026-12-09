@@ -85,24 +85,23 @@ public class CitizenApplicationController {
             + "payment is asked about. 402: no acceptable payment was found. 404: not the caller's draft, or "
             + "unknown. 409: STALE_REVISION (saved while submitting) or PAYMENT_ALREADY_USED. 503: online "
             + "applications are not open in this environment.")
-    @io.swagger.v3.oas.annotations.responses.ApiResponses({
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201",
-            description = "The application became a case; the body carries its reference."),
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
-            description = "The draft was already submitted; the same reference, nothing created."),
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
-            description = "The application is incomplete or invalid; the errors name journey fields only."),
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "402",
-            description = "No acceptable payment was found for this citizen and draft."),
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
-            description = "Another citizen's, an expired or an unknown draft that was never submitted."),
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201",
+            description = "The application became a case; the body carries its reference.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
+            description = "The draft was already submitted; the same reference, nothing created.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+            description = "The application is incomplete or invalid; the errors name journey fields only.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "402",
+            description = "No acceptable payment was found for this citizen and draft.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+            description = "Another citizen's, an expired or an unknown draft that was never submitted.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
             description = "STALE_REVISION or PAYMENT_ALREADY_USED.",
             content = @io.swagger.v3.oas.annotations.media.Content(
                 schema = @io.swagger.v3.oas.annotations.media.Schema(
-                    implementation = uk.gov.hmcts.reform.deedpoll.api.citizen.dto.DraftError.class))),
-        @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503",
-            description = "Online applications cannot be submitted in this environment yet.")})
+                    implementation = uk.gov.hmcts.reform.deedpoll.api.citizen.dto.DraftError.class)))
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "503",
+            description = "Online applications cannot be submitted in this environment yet.")
     @PostMapping("/{id}/submit")
     public ResponseEntity<SubmitApplicationResponse> submit(@PathVariable String id) {
         CitizenSubmitService.Submitted answer = submits.submit(CitizenCallers.required(), parse(id));

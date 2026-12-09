@@ -74,7 +74,7 @@ class CitizenConfirmationUnprovisionedTest extends CitizenSubmitTestBase {
     void skipped() throws Exception {
         assertThat(transactions.isProvisioned()).isFalse();
         UUID draft = createDraft(completeAnswers());
-        payments.record(uid, draft, new StandInPayments.Recorded("stand-in-0201", true,
+        payments.recordPayment(uid, draft, new StandInPayments.Recorded("stand-in-0201", true,
             StandInPaymentGate.STAND_IN_FEE_PENCE, "GBP", Instant.parse("2026-12-07T10:00:00Z")));
 
         mvc.perform(as(post(PATH + "/" + draft + "/submit"))).andExpect(status().isCreated());
