@@ -9,7 +9,11 @@ public class PaymentRefusedException extends RuntimeException {
     /** Why a payment was refused. */
     public enum Reason {
         NO_PAYMENT,
+        /** The payment has not finished: the citizen may still be paying. Not a failure. */
+        IN_PROGRESS,
         NOT_SUCCESSFUL,
+        /** The provider answered for a payment other than the one stored for this draft. */
+        OTHER_PAYMENT,
         WRONG_AMOUNT,
         WRONG_CURRENCY
     }

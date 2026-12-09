@@ -311,10 +311,10 @@ deedpoll:
   # Empty is local only when CLUSTER_NAME is absent. Deployed filesystem storage uses a strict allowlist.
   environment-name: ${ENVIRONMENT_NAME:}
   citizen:
-    # The payment gate a citizen's submit asks (PaymentGate, plan 20261207). False, the default everywhere, selects
-    # NotOnboardedPaymentGate, which refuses every submit with a 503 until GOV.UK Pay is onboarded. True selects a
-    # NON-PRODUCTION stand-in: the chart sets it in AAT and preview only, and DeploymentChartConformanceTest fails the
-    # build if any other values file does. Never set it in prod.
+    # The payment gate a citizen's submit asks (PaymentGate; PaymentGateChoice, plan 20261208 decision 8). True selects
+    # a NON-PRODUCTION stand-in: the chart sets it false everywhere, and DeploymentChartConformanceTest fails the
+    # build if a values file changes that. Never set it in prod. Otherwise a GOV.UK Pay key (deedpoll.govuk-pay.api-key
+    # below) selects GovUkPayPaymentGate, and with neither NotOnboardedPaymentGate refuses every submit with a 503.
     payment:
       stand-in: ${CITIZEN_PAYMENT_STAND_IN:false}
     # The confirmation email's ledger drain (plan 20261207, Task 4), beside the drain each submit runs after commit.
@@ -329,6 +329,17 @@ deedpoll:
       enabled: ${CITIZEN_DRAFT_EXPIRY_ENABLED:true}
       interval: ${CITIZEN_DRAFT_EXPIRY_INTERVAL:PT15M}
       batch-size: ${CITIZEN_DRAFT_EXPIRY_BATCH_SIZE:100}
+  # GOV.UK Pay's public API, which a citizen's fee is paid through directly (plan 20261208; no CFT Fees & Pay). One URL
+  # serves sandbox and live: the key chooses the account, so GOVUK_PAY_API_KEY (from the vault, sandbox outside prod)
+  # is the only difference. No key, the default, means the client sends nothing. The return URL is deed-poll-web's
+  # page GOV.UK Pay sends the citizen back to, built into each payment here and never taken from a request; empty
+  # means no payment can be started. Timeouts are bounded by GovUkPayProperties (1-10 s connect, 1-30 s read).
+  govuk-pay:
+    url: ${GOVUK_PAY_URL:https://publicapi.payments.service.gov.uk}
+    api-key: ${GOVUK_PAY_API_KEY:}
+    return-url: ${CITIZEN_PAYMENT_RETURN_URL:}
+    connect-timeout: ${GOVUK_PAY_CONNECT_TIMEOUT:PT5S}
+    read-timeout: ${GOVUK_PAY_READ_TIMEOUT:PT10S}
   deletion:
     # The application deletion worker (DeletionCleanup, plan 20261118-dm-application-deletion): it removes a deleted
     # application's filesystem documents and follows its CCD case's disposal. Off until the rollout evidence is

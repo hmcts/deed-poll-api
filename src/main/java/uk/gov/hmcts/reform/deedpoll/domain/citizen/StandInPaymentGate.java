@@ -2,19 +2,20 @@ package uk.gov.hmcts.reform.deedpoll.domain.citizen;
 
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Component;
 
 import java.util.UUID;
 
 /**
  * A NON-PRODUCTION stand-in for GOV.UK Pay, present only while {@code deedpoll.citizen.payment.stand-in=true}
- * ({@code CITIZEN_PAYMENT_STAND_IN}; the chart sets it in AAT and preview only, and a test fails the build if any other
- * values file does). It applies {@link PaymentGate}'s whole contract to a payment recorded in {@link StandInPayments}
- * for this citizen and draft, against a fixed placeholder fee, so a tester cannot invent evidence for another draft.
+ * ({@code CITIZEN_PAYMENT_STAND_IN}; the chart sets it false everywhere, and a test fails the build if a
+ * values file changes that). It applies {@link PaymentGate}'s whole contract to a payment recorded in
+ * {@link StandInPayments} for this citizen and draft, against a fixed placeholder fee, so a tester cannot invent
+ * evidence for another draft.
  */
 @Component
-@ConditionalOnProperty(name = "deedpoll.citizen.payment.stand-in", havingValue = "true")
+@Conditional(PaymentGateChoice.StandInChosen.class)
 public class StandInPaymentGate implements PaymentGate {
 
     /** The stand-in's fee, in pence. A placeholder: the real fee is not decided here. */

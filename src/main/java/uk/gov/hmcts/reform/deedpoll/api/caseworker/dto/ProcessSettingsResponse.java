@@ -30,6 +30,9 @@ public record ProcessSettingsResponse(
     @Schema(description = "How long a citizen's saved draft application is kept after its last save, in days."
         + " A change applies only to drafts saved after it.",
         minimum = "1", maximum = "90", format = "int32") int draftRetentionDays,
+    @Schema(description = "The citizen's application fee, in whole pence. Null until a Delivery Manager sets it;"
+        + " while it is null no citizen can start a payment. A change applies only to payments started after it.",
+        nullable = true, minimum = "1", maximum = "100000", format = "int32") Integer feeAmountPence,
     int revision,
     @Schema(nullable = true) LocalDateTime updatedAt,
     @Schema(nullable = true) String updatedBy) {
@@ -40,7 +43,7 @@ public record ProcessSettingsResponse(
             ProcessSettingsTimes.format(settings.morningWindowEnd()),
             ProcessSettingsTimes.format(settings.afternoonWindowStart()),
             ProcessSettingsTimes.format(settings.afternoonWindowEnd()), settings.deletionGraceDays(),
-            settings.draftRetentionDays(), settings.revision(), settings.updatedAt(),
+            settings.draftRetentionDays(), settings.feeAmountPence(), settings.revision(), settings.updatedAt(),
             settings.updatedBy());
     }
 }

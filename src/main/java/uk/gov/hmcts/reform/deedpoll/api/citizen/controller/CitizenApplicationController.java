@@ -110,7 +110,7 @@ public class CitizenApplicationController {
     }
 
     /** An id that is not a UUID can name no draft: the same 404, not a 400 that says which ids exist. */
-    private static UUID parse(String id) {
+    static UUID parse(String id) {
         try {
             return UUID.fromString(id);
         } catch (IllegalArgumentException notAnId) {

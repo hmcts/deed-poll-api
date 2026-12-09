@@ -1,6 +1,6 @@
 package uk.gov.hmcts.reform.deedpoll.domain.citizen;
 
-import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.context.annotation.Conditional;
 import org.springframework.stereotype.Component;
 
 import java.time.Instant;
@@ -13,10 +13,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * The stand-in's recorded payments, in memory and per pod, keyed on a citizen and a draft so a recorded payment can be
  * read only for the draft it was recorded for. There is no free-text reference a tester can present for someone else's
  * draft: a payment is recorded for a (citizen, draft) pair through {@link #record}, which a test helper or a
- * stand-in-only setup path calls. The bean exists only while the stand-in property is true.
+ * stand-in-only setup path calls. The bean exists only while {@link PaymentGateChoice} chooses the stand-in.
  */
 @Component
-@ConditionalOnProperty(name = "deedpoll.citizen.payment.stand-in", havingValue = "true")
+@Conditional(PaymentGateChoice.StandInChosen.class)
 public class StandInPayments {
 
     /** A payment as the stand-in's provider would have reported it. */

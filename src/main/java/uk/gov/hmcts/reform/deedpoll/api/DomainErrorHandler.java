@@ -26,6 +26,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.NotFoundError;
 import uk.gov.hmcts.reform.deedpoll.domain.UnauthorizedError;
 import uk.gov.hmcts.reform.deedpoll.domain.UpstreamFailureError;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenDraftConflictError;
+import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenPaymentUnavailableError;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenSubmitUnavailableError;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.PaymentGateUnavailableException;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.PaymentRefusedException;
@@ -220,6 +221,13 @@ public class DomainErrorHandler {
     public ResponseEntity<ApiError> submitUnavailable(RuntimeException error) {
         return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).cacheControl(CacheControl.noStore())
             .body(ApiError.of(CitizenSubmitUnavailableError.WORDS));
+    }
+
+    /** A payment that cannot be started or read now: 503, the one fixed sentence, never why. */
+    @ExceptionHandler(CitizenPaymentUnavailableError.class)
+    public ResponseEntity<ApiError> paymentUnavailable(CitizenPaymentUnavailableError error) {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).cacheControl(CacheControl.noStore())
+            .body(ApiError.of(CitizenPaymentUnavailableError.WORDS));
     }
 
     @ExceptionHandler(ConflictError.class)

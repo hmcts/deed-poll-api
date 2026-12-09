@@ -355,10 +355,9 @@ class DeploymentChartConformanceTest {
     }
 
     @Test
-    @DisplayName("the payment stand-in is on in AAT (and so a preview) only: never prod, demo or ithc")
-    void paymentStandInIsAatOnly() throws IOException {
-        assertThat(environment()).containsEntry("CITIZEN_PAYMENT_STAND_IN",
-            "{{ if eq .Values.global.environment `aat` }}true{{ else }}false{{ end }}");
+    @DisplayName("the payment stand-in is off in every environment the chart deploys to")
+    void paymentStandInIsOffEverywhere() throws IOException {
+        assertThat(environment()).containsEntry("CITIZEN_PAYMENT_STAND_IN", "false");
         assertThat(read(APPLICATION_YAML)).contains("stand-in: ${CITIZEN_PAYMENT_STAND_IN:false}");
     }
 
@@ -367,6 +366,30 @@ class DeploymentChartConformanceTest {
     @DisplayName("no override template sets the payment stand-in: values.yaml's one expression is the only place")
     void noOverrideTemplateSetsThePaymentStandIn(String file) throws IOException {
         assertThat(read(CHART_DIR.resolve(file))).doesNotContain("CITIZEN_PAYMENT_STAND_IN");
+    }
+
+    @Test
+    @DisplayName("the GOV.UK Pay key arrives only from the vault, and application.yaml defaults it to nothing")
+    void govUkPayKeyComesFromTheVaultOnly() throws IOException {
+        assertThat(aliasOf("deed-poll", "govuk-pay-api-key")).isEqualTo("GOVUK_PAY_API_KEY");
+        assertThat(environment()).doesNotContainKey("GOVUK_PAY_API_KEY");
+        assertThat(read(APPLICATION_YAML)).contains("api-key: ${GOVUK_PAY_API_KEY:}");
+    }
+
+    @Test
+    @DisplayName("GOV.UK Pay's return URL is web's page outside prod, and empty in prod")
+    void govUkPayReturnUrlIsEmptyInProd() throws IOException {
+        assertThat(environment()).containsEntry("CITIZEN_PAYMENT_RETURN_URL",
+            "{{ if eq .Values.global.environment `prod` }}{{ else }}https://deed-poll-web.{{ .Values.global.environment "
+                + "}}.platform.hmcts.net/payment/return{{ end }}");
+        assertThat(environment()).containsEntry("GOVUK_PAY_URL", "https://publicapi.payments.service.gov.uk");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"values.aat.template.yaml", "values.preview.template.yaml"})
+    @DisplayName("no override template sets a GOV.UK Pay value: values.yaml is the only place")
+    void noOverrideTemplateSetsGovUkPay(String file) throws IOException {
+        assertThat(read(CHART_DIR.resolve(file))).doesNotContain("GOVUK_PAY", "CITIZEN_PAYMENT_RETURN_URL");
     }
 
     private static String firstGroup(Pattern pattern, String haystack, String describeFailure) {

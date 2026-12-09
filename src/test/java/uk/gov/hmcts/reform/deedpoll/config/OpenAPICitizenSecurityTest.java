@@ -36,7 +36,7 @@ class OpenAPICitizenSecurityTest extends AbstractPostgresContainerTest {
     }
 
     @Test
-    @DisplayName("the six citizen operations need CitizenAuthorization and ServiceAuthorization together")
+    @DisplayName("the eight citizen operations need CitizenAuthorization and ServiceAuthorization together")
     void citizenOperationsNeedBothCredentials() throws Exception {
         JsonNode document = document();
         List<String> published = new ArrayList<>();
@@ -58,12 +58,21 @@ class OpenAPICitizenSecurityTest extends AbstractPostgresContainerTest {
         }
         assertThat(published).containsExactlyInAnyOrder("POST /citizen/applications", "GET /citizen/applications",
             "GET /citizen/applications/{id}", "PATCH /citizen/applications/{id}",
-            "DELETE /citizen/applications/{id}", "POST /citizen/applications/{id}/submit");
+            "DELETE /citizen/applications/{id}", "POST /citizen/applications/{id}/submit",
+            "POST /citizen/applications/{id}/payment", "GET /citizen/applications/{id}/payment");
 
         JsonNode submit = document.path("paths").path("/citizen/applications/{id}/submit").path("post");
         for (String code : List.of("200", "201", "400", "402", "404", "409", "503")) {
             assertThat(submit.path("responses").has(code)).as("submit publishes " + code).isTrue();
         }
+        JsonNode payment = document.path("paths").path("/citizen/applications/{id}/payment");
+        for (String code : List.of("200", "201", "404", "503")) {
+            assertThat(payment.path("post").path("responses").has(code)).as("start publishes " + code).isTrue();
+        }
+        for (String code : List.of("200", "404", "503")) {
+            assertThat(payment.path("get").path("responses").has(code)).as("status publishes " + code).isTrue();
+        }
+        assertThat(payment.path("post").has("requestBody")).as("start takes no body").isFalse();
 
         JsonNode schemes = document.path("components").path("securitySchemes");
         assertThat(schemes.path("CitizenAuthorization").path("scheme").asText()).isEqualTo("bearer");

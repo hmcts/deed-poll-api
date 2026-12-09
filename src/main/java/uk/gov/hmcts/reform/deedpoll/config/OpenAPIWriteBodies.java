@@ -239,6 +239,11 @@ public class OpenAPIWriteBodies {
             "How long a confirmed application deletion can still be restored by a Delivery Manager, in whole days,"
                 + " from 1 to 90. A change applies only to deletions confirmed after it. Optional; absent leaves it"
                 + " unchanged, null is refused."));
+        settings.addProperty(ProcessSettings.FEE_AMOUNT_PENCE, wholeNumber(
+            ProcessSettingsService.MIN_FEE_AMOUNT_PENCE, ProcessSettingsService.MAX_FEE_AMOUNT_PENCE,
+            "The citizen's application fee, in whole pence, from 1 to 100000. Unset until a Delivery Manager sets it,"
+                + " and once set it cannot be unset. A change applies only to payments started after it. Optional;"
+                + " absent leaves it unchanged, null is refused."));
         settings.addProperty(ProcessSettings.DRAFT_RETENTION_DAYS, wholeNumber(
             ProcessSettingsService.MIN_DRAFT_RETENTION_DAYS, ProcessSettingsService.MAX_DRAFT_RETENTION_DAYS,
             "How long a citizen's saved draft application is kept after its last save, in whole days, from 1 to 90."

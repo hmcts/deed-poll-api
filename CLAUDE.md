@@ -49,17 +49,21 @@ api/caseworker/{controller,dto}   the caseworker HTTP surface — 35 operations 
                                   route; counted apart as DOCUMENT_DELETION_PATHS)
 api/judicial/{controller,dto}     the judicial surface — 8 operations, keyed on the referral, never on the case,
                                   plus its own document preview (counted apart with the caseworker one)
-api/citizen/{controller,dto}      the citizen's draft applications (6 operations under /citizen/applications: five draft ones and submit), for
+api/citizen/{controller,dto}      the citizen's draft applications (8 operations under /citizen/applications: five draft ones, submit, and
+                                  POST/GET …/{id}/payment), for
                                   deed-poll-web only, behind citizenFilterChain (S2S plus the citizen's own bearer)
-domain/citizen                    CitizenCaller (the uid), the draft service and schemas, CitizenDraftExpiry, CitizenSubmitService, CitizenApplicationMapper, the PaymentGate seam, CitizenConfirmation* — NOT a port
+domain/citizen                    CitizenCaller (the uid), the draft service and schemas, CitizenDraftExpiry, CitizenSubmitService, CitizenApplicationMapper, the PaymentGate seam (PaymentGateChoice, GovUkPayPaymentGate), CitizenPaymentService, CitizenConfirmation* — NOT a port
+govukpay/                         the GOV.UK Pay public API client (create and get a payment): key, URL, return URL and bounded
+                                  timeouts in GovUkPayProperties — NOT a port
 api/caller/{controller,dto}       GET /me, the caller's own areas and capabilities — outside both staff areas,
                                   because a caller with no deed-poll role must be told so rather than refused
 domain/{deedpoll,notes,witnesses,documents}   the ported specification layer
 domain/savedqueries               saved and shared case-list queries — NOT a port, no reference to compare
 domain/referrals                  referrals to the judiciary and the applicant's confirmation — NOT a port
-domain/settings                   the Delivery Manager's process settings (V40, extended by V42): the processing
-                                  window, reminder interval, window cap and two referral windows, plus the
-                                  England and Wales bank holidays (BankHolidays.isWorkingDay) — NOT a port
+domain/settings                   the Delivery Manager's process settings (V40, extended by V42 and later): the
+                                  processing window, reminder interval, window cap and two referral windows, the
+                                  citizen fee (V64), plus the England and Wales bank holidays
+                                  (BankHolidays.isWorkingDay) — NOT a port
 domain/masters                    the Masters list (V42) a Delivery Manager keeps, linked to IDAM by email on a
                                   judge's first judicial request (config/MasterLinking), and the Masters' sent and
                                   reminder emails with their ledger (V44) — NOT a port
@@ -212,7 +216,9 @@ alone or a bearer for another client is 401; another service is 403. No role is 
   `RATE_LIMIT_MODE`. `RateLimitFilter` stays on `securityFilterChain` only and never matches a citizen route.
 - **Audit**: `CITIZEN_DRAFT_CREATED` (field names of the first page) and `CITIZEN_DRAFT_DELETED` under
   `AuditActor.citizen(uid)` (the `uid`, the fixed name "Citizen"), `CITIZEN_DRAFT_EXPIRED` under the system actor. No
-  answer value is ever written; a page save is not audited (`save_count` counts them).
+  answer value is ever written; a page save is not audited (`save_count` counts them). `CITIZEN_PAYMENT_STARTED`, under
+  the citizen, records the field name and allowlisted detail `amountPence` only: never the payment id, reference or
+  `nextUrl`.
 - **Published** under `CitizenAuthorization` (the citizen's bearer) and `ServiceAuthorization` together, by
   `OpenAPICitizenSecurity`. See `docs/plans/completed/20261019-citizen-s2s-gate.md` and
   `docs/plans/20261202-citizen-2a-api-drafts.md`.
@@ -224,13 +230,37 @@ reference, no payment re-check), creation switch (503 before anything is allocat
 completeness (400, field names only), `PaymentGate`, then one transaction (case, V62 `deedpoll_citizen_submission`, draft
 marked submitted, V63 confirmation row). `CcdLinkOnCreate` and the confirmation drain run after commit, outside any
 transaction, and never change the answer.
-- **`PaymentGate` is the only evidence of payment**; a request never carries one. The default `NotOnboardedPaymentGate`
-  refuses everything. `CITIZEN_PAYMENT_STAND_IN` selects a non-production stand-in and the chart sets it in AAT only;
-  never set it elsewhere (`DeploymentChartConformanceTest`).
+- **`PaymentGate` is the only evidence of payment**; a request never carries one. `PaymentGateChoice` picks one gate,
+  failing closed: the stand-in only when `CITIZEN_PAYMENT_STAND_IN` is exactly true (tests and local; the chart sets it
+  `false` everywhere, `DeploymentChartConformanceTest`), else `GovUkPayPaymentGate` when
+  `GOVUK_PAY_API_KEY` is not blank, else `NotOnboardedPaymentGate`, which refuses everything.
 - **The draft-to-case link is the submission row, not the draft**, so draft expiry cannot lose it; it goes with the case.
 - **The confirmation is not an `EmailTemplate`** and is not in `deedpoll_notification`: it has its own ledger
   (`deedpoll_citizen_confirmation`), is skipped while its template is unprovisioned, and writes no case note.
 - The journey-to-column table is `docs/CITIZEN-ANSWER-MAPPING.md`, pinned to the vendored journey field list.
+
+### Citizen payment is GOV.UK Pay direct, polled (plan 20261208; `docs/CITIZEN-PAYMENT.md`)
+
+No CFT Fees & Pay and no webhook. `POST /citizen/applications/{id}/payment` starts a payment and
+`GET …/payment` reads one; the api holds the key, and web holds none.
+- **The fee is the Delivery Manager's `feeAmountPence`** (V64, 1–100,000 pence, NULL until set: start is a 503 and nothing
+  reaches GOV.UK Pay). **It is frozen onto each payment** (V65's `amount_pence`) and the gate compares GOV.UK Pay's
+  amount with that, never with the current setting.
+- **The gate asks GOV.UK Pay at submit**: the stored id and the stored reference, `success`, the frozen amount. The stored
+  `status` is a convenience and is never evidence. A 404 from GOV.UK Pay is 503, not "unpaid" (the key changed). At most one
+  read retry, only on no answer or a 5xx.
+- **A create is sent at most once and never retried.** A `creating` claim is committed first, and V65's partial unique
+  index allows one per draft. Start is idempotent per draft: not finished answers the same `nextUrl`, `success` answers
+  paid, and only `failed`/`cancelled`/`error` is replaced. An unknown status is never replaced.
+- **Nothing from a request reaches GOV.UK Pay**: the reference is random (`DP-` + 20 hex digits), the description is
+  fixed, the return URL is `CITIZEN_PAYMENT_RETURN_URL` + `/{draftId}`.
+- **Money taken never loses its draft.** `CitizenApplicationRepository.HOLDS_MONEY` keeps an unsubmitted draft from
+  expiry unless its payment is known to have ended unpaid, and `ExpiredDraftPayments` refreshes up to 25 a run. V65 has
+  **no foreign key** to the draft, so a deleted draft leaves its payment rows; never add a cascade.
+- **Never log, audit or put in an error** the key, `nextUrl`, a response body, the `uid` or an email; a payment id only as
+  its last four (`GovUkPayment.lastFour`). `GovUkPayProperties.toString` hides the key. Tests use WireMock only.
+- **The chart mounts `govuk-pay-api-key` in aat, demo and ithc**, so that vault secret must exist before the chart deploys
+  there. Prod's Flux list omits it, so prod mounts no key and stays fail-closed.
 
 ## Rules that break things silently if ignored
 
@@ -738,7 +768,7 @@ transaction, and never change the answer.
   of `masterWindowCap` with no alias: the most referrals sent in one window across every Master, 1–100, 10) and the morning and afternoon windows (`HH:mm` on the quarter hour, `Europe/London`, 07:00–10:30 and
   14:00–14:30, each start before its end and the morning end before the afternoon start), and V50's
   `deletionGraceDays` (1–90, default 14, optional on the PUT; read through `deletionGracePeriod()` at each deletion
-  admission and frozen onto the request, so a change affects only new requests), and V58's `draftRetentionDays` (1–90, default 30, optional on the PUT; read through `draftRetention()` at each citizen draft save, which stores `expires_at`, so a change affects only later saves). `ProcessSettingsService`
+  admission and frozen onto the request, so a change affects only new requests), and V58's `draftRetentionDays` (1–90, default 30, optional on the PUT; read through `draftRetention()` at each citizen draft save, which stores `expires_at`, so a change affects only later saves), and V64's `feeAmountPence` (1–100,000 pence, **NULL until a Delivery Manager sets it, with no default**, optional on the PUT; read through `feeAmountPence()`, an `Optional`, at each citizen payment start and frozen onto the payment, so a change affects only later starts; a nullable setting is compared with `Objects.equals` when changed fields are worked out). `ProcessSettingsService`
   reads them through `processingWindow()`, `reminderInterval()`, `windowCap()` and `referralWindows()` with no
   capability check and no cache; `ReferralService` asks `processingWindow()` once per `unassignOverdue`, so a
   Delivery Manager's `PUT` applies at once. Never cache them or reintroduce a property default, and a missing row
