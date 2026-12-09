@@ -44,6 +44,16 @@ public class CitizenSubmissionRepository {
     }
 
     /**
+     * Whether a citizen's submission created this case, which makes it an online case (ADR-0015 in
+     * deed-poll-documentation). One lookup on V62's unique {@code deed_poll_id}; joins the caller's transaction.
+     */
+    public boolean submittedOnline(String deedPollId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+            "SELECT EXISTS (SELECT 1 FROM deedpoll_citizen_submission WHERE deed_poll_id = ?)", Boolean.class,
+            deedPollId));
+    }
+
+    /**
      * Records the submission, unless its payment reference is already another case's.
      *
      * @return false when the payment reference was already used; nothing is written then, and the caller rolls back

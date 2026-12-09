@@ -19,6 +19,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditActor;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollPatch;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollService;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollValidation;
+import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.OnlineCaseFields;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.ValidationInput;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.WriteContext;
 import uk.gov.hmcts.reform.deedpoll.entity.DeedPoll;
@@ -180,7 +181,10 @@ public class CitizenSubmitService {
         if (submissions.paymentUsed(payment.reference())) {
             throw paymentUsed();
         }
-        DeedPoll created = deedPolls.createDeedPoll(patch,
+        // The case's Fee reference is the payment id (GOV.UK Pay's own, not the merchant reference), written with
+        // the create so the case is made in one write and one audit event (plan 20261209, decision 3).
+        DeedPollPatch withFee = patch.copy().set(OnlineCaseFields.FEE_REFERENCE, payment.paymentId());
+        DeedPoll created = deedPolls.createDeedPoll(withFee,
             new WriteContext(false, AuditActor.CITIZEN_NAME, uid)).deedPoll();
         // The submission row's foreign key reads the case through JDBC, so the insert must have reached the database.
         cases.flush();

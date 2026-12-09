@@ -235,6 +235,14 @@ transaction, and never change the answer.
   `false` everywhere, `DeploymentChartConformanceTest`), else `GovUkPayPaymentGate` when
   `GOVUK_PAY_API_KEY` is not blank, else `NotOnboardedPaymentGate`, which refuses everything.
 - **The draft-to-case link is the submission row, not the draft**, so draft expiry cannot lose it; it goes with the case.
+- **The case's `feeReference` is the GOV.UK Pay payment ID** (`VerifiedPayment.paymentId`; the stand-in's recorded
+  reference), set on the patch in `persist` after the gate and before `createDeedPoll`, so one create and one audit event.
+  It is not the merchant reference, which stays the replay key in the submission row. **On an online case (a submission
+  row names it) staff cannot change it** (ADR-0015 in deed-poll-documentation): `DeedPollService.update` refuses a
+  different value or a null with a 400 on `feeReference`, the same value is no change, and the case detail's required
+  `readOnlyFields` (`OnlineCaseFields`, the one statement of the rule) says so. Earlier online cases keep an empty one;
+  no backfill. Admin's copied spec needs a refresh for `readOnlyFields`, and this api deploys before admin's read-only
+  Fee reference; admin must send the stored value or a null over an empty one, or omit the key.
 - **The confirmation is not an `EmailTemplate`** and is not in `deedpoll_notification`: it has its own ledger
   (`deedpoll_citizen_confirmation`), is skipped while its template is unprovisioned, and writes no case note.
 - The journey-to-column table is `docs/CITIZEN-ANSWER-MAPPING.md`, pinned to the vendored journey field list.
@@ -258,7 +266,9 @@ No CFT Fees & Pay and no webhook. `POST /citizen/applications/{id}/payment` star
   expiry unless its payment is known to have ended unpaid, and `ExpiredDraftPayments` refreshes up to 25 a run. V65 has
   **no foreign key** to the draft, so a deleted draft leaves its payment rows; never add a cascade.
 - **Never log, audit or put in an error** the key, `nextUrl`, a response body, the `uid` or an email; a payment id only as
-  its last four (`GovUkPayment.lastFour`). `GovUkPayProperties.toString` hides the key. Tests use WireMock only.
+  its last four (`GovUkPayment.lastFour`). The one exception is the case's own `feeReference`: once the payment id is
+  the case's Fee reference it is case data, so `CASE_CREATED`'s value rows hold it in full, as any field's value, and
+  they are disposed with the case. `GovUkPayProperties.toString` hides the key. Tests use WireMock only.
 - **The chart mounts `govuk-pay-api-key` in aat, demo and ithc**, so that vault secret must exist before the chart deploys
   there. Prod's Flux list omits it, so prod mounts no key and stays fail-closed.
 

@@ -101,6 +101,9 @@ class CitizenSubmitControllerTest extends CitizenSubmitTestBase {
         assertThat(evidence).containsEntry("payment_stand_in", true);
         assertThat(evidence).containsEntry("origin", "Online");
         assertThat(evidence).containsEntry("reference", reference);
+        // The stand-in has no GOV.UK Pay id, so its recorded reference is the case's Fee reference.
+        assertThat(feeReference()).isEqualTo("stand-in-0001");
+        assertThat((String) JsonPath.read(caseDetailAsStaff(), "$.feeReference")).isEqualTo("stand-in-0001");
 
         // The draft is hidden from the citizen once submitted, and no longer counts towards their drafts.
         mvc.perform(as(get(PATH + "/" + draft))).andExpect(status().isNotFound());
@@ -121,6 +124,7 @@ class CitizenSubmitControllerTest extends CitizenSubmitTestBase {
         assertThat(second).isEqualTo(first);
         assertThat(cases()).isEqualTo(1);
         assertThat(submissions()).isEqualTo(1);
+        assertThat(feeReference()).isEqualTo("stand-in-0002");
     }
 
     @Test

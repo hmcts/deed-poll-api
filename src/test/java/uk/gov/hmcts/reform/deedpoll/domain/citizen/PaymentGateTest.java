@@ -39,6 +39,8 @@ class PaymentGateTest {
         VerifiedPayment verified = gate.verify("uid-1", DRAFT);
 
         assertThat(verified.reference()).isEqualTo("pay-ref-1234");
+        assertThat(verified.paymentId()).as("the stand-in has no GOV.UK Pay id: its recorded reference stands in")
+            .isEqualTo("pay-ref-1234");
         assertThat(verified.amountPence()).isEqualTo(StandInPaymentGate.STAND_IN_FEE_PENCE);
         assertThat(verified.currency()).isEqualTo("GBP");
         assertThat(verified.takenAt()).isEqualTo(TAKEN);
@@ -80,11 +82,21 @@ class PaymentGateTest {
 
     @Test
     void theReferenceIsLoggedAsItsLastFourCharactersOnly() {
-        VerifiedPayment verified = new VerifiedPayment("abcdef123456", 1300, "GBP", TAKEN, true);
+        VerifiedPayment verified = new VerifiedPayment("abcdef123456", "pay-id-9876543210", 1300, "GBP",
+            TAKEN, true);
 
         assertThat(verified.lastFour()).isEqualTo("3456");
-        assertThat(verified.toString()).doesNotContain("abcdef123456").contains("3456");
-        assertThat(new VerifiedPayment("ab", 1300, "GBP", TAKEN, true).lastFour()).isEqualTo("ab");
+        assertThat(verified.toString()).doesNotContain("abcdef123456").contains("3456")
+            .doesNotContain("pay-id-9876543210").doesNotContain("3210");
+        assertThat(new VerifiedPayment("ab", "p", 1300, "GBP", TAKEN, true).lastFour()).isEqualTo("ab");
+    }
+
+    @Test
+    void verifiedPaymentHasAPaymentId() {
+        assertThatThrownBy(() -> new VerifiedPayment("r-1", " ", 1300, "GBP", TAKEN, true))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> new VerifiedPayment("r-1", null, 1300, "GBP", TAKEN, true))
+            .isInstanceOf(NullPointerException.class);
     }
 
     @Test

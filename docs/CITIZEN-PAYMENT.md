@@ -92,7 +92,9 @@ payment already in progress and never lets a citizen pay less than the fee.
 Sandbox and live use the same URL. **The key chooses the account**: a sandbox account's key in AAT, demo and ithc
 (and so the Jenkins preview), and a live account's key in prod. The key is never logged, audited, put in an error or
 printed by `toString`, and neither is `nextUrl`, a GOV.UK Pay response body, the citizen's `uid` or email. A payment id
-appears only as its last four characters.
+appears in logs and errors only as its last four characters. The exception is the case's own Fee reference: once the id
+is the case's `feeReference` it is case data, published on the case and held in full in `CASE_CREATED`'s audit values
+(see *The case's Fee reference* below).
 
 **Which gate is live** is decided by `PaymentGateChoice`, failing closed:
 
@@ -111,6 +113,17 @@ AAT, demo and ithc, and a vault without it fails the deploy. No Terraform owns t
 Pay and writes it to each vault. Prod's Flux restates the `keyVaults` list without it, so prod mounts no key and its
 gate stays fail-closed. Going live in prod needs a live key in `deed-poll-prod`, prod's Flux list naming it, prod's
 return URL agreed, and `CASE_CREATION_ENABLED` re-enabled by Steve.
+
+## The case's Fee reference
+
+At submit the case's `feeReference` is set to the GOV.UK Pay payment ID the gate verified (`VerifiedPayment.paymentId`,
+from `govuk_payment_id`), and admin shows it as the Fee reference in the application tab's General section. That is
+GOV.UK Pay's own id, not the merchant reference: the random `DP-` reference stays the replay key and is kept in
+`deedpoll_citizen_submission.payment_reference`. The id is evidence rather than a secret, but the logging rule stands:
+`VerifiedPayment.toString` omits it and a log line carries at most its last four. As the case's Fee reference it is case
+data, so the case's `CASE_CREATED` audit values hold it in full, disposed with the case like every field value. Staff cannot change it on an online case,
+and the case details list it in `readOnlyFields` (ADR-0015; `docs/CITIZEN-SUBMIT.md`). Cases submitted before this change
+keep an empty Fee reference; nothing is backfilled.
 
 ## Money taken never loses its draft
 
