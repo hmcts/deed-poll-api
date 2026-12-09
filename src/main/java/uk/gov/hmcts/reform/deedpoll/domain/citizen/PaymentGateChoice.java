@@ -12,7 +12,7 @@ import java.util.Locale;
  * closed:
  * <ol>
  *   <li>{@link #STAND_IN} only when {@code deedpoll.citizen.payment.stand-in} is exactly {@code true} (unchanged from
- *       plan 20261207; the chart sets it in AAT only);</li>
+ *       plan 20261207; the chart sets it false everywhere);</li>
  *   <li>else {@link #GOVUK_PAY} when {@code deedpoll.govuk-pay.api-key} ({@code GOVUK_PAY_API_KEY}) is not blank;</li>
  *   <li>else {@link #NOT_ONBOARDED}, which refuses every submit.</li>
  * </ol>

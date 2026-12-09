@@ -355,10 +355,9 @@ class DeploymentChartConformanceTest {
     }
 
     @Test
-    @DisplayName("the payment stand-in is on in AAT (and so a preview) only: never prod, demo or ithc")
-    void paymentStandInIsAatOnly() throws IOException {
-        assertThat(environment()).containsEntry("CITIZEN_PAYMENT_STAND_IN",
-            "{{ if eq .Values.global.environment `aat` }}true{{ else }}false{{ end }}");
+    @DisplayName("the payment stand-in is off in every environment the chart deploys to")
+    void paymentStandInIsOffEverywhere() throws IOException {
+        assertThat(environment()).containsEntry("CITIZEN_PAYMENT_STAND_IN", "false");
         assertThat(read(APPLICATION_YAML)).contains("stand-in: ${CITIZEN_PAYMENT_STAND_IN:false}");
     }
 

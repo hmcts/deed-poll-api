@@ -101,11 +101,10 @@ appears only as its last four characters.
 3. otherwise `NotOnboardedPaymentGate`, which refuses every submit with `503`.
 
 A blank key never selects the real gate, and without a key the client sends nothing. The stand-in is meant for tests
-and local runs. Nothing in a deployed pod records a stand-in payment, so a deployed stand-in refuses every submit with
-`402`. **The chart still sets the stand-in in AAT, and it takes priority over a key**, so AAT uses the sandbox account
-only once that setting is removed from the chart. That is a separate, reviewed chart change.
-While the stand-in is chosen, starting or reading a payment is `503` too (`CitizenPaymentService`), so nobody can pay
-the sandbox for a submit that would refuse it.
+and local runs. Nothing in a deployed pod records a stand-in payment, so a deployed stand-in would refuse every submit
+with `402`. **The chart sets the stand-in to false in every environment** (Steve, 2026-12-09), so AAT, the previews, demo
+and ithc choose GOV.UK Pay from the sandbox key. While the stand-in is chosen, starting or reading a payment is `503` too
+(`CitizenPaymentService`), so nobody can pay the sandbox for a submit that would refuse it.
 
 **The vault secret must exist before this chart version (0.0.42) deploys.** The chart mounts `govuk-pay-api-key` in
 AAT, demo and ithc, and a vault without it fails the deploy. No Terraform owns the secret: Steve creates it in GOV.UK
@@ -181,5 +180,6 @@ in pence (1 to 100,000), optional on the PUT, and NULL until set. Admin's copy o
   before chart 0.0.42 deploys there. For prod: the vault secret, then a Flux change adding it to prod's `keyVaults`
   list.
 - The fee, set through the Delivery Manager's process settings once admin's screen exists (or the PUT directly).
-- A decision on AAT's `CITIZEN_PAYMENT_STAND_IN`. While it is `true`, AAT uses the stand-in and not the sandbox key.
+- The sandbox key in `deed-poll-aat`, `-demo` and `-ithc` as `govuk-pay-api-key` (one key may serve all three) before this
+  chart version deploys there; a vault without it fails the deploy.
 - Prod's citizen host for `CITIZEN_PAYMENT_RETURN_URL`.

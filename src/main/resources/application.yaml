@@ -312,8 +312,8 @@ deedpoll:
   environment-name: ${ENVIRONMENT_NAME:}
   citizen:
     # The payment gate a citizen's submit asks (PaymentGate; PaymentGateChoice, plan 20261208 decision 8). True selects
-    # a NON-PRODUCTION stand-in: the chart sets it in AAT and preview only, and DeploymentChartConformanceTest fails the
-    # build if any other values file does. Never set it in prod. Otherwise a GOV.UK Pay key (deedpoll.govuk-pay.api-key
+    # a NON-PRODUCTION stand-in: the chart sets it false everywhere, and DeploymentChartConformanceTest fails the
+    # build if a values file changes that. Never set it in prod. Otherwise a GOV.UK Pay key (deedpoll.govuk-pay.api-key
     # below) selects GovUkPayPaymentGate, and with neither NotOnboardedPaymentGate refuses every submit with a 503.
     payment:
       stand-in: ${CITIZEN_PAYMENT_STAND_IN:false}

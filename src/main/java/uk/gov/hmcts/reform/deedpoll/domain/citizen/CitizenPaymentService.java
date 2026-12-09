@@ -75,7 +75,7 @@ public class CitizenPaymentService {
     private final AuditTrail audit;
     private final TransactionTemplate transaction;
     /**
-     * Whether submit's gate is GOV.UK Pay. While the stand-in is chosen (AAT) or no key is set, submit would never
+     * Whether submit's gate is GOV.UK Pay. While the stand-in is chosen or no key is set, submit would never
      * accept a GOV.UK Pay payment, so none is started or read: a citizen must not pay for a submit that refuses it.
      */
     private final boolean govUkPayChosen;

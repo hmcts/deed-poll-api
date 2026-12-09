@@ -58,8 +58,8 @@ java:
         # prod (deed-poll-infra docmosis.tf), and by hand in ithc.
         - name: docmosis-access-key
           alias: DOCMOSIS_ACCESS_KEY
-        # The GOV.UK Pay API key a citizen's fee is taken with (plan 20261208): a sandbox account's key in aat, demo
-        # and ithc. Created in GOV.UK Pay and written to each vault by Steve; no Terraform owns it. A vault without it
+        # The GOV.UK Pay API key a citizen's fee is taken with (plan 20261208): the sandbox account's key in every
+        # non-prod environment (aat, which a preview reads too, demo and ithc). Created in GOV.UK Pay and written to each vault by Steve; no Terraform owns it. A vault without it
         # fails this deploy, so it must be in deed-poll-aat, -demo and -ithc before this chart version deploys there.
         # Prod's Flux restates this list and does not name it, so prod mounts no key and its gate stays fail-closed
         # until a live key exists and prod's list adds it.
@@ -86,13 +86,12 @@ java:
     # App's current maximum serial for this year and last; it is a separate change for Steve. Every other
     # environment keeps creation, for testing and seeding. Admin's matching setting controls the button and form.
     CASE_CREATION_ENABLED: '{{ if eq .Values.global.environment `prod` }}false{{ else }}true{{ end }}'
-    # The test stand-in for the payment gate: AAT (which a Jenkins preview names too) only, and it takes priority over
-    # the GOV.UK Pay key, so AAT does not use its sandbox key until this is removed (a separate, reviewed change):
-    # while it is chosen the payment start and read routes answer 503 rather than take a payment submit would refuse.
-    # Every other environment chooses GOV.UK Pay where a key is mounted (demo, ithc) and otherwise, prod above all,
-    # the gate that refuses every citizen submit (PaymentGateChoice). DeploymentChartConformanceTest pins this
-    # expression and fails any other values file that sets the name.
-    CITIZEN_PAYMENT_STAND_IN: '{{ if eq .Values.global.environment `aat` }}true{{ else }}false{{ end }}'
+    # The test stand-in for the payment gate is off in every environment the chart deploys to (Steve, 2026-12-09). It
+    # beats a GOV.UK Pay key, and nothing in a deployed pod records a stand-in payment, so leaving it on would stop AAT
+    # and the previews from using the sandbox key. Every non-prod environment chooses GOV.UK Pay from the mounted key;
+    # prod, whose Flux list names no key, chooses the gate that refuses every citizen submit (PaymentGateChoice).
+    # DeploymentChartConformanceTest pins this value and fails any other values file that sets the name.
+    CITIZEN_PAYMENT_STAND_IN: "false"
     # This service's reference serials start at 50001 in each year, in every environment, above the Power App's
     # range (which starts at 00001), so a reference allocated here never duplicates a Power App case still to be
     # migrated. application.yaml defaults to the same value.

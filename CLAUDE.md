@@ -231,8 +231,8 @@ completeness (400, field names only), `PaymentGate`, then one transaction (case,
 marked submitted, V63 confirmation row). `CcdLinkOnCreate` and the confirmation drain run after commit, outside any
 transaction, and never change the answer.
 - **`PaymentGate` is the only evidence of payment**; a request never carries one. `PaymentGateChoice` picks one gate,
-  failing closed: the stand-in only when `CITIZEN_PAYMENT_STAND_IN` is exactly true (tests and local; the chart still
-  sets it in AAT only, never elsewhere, `DeploymentChartConformanceTest`), else `GovUkPayPaymentGate` when
+  failing closed: the stand-in only when `CITIZEN_PAYMENT_STAND_IN` is exactly true (tests and local; the chart sets it
+  `false` everywhere, `DeploymentChartConformanceTest`), else `GovUkPayPaymentGate` when
   `GOVUK_PAY_API_KEY` is not blank, else `NotOnboardedPaymentGate`, which refuses everything.
 - **The draft-to-case link is the submission row, not the draft**, so draft expiry cannot lose it; it goes with the case.
 - **The confirmation is not an `EmailTemplate`** and is not in `deedpoll_notification`: it has its own ledger

@@ -45,9 +45,8 @@ successful, is for exactly the fee the api expects, is in GBP, and is bound to t
   local runs only.** It reads a payment recorded for a (citizen, draft) pair in `StandInPayments` (memory, per pod), so
   there is no free-text reference a tester can use against someone else's draft. The case's payment evidence is flagged
   `payment_stand_in`. Nothing in the deployed service calls `StandInPayments.record`, so a deployed stand-in refuses
-  every submit with 402. The chart still sets it in AAT (and so in a Jenkins preview) and nowhere else, and
-  `DeploymentChartConformanceTest` fails any other values file that sets it. AAT therefore uses the sandbox key only
-  once that setting is removed, which is a separate chart decision.
+  every submit with 402. The chart sets it to `false` everywhere, and `DeploymentChartConformanceTest` fails any values file that changes
+  that, so every non-prod environment uses the sandbox key.
 - Prod stays off: creation is disabled and prod mounts no GOV.UK Pay key. Re-enabling needs Steve, the serial range
   deployed, a live key in prod's vault and Flux, and prod's return URL.
 

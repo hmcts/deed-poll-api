@@ -20,7 +20,7 @@ import java.util.UUID;
  * {@link VerifiedPayment#lastFour()}.
  *
  * <p>{@link PaymentGateChoice} decides which one exists: {@link StandInPaymentGate} only while
- * {@code deedpoll.citizen.payment.stand-in=true}, which the chart sets in AAT and preview and never elsewhere; else
+ * {@code deedpoll.citizen.payment.stand-in=true}, which the chart sets false everywhere; else
  * {@link GovUkPayPaymentGate} when a GOV.UK Pay key is configured; else {@link NotOnboardedPaymentGate}, which fails
  * closed.
  */

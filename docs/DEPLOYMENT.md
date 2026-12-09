@@ -127,8 +127,9 @@ web:
 
 ### Citizen submit settings
 
-`CITIZEN_PAYMENT_STAND_IN` is true only in AAT (and so in a Jenkins preview) and false everywhere else. The stand-in is
-for tests and local runs, and it beats a GOV.UK Pay key, so AAT uses its sandbox key only once that setting is removed. `CASE_CREATION_ENABLED` is off in prod, which also refuses submits.
+`CITIZEN_PAYMENT_STAND_IN` is false in every environment (Steve, 2026-12-09). The stand-in is for tests and local runs,
+and it beats a GOV.UK Pay key, so AAT, the previews, demo and ithc all use the sandbox key, which must be in each of
+`deed-poll-aat`, `-demo` and `-ithc` as `govuk-pay-api-key` before this chart version deploys there. `CASE_CREATION_ENABLED` is off in prod, which also refuses submits.
 `NOTIFY_TEMPLATE_CITIZEN_CONFIRMATION` stays `DEED_POLL_PLACEHOLDER` until the template exists, and the confirmation is then
 skipped. `CITIZEN_CONFIRMATION_DRAIN_ENABLED` (default true, off in preview) and `CITIZEN_CONFIRMATION_DRAIN_INTERVAL` (`PT1M`) drive the confirmation timer. Migrations V62 and V63 add the submission and confirmation tables. See `docs/CITIZEN-SUBMIT.md`.
 
