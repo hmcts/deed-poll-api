@@ -245,7 +245,7 @@ public final class DynamicsValues {
      * <p>Applicant and representative address parts carry their group, because the admin's tick-boxes
      * are one flat list.
      */
-    public static final Map<Integer, String> GAZETTE_DETAIL_LABEL = values(
+    public static final Map<Integer, String> GAZETTE_DETAIL_LABEL = unmodifiableValues(
         entry(1, "Display reference"),
         entry(2, "Date of application"),
         entry(3, "Date enrolled"),
@@ -277,7 +277,7 @@ public final class DynamicsValues {
     /**
      * Labels for the derived {@code gazettePublication} choice, in the business's words.
      */
-    public static final Map<GazettePublication, String> GAZETTE_PUBLICATION_LABEL = values(
+    public static final Map<GazettePublication, String> GAZETTE_PUBLICATION_LABEL = unmodifiableValues(
         entry(GazettePublication.Publish, "Publish in The Gazette"),
         entry(GazettePublication.DoNotPublish, "Do Not Publish in The Gazette"),
         entry(GazettePublication.Customise, "Customise publication in The Gazette"));
