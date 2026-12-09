@@ -1,18 +1,20 @@
-# Plan: record the GOV.UK Pay payment ID as the case's Fee reference
+# Plan: record the GOV.UK Pay payment ID as the case's Fee reference, read-only on online cases
 
 ## Overview
 
 Steve (2026-12-09): on the application tab, in the General section, the **GOV.UK Pay payment ID** shows in the **Fee
 reference** field. Admin already draws that field from the case's `feeReference` column (`FormFields`, `DeedPollFields`,
-`SavedCaseResponse`, `CaseDetailResponse` all carry it), so this is an api-only change: when a citizen's application is
+`SavedCaseResponse`, `CaseDetailResponse` all carry it), so the value itself needs no admin change: when a citizen's application is
 submitted, write the verified payment's GOV.UK Pay payment ID into `feeReference` on the case created in the same
-transaction. No admin change, no migration, no new field.
+transaction, and make it **read-only to staff on a case that came from an online submission** (Steve, 2026-12-09;
+deed-poll-documentation ADR-0015). No migration. One new response field, `readOnlyFields` on the case details, so admin can
+draw the field read-only; admin's change is in its own plan (`docs/plans/20261209-citizen-fee-setting.md` in admin).
 
 Today a successful submit stores the payment evidence in `deedpoll_citizen_submission` and leaves `feeReference` null.
 `VerifiedPayment.reference` is the api-generated **merchant** reference, kept as the replay key (`paymentUsed`), not the
 GOV.UK Pay payment ID, which the gate holds as `PaymentRow.govukPaymentId()`. The merchant reference stays exactly as it is.
 
-**Out of scope:** admin, web, any other case field (`refundAmount`, `refundReference`, `dateOfRefund`), showing the fee to a
+**Out of scope:** admin's code, web, any other case field (`refundAmount`, `refundReference`, `dateOfRefund`), showing the fee to a
 Master (`JudicialApplicationView` omits `feeReference` and stays so), and backfilling any case.
 
 ## Context
@@ -43,9 +45,19 @@ Master (`JudicialApplicationView` omits `feeReference` and stays so), and backfi
    `createDeedPoll`, leaving the checked patch untouched. `feeReference` is in `DeedPollFields`' writers, so `createDeedPoll`
    keeps it; its create defaults and gates do not touch it.
 4. **A replay changes nothing**: the replay path returns the earlier submission and never touches the case.
-5. **No other writer sets it**: a case created in the admin or a paper case keeps whatever staff type. Do not make the column
-   read-only for staff.
-6. **Length**: `deedpoll_citizen_payment.govuk_payment_id` is checked to 1 to 255 characters and the case column is `text`, so
+5. **Read-only on an online case, editable otherwise.** A case is an online case when a `deedpoll_citizen_submission` row
+   names it (`deed_poll_id`, unique). On such a case `DeedPollService`'s update path (`update`, which every caseworker PATCH
+   reaches) refuses a patch carrying `feeReference` with a value **different from the stored one**, null included, as an
+   `InvalidInputError` (400) with a field error on `feeReference`: "The fee reference of an online application is its GOV.UK
+   Pay payment ID and cannot be changed." The same value is accepted and is no change, because admin's current edit form
+   sends every rendered text field back. The check runs before any write and reads the submission row inside the update's
+   transaction. Paper and admin-created cases are unchanged: staff type and edit their Fee reference as today.
+6. **`readOnlyFields` on `CaseDetailResponse`**: a required array of field names, `["feeReference"]` for an online case and
+   `[]` otherwise, documented in the OpenAPI annotation as the case fields staff may not change on this case. The API owns the
+   rule; admin draws whatever is listed. It is on the detail only (not the summary or the saved-case response), read with
+   one indexed lookup on the submission table. Add it where `CaseDetailResponse.from` is built; follow how `gazetteWithheld`
+   reaches it.
+7. **Length**: `deedpoll_citizen_payment.govuk_payment_id` is checked to 1 to 255 characters and the case column is `text`, so
    there is no truncation to handle.
 
 ## Development Approach
@@ -76,14 +88,24 @@ git diff --check
   four characters of the ID (extend the existing log test if there is one).
 - [ ] Check an existing case-detail test or add one: the case detail response for such a case carries `feeReference`.
 
-### Task 2: Docs
+### Task 2: Read-only on online cases
+- [ ] A `CitizenSubmissionRepository` method answering whether a case has a submission row, and the update refusal
+  (decision 5), with tests: a changed value and a null are refused 400 naming `feeReference` and write nothing (no audit
+  row); the same value saves; any other field on an online case saves; a paper case's Fee reference still changes.
+- [ ] `readOnlyFields` on the case details (decision 6), with controller tests for both kinds of case, and the OpenAPI
+  document updated (the `OpenAPIPublisherTest` spec reflects it; regenerate any checked-in copy the repository keeps).
+
+### Task 3: Docs
 - [ ] `docs/CITIZEN-PAYMENT.md` and `docs/CITIZEN-SUBMIT.md`: the case's Fee reference is the GOV.UK Pay payment ID, written at
   submit, shown in admin's General section; `docs/CITIZEN-ANSWER-MAPPING.md` (a row saying `feeReference` comes from the
   payment, not from an answer); `CLAUDE.md` where the submit's writes are listed. Say plainly that the merchant
-  reference is a different value, kept in the submission row.
+  reference is a different value, kept in the submission row. Document the read-only rule and `readOnlyFields`, citing
+  ADR-0015 in deed-poll-documentation, and that applications submitted before this change keep an empty Fee reference
+  (no backfill).
 
 ## Success criteria
 
-- A citizen's paid application creates a case whose Fee reference is the GOV.UK Pay payment ID, with admin needing no change.
+- A citizen's paid application creates a case whose Fee reference is the GOV.UK Pay payment ID; staff cannot change it on
+  that case, and the case details say so in `readOnlyFields`. Paper cases are unchanged.
 - Nothing about replay, the merchant-reference replay key, or logging rules changes.
 - Every validation command is green.
