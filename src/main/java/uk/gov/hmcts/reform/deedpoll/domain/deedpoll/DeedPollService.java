@@ -65,6 +65,10 @@ import java.util.Set;
 @Service
 public class DeedPollService {
 
+    private static final String PRIVACY_FIELD = "privacy";
+    private static final String DATE_ENROLED_FIELD = "dateEnroled";
+    private static final String SIGNATURE_RECEIVED_FIELD = "signatureReceivedDate";
+
     /**
      * How many witnesses a case needs before it can be sent for enrolment.
      *
@@ -188,9 +192,9 @@ public class DeedPollService {
         // member NAME for an enum field. Narrowing would read "Private" as "no privacy supplied", and
         // because null means "fall back" to defaultPrivacy the failure would be silent -- an admin's
         // explicit Private stored as Normal, with nothing raised.
-        data.set("privacy", FormPresentation.defaultPrivacy(
+        data.set(PRIVACY_FIELD, FormPresentation.defaultPrivacy(
             type,
-            DeedPollFields.asType(Privacy.class, data.get("privacy")),
+            DeedPollFields.asType(Privacy.class, data.get(PRIVACY_FIELD)),
             new PresentationContext(ctx.isAdmin(), true)));
 
         // The same cross-field date rules as update(). Checked before a serial is allocated, so a
@@ -198,22 +202,22 @@ public class DeedPollService {
         // payload IS the whole record.
         requireConsistentDates(merged(null, data));
 
-        DeedPoll record = new DeedPoll();
-        data.applyTo(record);
+        DeedPoll deedPoll = new DeedPoll();
+        data.applyTo(deedPoll);
 
         // Allocation and the insert share the caller's transaction, so the per-year serial is never
         // skipped or duplicated under concurrency -- see ReferenceNumberService.
         ReferenceNumberService.AllocatedReference reference =
-            referenceNumbers.allocateForCreate(record.getType(), record.getDateReceived());
-        record.setReferencenumber(reference.referencenumber());
-        record.setDisplayReference(reference.displayReference());
-        record.setState(CaseState.deriveState(CaseStateInput.from(record)));
+            referenceNumbers.allocateForCreate(deedPoll.getType(), deedPoll.getDateReceived());
+        deedPoll.setReferencenumber(reference.referencenumber());
+        deedPoll.setDisplayReference(reference.displayReference());
+        deedPoll.setState(CaseState.deriveState(CaseStateInput.from(deedPoll)));
         // Both stamped on create: the source header shows a Modified By from the moment a record exists,
         // and a create IS the first modification.
-        record.setCreatedBy(ctx.author());
-        record.setModifiedBy(ctx.author());
+        deedPoll.setCreatedBy(ctx.author());
+        deedPoll.setModifiedBy(ctx.author());
 
-        DeedPoll saved = deedPolls.save(record);
+        DeedPoll saved = deedPolls.save(deedPoll);
         audit(AuditAction.CASE_CREATED, actor, saved, dto, data, Map.of(), null);
         return Computed.withComputed(saved);
     }
@@ -441,14 +445,14 @@ public class DeedPollService {
     }
 
     private DeedPollWithComputed update(String id, DeedPollPatch dto, WriteContext ctx, AuditActor actor) {
-        DeedPoll record = requireDeedPollForUpdate(id);
+        DeedPoll deedPoll = requireDeedPollForUpdate(id);
         if (deedPolls.hasActiveGazetteRequest(id)) {
             throw new ConflictError(
                 "This case has a London Gazette request in progress. Check its status before editing.");
         }
         DeedPollPatch data = dto.copy().coerceDates();
-        final Map<String, Object> before = DeedPollFields.readAll(record);
-        final DeedPollState fromState = record.getState();
+        final Map<String, Object> before = DeedPollFields.readAll(deedPoll);
+        final DeedPollState fromState = deedPoll.getState();
 
         // If Type is part of this update, recompute the prefix from the new type, preserving the existing
         // year and serial (a DP-to-DR flip re-prefixes; the serial is never re-allocated). A Date Received
@@ -461,7 +465,7 @@ public class DeedPollService {
             // name, and FormPayload produces exactly that for an enum field -- so a cast here would be a
             // ClassCastException on a legitimate patch, surfacing as a 500.
             reprefixed = ReferenceNumbers
-                .reprefixForUpdate(record.getDisplayReference(),
+                .reprefixForUpdate(deedPoll.getDisplayReference(),
                                    DeedPollFields.asType(DeedPollType.class, data.get("type")))
                 .orElse(null);
         }
@@ -469,7 +473,7 @@ public class DeedPollService {
         // The existing record overlaid with the patch. Every rule below reads this rather than the patch,
         // because a partial update touching one field of a pair is valid or not depending on the other,
         // which it may never mention.
-        ValidationInput merged = merged(record, data);
+        ValidationInput merged = merged(deedPoll, data);
 
         // "Show or hide Date Notice Sent to London Gazette": if the merged record has publish = No, clear
         // the notice date -- whether the No or the date came from this patch or already existed.
@@ -491,7 +495,7 @@ public class DeedPollService {
 
         // The two-witness rule, checked here rather than in CaseState because it is not one of the source's
         // date rules -- see requireWitnessesForEnrolment.
-        requireWitnessesForEnrolment(record, data, merged);
+        requireWitnessesForEnrolment(deedPoll, data, merged);
 
         // Privacy is admin-only on an existing record. Enforced on the write path because the template's
         // disabled attribute is a courtesy to the browser and not a control: until 2026-08-10 a non-admin
@@ -499,23 +503,23 @@ public class DeedPollService {
         // gates above use it -- the entitlement depends on the type the record will have after this write.
         applyPrivacyAuthorisation(data, merged.type(), ctx, false);
 
-        data.applyTo(record);
+        data.applyTo(deedPoll);
         if (reprefixed != null) {
-            record.setDisplayReference(reprefixed);
+            deedPoll.setDisplayReference(reprefixed);
         }
         // Recalculated from the merged dates, so a partial update touching one date still derives
         // correctly -- and so a state a caller sent is never the one that is stored.
-        record.setState(CaseState.deriveState(CaseStateInput.from(merged)));
+        deedPoll.setState(CaseState.deriveState(CaseStateInput.from(merged)));
         // Stamp the author of THIS write.
-        record.setModifiedBy(ctx.author());
+        deedPoll.setModifiedBy(ctx.author());
         // And its time, stamped here rather than left to @PreUpdate. Hibernate only fires @PreUpdate when
         // its dirty check finds a changed property, so an empty patch by the case's own last author, with a
         // derived state that does not move, would issue no UPDATE at all and leave the header's "Modified"
         // row on the previous edit. UpdateCaseRequest states an empty body is not a no-op, and the
         // reference's `prisma.update` writes @updatedAt on every call.
-        record.setModifiedOn(AuditClock.now());
+        deedPoll.setModifiedOn(AuditClock.now());
 
-        DeedPoll saved = deedPolls.save(record);
+        DeedPoll saved = deedPolls.save(deedPoll);
         audit(AuditAction.CASE_UPDATED, actor, saved, dto, data, before, fromState);
         return Computed.withComputed(saved);
     }
@@ -614,8 +618,8 @@ public class DeedPollService {
      */
     private List<DeedPoll> casesMatching(ListFilters.FilterWhere where) {
         return switch (where) {
-            case ListFilters.In in -> deedPolls.findByStateInOrderByCreatedOnDesc(in.states());
-            case ListFilters.NotIn notIn -> deedPolls.findOpenOrderByCreatedOnDesc(notIn.states());
+            case ListFilters.In(var states) -> deedPolls.findByStateInOrderByCreatedOnDesc(states);
+            case ListFilters.NotIn(var states) -> deedPolls.findOpenOrderByCreatedOnDesc(states);
             case ListFilters.AwaitingConfirmation ignored ->
                 deedPolls.findByAwaitingConfirmationSinceIsNotNullOrderByAwaitingConfirmationSinceAsc();
             case ListFilters.ReadyForPublication ready ->
@@ -656,7 +660,7 @@ public class DeedPollService {
 
     private DeedPoll requireDeedPoll(String id) {
         return deedPolls.findById(id)
-            .orElseThrow(() -> new NotFoundError("DeedPoll " + id + " not found"));
+            .orElseThrow(() -> caseNotFound(id));
     }
 
     /**
@@ -664,18 +668,22 @@ public class DeedPollService {
      */
     private DeedPoll requireDeedPollForUpdate(String id) {
         return deedPolls.findUnfencedByIdForUpdate(id)
-            .orElseThrow(() -> new NotFoundError("DeedPoll " + id + " not found"));
+            .orElseThrow(() -> caseNotFound(id));
+    }
+
+    private static NotFoundError caseNotFound(String id) {
+        return new NotFoundError("DeedPoll %s not found".formatted(id));
     }
 
     /**
      * The reference's {@code merged = &#123;...existing, ...data&#125;}, as a field map.
      *
-     * <p>A null {@code record} is a create, where the payload is the whole record.
+     * <p>A null {@code deedPoll} is a create, where the payload is the whole record.
      */
-    private static ValidationInput merged(DeedPoll record, DeedPollPatch data) {
+    private static ValidationInput merged(DeedPoll deedPoll, DeedPollPatch data) {
         Map<String, Object> values = new LinkedHashMap<>();
-        if (record != null) {
-            values.putAll(DeedPollFields.readAll(record));
+        if (deedPoll != null) {
+            values.putAll(DeedPollFields.readAll(deedPoll));
         }
         values.putAll(data.values());
         return ValidationInput.of(values);
@@ -739,13 +747,13 @@ public class DeedPollService {
      * <p>The count is taken from the record's LAZY witnesses collection, so this must stay inside the
      * write transaction. It is: the caller is {@code @Transactional}.
      */
-    private static void requireWitnessesForEnrolment(DeedPoll record, DeedPollPatch data, ValidationInput merged) {
+    private static void requireWitnessesForEnrolment(DeedPoll deedPoll, DeedPollPatch data, ValidationInput merged) {
         CaseStateInput dates = CaseStateInput.from(merged);
         if (dates.dateEnroled() == null && dates.signatureReceivedDate() == null) {
             return; // this write does not leave the case in an enrolment state
         }
 
-        int recorded = record.getWitnesses().size();
+        int recorded = deedPoll.getWitnesses().size();
         if (recorded >= WITNESSES_REQUIRED_FOR_ENROLMENT) {
             return;
         }
@@ -768,13 +776,13 @@ public class DeedPollService {
      * the cascade's own precedence, so the error names the date that decides the state the record is in.
      */
     private static String enrolmentDateToAddress(DeedPollPatch data, CaseStateInput dates) {
-        if (data.has("dateEnroled") && dates.dateEnroled() != null) {
-            return "dateEnroled";
+        if (data.has(DATE_ENROLED_FIELD) && dates.dateEnroled() != null) {
+            return DATE_ENROLED_FIELD;
         }
-        if (data.has("signatureReceivedDate") && dates.signatureReceivedDate() != null) {
-            return "signatureReceivedDate";
+        if (data.has(SIGNATURE_RECEIVED_FIELD) && dates.signatureReceivedDate() != null) {
+            return SIGNATURE_RECEIVED_FIELD;
         }
-        return dates.dateEnroled() != null ? "dateEnroled" : "signatureReceivedDate";
+        return dates.dateEnroled() != null ? DATE_ENROLED_FIELD : SIGNATURE_RECEIVED_FIELD;
     }
 
     /**
@@ -815,12 +823,12 @@ public class DeedPollService {
                                                   DeedPollType type,
                                                   WriteContext ctx,
                                                   boolean isNew) {
-        if (!data.has("privacy")) {
+        if (!data.has(PRIVACY_FIELD)) {
             return; // not part of this write
         }
         if (FormPresentation.privacyEditable(type, new PresentationContext(ctx.isAdmin(), isNew))) {
             return;
         }
-        data.remove("privacy");
+        data.remove(PRIVACY_FIELD);
     }
 }
