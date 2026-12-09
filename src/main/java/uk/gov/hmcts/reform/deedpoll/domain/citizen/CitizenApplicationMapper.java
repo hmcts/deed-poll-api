@@ -14,6 +14,7 @@ import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
 /**
@@ -39,9 +40,8 @@ public final class CitizenApplicationMapper {
         + "documents provided are genuine";
     static final String OWN_NAME = "Yes, I am changing my own name";
 
-    private static final String ATOM = "[^\\s@,;<>()\\[\\]\".]+";
-    private static final Pattern EMAIL = Pattern.compile(
-        "^[^\\s@,;<>()\\[\\]\"]+@" + ATOM + "(?:\\." + ATOM + ")+$");
+    // Nothing but the @ separates the two sides, so the match is linear; hasDottedDomain checks the domain.
+    private static final Pattern EMAIL = Pattern.compile("^[^\\s@,;<>()\\[\\]\"]+@([^\\s@,;<>()\\[\\]\"]+)$");
     private static final int EMAIL_MAX = 256;
     private static final int TELEPHONE_MAX = 50;
     private static final int ADDRESS_PART_MAX = 100;
@@ -150,7 +150,7 @@ public final class CitizenApplicationMapper {
             return Optional.empty();
         }
         String address = value.asText().trim();
-        boolean usable = address.length() <= EMAIL_MAX && EMAIL.matcher(address).matches();
+        boolean usable = address.length() <= EMAIL_MAX && hasDottedDomain(address);
         return usable ? Optional.of(address) : Optional.empty();
     }
 
@@ -303,5 +303,15 @@ public final class CitizenApplicationMapper {
         void add(String field, String message) {
             errors.add(new FieldError(field, message));
         }
+    }
+
+    /** A domain with at least one dot, and no empty label. */
+    private static boolean hasDottedDomain(String address) {
+        Matcher match = EMAIL.matcher(address);
+        if (!match.matches()) {
+            return false;
+        }
+        String domain = match.group(1);
+        return domain.indexOf('.') > 0 && !domain.endsWith(".") && !domain.contains("..");
     }
 }
