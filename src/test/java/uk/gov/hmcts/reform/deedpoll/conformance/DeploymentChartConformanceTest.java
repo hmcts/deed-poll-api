@@ -381,7 +381,7 @@ class DeploymentChartConformanceTest {
     void govUkPayReturnUrlIsEmptyInProd() throws IOException {
         assertThat(environment()).containsEntry("CITIZEN_PAYMENT_RETURN_URL",
             "{{ if eq .Values.global.environment `prod` }}{{ else }}https://deed-poll-web.{{ .Values.global.environment "
-                + "}}.platform.hmcts.net/payment/return{{ end }}");
+                + "}}.platform.hmcts.net/payment-return{{ end }}");
         assertThat(environment()).containsEntry("GOVUK_PAY_URL", "https://publicapi.payments.service.gov.uk");
     }
 
