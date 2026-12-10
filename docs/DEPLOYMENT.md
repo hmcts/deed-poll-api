@@ -125,6 +125,27 @@ web:
         memory: 1Gi
 ```
 
+### Citizen submit settings
+
+`CITIZEN_PAYMENT_STAND_IN` is false in every environment (Steve, 2026-12-09). The stand-in is for tests and local runs,
+and it beats a GOV.UK Pay key, so AAT, the previews, demo and ithc all use the sandbox key, which must be in each of
+`deed-poll-aat`, `-demo` and `-ithc` as `govuk-pay-api-key` before this chart version deploys there. `CASE_CREATION_ENABLED` is off in prod, which also refuses submits.
+`NOTIFY_TEMPLATE_CITIZEN_CONFIRMATION` stays `DEED_POLL_PLACEHOLDER` until the template exists, and the confirmation is then
+skipped. `CITIZEN_CONFIRMATION_DRAIN_ENABLED` (default true, off in preview) and `CITIZEN_CONFIRMATION_DRAIN_INTERVAL` (`PT1M`) drive the confirmation timer. Migrations V62 and V63 add the submission and confirmation tables. See `docs/CITIZEN-SUBMIT.md`.
+
+### GOV.UK Pay settings
+
+The citizen's fee is taken through GOV.UK Pay directly (`docs/CITIZEN-PAYMENT.md`). **From chart 0.0.42 the chart
+mounts the vault secret `govuk-pay-api-key` as `GOVUK_PAY_API_KEY` in aat, demo and ithc**, and a vault without it
+fails the deploy, so the secret must be in `deed-poll-aat`, `deed-poll-demo` and `deed-poll-ithc` first. No Terraform
+owns it: the key is created in GOV.UK Pay (a sandbox account outside prod) and written to the vault by hand. Prod's Flux
+restates the `keyVaults` list without it, so prod mounts no key and every prod payment start and submit is refused 503.
+Go-live adds the live key to `deed-poll-prod` and then names it in prod's list. `GOVUK_PAY_URL` is the same for sandbox
+and live: the key chooses the account. `CITIZEN_PAYMENT_RETURN_URL` is deed-poll-web's `/payment/return` in each
+non-prod environment and empty in prod. The fee is a Delivery Manager process setting (`feeAmountPence`, V64), NULL until
+set, and payments are V65's `deedpoll_citizen_payment`. None of these may be overridden in a chart template
+(`DeploymentChartConformanceTest`).
+
 ## Database Migrations
 
 Database migrations are handled by the `postgres` application:

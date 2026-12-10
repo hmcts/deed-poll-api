@@ -161,6 +161,10 @@ idam:
     # map, where a list would have to be JSON-encoded into a string. Empty means every token is
     # refused -- an unset value must not be the permissive case.
     audiences: ${IDAM_API_AUDIENCES:}
+    # The `aud` values the /citizen/** chain accepts, and only it: a self-registered citizen's token is addressed to
+    # deed-poll-web, which IDAM_API_AUDIENCES must never gain, so the staff chains refuse it before any userinfo
+    # call. Empty means every citizen token is refused.
+    citizen-audiences: ${IDAM_CITIZEN_AUDIENCES:}
     # Further `iss` values accepted on tokens the discovered key set signs. AAT's password-grant tokens -- the
     # linking system user's, and so every /ccd-persistence call data-store makes on its behalf -- carry ForgeRock's
     # internal issuer rather than the discovered one. A name only: keys still come from issuer-url's discovery
@@ -231,9 +235,7 @@ notify:
   # is the unit Notify documents the retention period in.
   document-retention-weeks: ${NOTIFY_DOCUMENT_RETENTION_WEEKS:}
   templates:
-    gazette-adult: ${NOTIFY_TEMPLATE_GAZETTE_ADULT:DEED_POLL_PLACEHOLDER}
-    gazette-minor: ${NOTIFY_TEMPLATE_GAZETTE_MINOR:DEED_POLL_PLACEHOLDER}
-    gazette-mixed: ${NOTIFY_TEMPLATE_GAZETTE_MIXED:DEED_POLL_PLACEHOLDER}
+    gazette: ${NOTIFY_TEMPLATE_GAZETTE:DEED_POLL_PLACEHOLDER}
     # The Notify template UUID, which differs per environment and so is configuration rather than a constant
     # in Java. DEED_POLL_PLACEHOLDER is the same literal deedpoll.ccd.case-type-id uses, so one grep lists
     # every external identifier this service is still waiting on. With it set, Notify answers a preview with
@@ -271,6 +273,10 @@ notify:
     # digest is retired and has no key.
     master-referral-sent: ${NOTIFY_TEMPLATE_MASTER_REFERRAL_SENT:DEED_POLL_PLACEHOLDER}
     master-referral-reminder: ${NOTIFY_TEMPLATE_MASTER_REFERRAL_REMINDER:DEED_POLL_PLACEHOLDER}
+    # The confirmation a citizen is emailed once their paid application is a case (plan 20261207, Task 4). Not an
+    # EmailTemplate member: CitizenConfirmationTransactions carries the key. Personalisation is `reference` and
+    # `applicant_name` only; it needs no reply-to and carries no document. Unprovisioned reads as a visible skip.
+    citizen-confirmation: ${NOTIFY_TEMPLATE_CITIZEN_CONFIRMATION:DEED_POLL_PLACEHOLDER}
 
 ccd:
   decentralised-runtime:
@@ -304,6 +310,36 @@ case_document_am:
 deedpoll:
   # Empty is local only when CLUSTER_NAME is absent. Deployed filesystem storage uses a strict allowlist.
   environment-name: ${ENVIRONMENT_NAME:}
+  citizen:
+    # The payment gate a citizen's submit asks (PaymentGate; PaymentGateChoice, plan 20261208 decision 8). True selects
+    # a NON-PRODUCTION stand-in: the chart sets it false everywhere, and DeploymentChartConformanceTest fails the
+    # build if a values file changes that. Never set it in prod. Otherwise a GOV.UK Pay key (deedpoll.govuk-pay.api-key
+    # below) selects GovUkPayPaymentGate, and with neither NotOnboardedPaymentGate refuses every submit with a 503.
+    payment:
+      stand-in: ${CITIZEN_PAYMENT_STAND_IN:false}
+    # The confirmation email's ledger drain (plan 20261207, Task 4), beside the drain each submit runs after commit.
+    # Switched off only by tests, which run it explicitly. Nothing is sent while citizen-confirmation above is
+    # unprovisioned: its rows are written Skipped.
+    confirmation:
+      drain-enabled: ${CITIZEN_CONFIRMATION_DRAIN_ENABLED:true}
+      drain-interval: ${CITIZEN_CONFIRMATION_DRAIN_INTERVAL:PT1M}
+    # Deletes citizens' drafts past their expires_at (CitizenDraftExpiry, plan 20261202-citizen-2a-api-drafts). On by
+    # default: reads already refuse an expired draft, and this makes it permanent.
+    draft-expiry:
+      enabled: ${CITIZEN_DRAFT_EXPIRY_ENABLED:true}
+      interval: ${CITIZEN_DRAFT_EXPIRY_INTERVAL:PT15M}
+      batch-size: ${CITIZEN_DRAFT_EXPIRY_BATCH_SIZE:100}
+  # GOV.UK Pay's public API, which a citizen's fee is paid through directly (plan 20261208; no CFT Fees & Pay). One URL
+  # serves sandbox and live: the key chooses the account, so GOVUK_PAY_API_KEY (from the vault, sandbox outside prod)
+  # is the only difference. No key, the default, means the client sends nothing. The return URL is deed-poll-web's
+  # page GOV.UK Pay sends the citizen back to, built into each payment here and never taken from a request; empty
+  # means no payment can be started. Timeouts are bounded by GovUkPayProperties (1-10 s connect, 1-30 s read).
+  govuk-pay:
+    url: ${GOVUK_PAY_URL:https://publicapi.payments.service.gov.uk}
+    api-key: ${GOVUK_PAY_API_KEY:}
+    return-url: ${CITIZEN_PAYMENT_RETURN_URL:}
+    connect-timeout: ${GOVUK_PAY_CONNECT_TIMEOUT:PT5S}
+    read-timeout: ${GOVUK_PAY_READ_TIMEOUT:PT10S}
   deletion:
     # The application deletion worker (DeletionCleanup, plan 20261118-dm-application-deletion): it removes a deleted
     # application's filesystem documents and follows its CCD case's disposal. Off until the rollout evidence is
@@ -396,6 +432,15 @@ deedpoll:
   gazette:
     # Enables provisioned previews and new confirmed sends. Recovery runs independently while disabled.
     enabled: ${GAZETTE_ENABLED:false}
+    # How many days a sent batch's spreadsheets are kept so it can be resent (ADR-0013), from the day it was sent.
+    # 1 to 365; start-up fails otherwise.
+    file-retention-days: ${GAZETTE_FILE_RETENTION_DAYS:90}
+    # The sweep that deletes those spreadsheets once their period has ended. On by default, and independent of
+    # `enabled`; only GAZETTE_FILE_EXPIRY_ENABLED=false switches it off.
+    file-expiry:
+      enabled: ${GAZETTE_FILE_EXPIRY_ENABLED:true}
+      batch-size: ${GAZETTE_FILE_EXPIRY_BATCH_SIZE:50}
+      interval: ${GAZETTE_FILE_EXPIRY_INTERVAL:PT1H}
   ccd:
     # The CCD identifiers this service is waiting on, and deliberately not the real values: the case type,
     # jurisdiction and system role have not been onboarded, so anything else here would be a guess somebody

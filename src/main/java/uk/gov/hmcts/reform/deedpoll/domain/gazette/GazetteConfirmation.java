@@ -26,6 +26,7 @@ public final class GazetteConfirmation {
             for (GazetteInput input : inputs.stream().sorted(Comparator.comparing(GazetteInput::caseId)).toList()) {
                 add(digest, input.caseId());
                 add(digest, input.kind());
+                add(digest, Boolean.toString(input.referred()));
                 add(digest, input.state());
                 add(digest, Boolean.toString(input.publish()));
                 add(digest, input.noticeSent());

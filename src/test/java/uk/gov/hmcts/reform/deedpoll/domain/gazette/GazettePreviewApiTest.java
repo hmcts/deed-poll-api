@@ -52,8 +52,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
     "deedpoll.gazette.enabled=true", "notify.api-key=synthetic-not-used",
     "notify.email-reply-to-id=10000000-0000-0000-0000-000000000001", "notify.document-retention-weeks=4",
-    "notify.templates.gazette-adult=20000000-0000-0000-0000-000000000001",
-    "notify.templates.gazette-minor=20000000-0000-0000-0000-000000000002",
+    "notify.templates.gazette=20000000-0000-0000-0000-000000000001",
     "notify.templates.gazette-mixed=20000000-0000-0000-0000-000000000003"
 })
 @AutoConfigureMockMvc
@@ -126,8 +125,11 @@ class GazettePreviewApiTest extends AbstractPostgresContainerTest {
             jdbc.update("DELETE FROM deedpoll_gazette_notice_batch_case WHERE deed_poll_id = ?", id);
             jdbc.update("DELETE FROM deedpoll_gazette_request_case WHERE deed_poll_id = ?", id);
         }
+        jdbc.update("DELETE FROM deedpoll_gazette_request_file_content WHERE batch_id IN "
+            + "(SELECT id FROM deedpoll_gazette_request WHERE submitted_by_id IN (?, ?))", SUBJECT, StubIdam.SUBJECT);
         jdbc.update("DELETE FROM deedpoll_gazette_request_file WHERE batch_id IN "
             + "(SELECT id FROM deedpoll_gazette_request WHERE submitted_by_id IN (?, ?))", SUBJECT, StubIdam.SUBJECT);
+        jdbc.update("DELETE FROM deedpoll_gazette_resend WHERE submitted_by_id IN (?, ?)", SUBJECT, StubIdam.SUBJECT);
         jdbc.update("DELETE FROM deedpoll_gazette_request WHERE submitted_by_id IN (?, ?)", SUBJECT, StubIdam.SUBJECT);
         jdbc.update("DELETE FROM deedpoll_gazette_notice_batch WHERE sent_by_id = ?", SUBJECT);
         for (String id : ownCases) {
@@ -265,7 +267,8 @@ class GazettePreviewApiTest extends AbstractPostgresContainerTest {
     private Map<String, List<String>> evidence() {
         Map<String, List<String>> snapshot = new java.util.LinkedHashMap<>();
         for (String table : List.of("deedpoll_gazette_settings", "deedpoll_gazette_request",
-            "deedpoll_gazette_request_case", "deedpoll_gazette_request_file", "deedpoll_gazette_reservation",
+            "deedpoll_gazette_request_case", "deedpoll_gazette_request_file", "deedpoll_gazette_request_file_content",
+            "deedpoll_gazette_reservation",
             "deedpoll_gazette_notice_batch", "deedpoll_gazette_notice_batch_case", "deedpoll_notes",
             "deedpoll_supportingdocument", "deedpoll_notification", "deedpoll_deedpoll")) {
             snapshot.put(table,
@@ -328,7 +331,7 @@ class GazettePreviewApiTest extends AbstractPostgresContainerTest {
         "nationalitySectionOther", "applicantBuildingNoName", "applicantAddress1", "applicantAddress2",
         "applicantTownCity", "applicantPostcode", "representativeName", "representativeCompany",
         "representativeBuildingNoName", "representativeAddress1", "representativeAddress2", "representativeTownCity",
-        "representativePostcode", "applicantEmail", "displayReference"})
+        "representativePostcode", "displayReference"})
     void changingAnyMappedTextAfterPreviewRefusesAdmission(String field) {
         String id = ready("Adult");
         GazettePreview preview = previews.preview(DELIVERY_MANAGER, List.of(id));
@@ -353,6 +356,29 @@ class GazettePreviewApiTest extends AbstractPostgresContainerTest {
                 error -> assertThat(error.code()).isEqualTo(GazetteRefusal.Code.SELECTION_CHANGED));
     }
 
+    @ParameterizedTest
+    @ValueSource(strings = {
+        "\"gazetteCustomised\" = true, \"gazetteDetails\" = ARRAY[10]",
+        "\"gazetteCustomised\" = true, \"gazetteDetails\" = ARRAY[5,7]"})
+    void changingTheChoiceOrTheTickedDetailsAfterPreviewRefusesAdmission(String assignment) {
+        String id = ready("Adult");
+        jdbc.update("UPDATE deedpoll_deedpoll SET \"newForename\" = 'Alex', \"newSurname\" = 'Example' "
+            + "WHERE id = ?", id);
+        // Customised with the surname ticked blanks the forename, so the sheet differs from the previewed one.
+        GazettePreview publish = previews.preview(DELIVERY_MANAGER, List.of(id));
+        jdbc.update("UPDATE deedpoll_deedpoll SET \"gazetteCustomised\" = true, \"gazetteDetails\" = ARRAY[7] "
+            + "WHERE id = ?", id);
+        GazettePreview customised = previews.preview(DELIVERY_MANAGER, List.of(id));
+        assertThat(customised.selectionFingerprint()).isNotEqualTo(publish.selectionFingerprint());
+        jdbc.update("UPDATE deedpoll_deedpoll SET " + assignment + " WHERE id = ?", id);
+        assertThatThrownBy(() -> admit(DELIVERY_MANAGER, UUID.randomUUID(), customised, id))
+            .isInstanceOfSatisfying(GazetteRefusal.class,
+                error -> assertThat(error.code()).isEqualTo(GazetteRefusal.Code.SELECTION_CHANGED));
+        assertThatThrownBy(() -> admit(DELIVERY_MANAGER, UUID.randomUUID(), publish, id))
+            .isInstanceOfSatisfying(GazetteRefusal.class,
+                error -> assertThat(error.code()).isEqualTo(GazetteRefusal.Code.SELECTION_CHANGED));
+    }
+
     @Test
     void canonicalSelectionAndUnmappedChangesPreserveConfirmation() throws Exception {
         String adult = ready("Adult");
@@ -363,7 +389,7 @@ class GazettePreviewApiTest extends AbstractPostgresContainerTest {
         jdbc.update("UPDATE deedpoll_deedpoll SET \"applicantAddress1\" = 'Not exported' WHERE id = ?", minor);
         var admitted = admit(DELIVERY_MANAGER, UUID.randomUUID(), preview, minor, adult);
         assertThat(admitted.request().configuration().templateId().toString())
-            .isEqualTo("20000000-0000-0000-0000-000000000003");
+            .isEqualTo("20000000-0000-0000-0000-000000000001");
         assertThat(admitted.inputs()).hasSize(2);
         jdbc.update("UPDATE deedpoll_deedpoll SET \"displayReference\" = 'Changed later' WHERE id = ?", adult);
         authorised(get(ROOT + "/" + admitted.request().id() + "/cases"))
@@ -408,7 +434,7 @@ class GazettePreviewApiTest extends AbstractPostgresContainerTest {
     void expiryReadinessAndRecipientRevisionAreRecheckedBeforeAdmission() {
         String id = ready("Adult");
         GazettePreview preview = previews.preview(DELIVERY_MANAGER, List.of(id));
-        var input = GazetteInput.from(cases.findById(id).orElseThrow());
+        var input = GazetteInput.from(cases.findById(id).orElseThrow(), false);
         String expired = GazetteConfirmation.issue(List.of(input), AuditClock.now().minusSeconds(1));
         assertThatThrownBy(() -> ledger.admit(DELIVERY_MANAGER, UUID.randomUUID(), List.of(id), expired, 1))
             .isInstanceOfSatisfying(GazetteRefusal.class,
@@ -450,7 +476,7 @@ class GazettePreviewApiTest extends AbstractPostgresContainerTest {
         String id = ready("Adult");
         GazettePreview preview = previews.preview(DELIVERY_MANAGER, List.of(id));
         org.mockito.Mockito.doThrow(new GazetteRefusal(GazetteRefusal.Code.GAZETTE_UNAVAILABLE))
-            .when(configuration).forGroups(1, 0);
+            .when(configuration).forBatch();
         submit(UUID.randomUUID(), preview, id).andExpect(status().isServiceUnavailable())
             .andExpect(jsonPath("$.code").value("GAZETTE_UNAVAILABLE"));
         assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_gazette_request_case WHERE deed_poll_id = ?",
@@ -525,7 +551,7 @@ class GazettePreviewApiTest extends AbstractPostgresContainerTest {
         assertThat(json(terminal).fieldNames()).toIterable().containsExactlyInAnyOrder(
             "batchId", "state", "submittedAt",
             "submittedBy", "recipientEmail", "recipientRevision", "caseCount", "adultCount", "minorCount", "sentAt",
-            "failureCode");
+            "failureCode", "filesAvailableUntil", "resendCount");
         authorised(get(REQUESTS).param("state", "NotSent")).andExpect(status().isOk())
             .andExpect(jsonPath("$.requests[0].batchId").value(admitted.request().id().toString()));
     }

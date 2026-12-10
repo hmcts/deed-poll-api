@@ -1,0 +1,25 @@
+{
+  "source": "hmcts/deed-poll-web libs/deed-poll-journey/src/journey/pages/*.ts at origin/master 2022503831c4a4a931a59db9931eadcde199dd30 (2026-12-07)",
+  "fields": [
+    "journeytype_radios_1",
+    "ajyourself_radios_1",
+    "ajnewname_text_1",
+    "ajnewname_text_2",
+    "ajnewname_text_3",
+    "ajoldname_text_1",
+    "ajoldname_text_2",
+    "ajoldname_text_3",
+    "applicantsaddress_address_1",
+    "ajcurrentstatus_radios_1",
+    "ajnationality_radios_1",
+    "naturalisation_radios_1",
+    "placeofbirth_select_1",
+    "dateofbirth_date_1",
+    "parentstatusatbirth_radios_1",
+    "britishcitizen_radios_1",
+    "ajuploadsupporting_multiupload_1",
+    "ajconsent_checkboxes_1",
+    "submittersemailaddress_email_1",
+    "contacttelephonenumber_number_1"
+  ]
+}

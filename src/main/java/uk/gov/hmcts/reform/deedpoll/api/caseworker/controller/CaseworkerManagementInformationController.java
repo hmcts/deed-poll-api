@@ -58,16 +58,16 @@ public class CaseworkerManagementInformationController {
             + "any period (excluded.noDateReceived, over all time, migrated or not).")
     @GetMapping("/volume")
     public MiVolumeResponse volume(
-        @Parameter(name = MiParameters.FROM, required = true, description = FROM_DOC,
+        @Parameter(name = MiParameters.FROM_PARAM, required = true, description = FROM_DOC,
             schema = @Schema(type = "string", format = "date"))
-        @RequestParam(name = MiParameters.FROM, required = false) String from,
-        @Parameter(name = MiParameters.TO, required = true, description = TO_DOC,
+        @RequestParam(name = MiParameters.FROM_PARAM, required = false) String from,
+        @Parameter(name = MiParameters.TO_PARAM, required = true, description = TO_DOC,
             schema = @Schema(type = "string", format = "date"))
-        @RequestParam(name = MiParameters.TO, required = false) String to,
-        @Parameter(name = MiParameters.GRANULARITY, required = true,
+        @RequestParam(name = MiParameters.TO_PARAM, required = false) String to,
+        @Parameter(name = MiParameters.GRANULARITY_PARAM, required = true,
             description = GRANULARITY_DOC,
             schema = @Schema(type = "string", allowableValues = {"WEEK", "MONTH", "QUARTER"}))
-        @RequestParam(name = MiParameters.GRANULARITY, required = false) String granularity,
+        @RequestParam(name = MiParameters.GRANULARITY_PARAM, required = false) String granularity,
         @Parameter(name = MiParameters.INCLUDE_MIGRATED, description = MIGRATED_DOC,
             schema = @Schema(type = "boolean", defaultValue = "true"))
         @RequestParam(name = MiParameters.INCLUDE_MIGRATED, required = false) String includeMigrated) {
@@ -91,16 +91,16 @@ public class CaseworkerManagementInformationController {
             + "awaitingFurtherDocsInfo records when documents were asked for, and nothing records when they arrived.")
     @GetMapping("/stage-durations")
     public MiStageDurationsResponse stageDurations(
-        @Parameter(name = MiParameters.FROM, required = true, description = FROM_DOC,
+        @Parameter(name = MiParameters.FROM_PARAM, required = true, description = FROM_DOC,
             schema = @Schema(type = "string", format = "date"))
-        @RequestParam(name = MiParameters.FROM, required = false) String from,
-        @Parameter(name = MiParameters.TO, required = true, description = TO_DOC,
+        @RequestParam(name = MiParameters.FROM_PARAM, required = false) String from,
+        @Parameter(name = MiParameters.TO_PARAM, required = true, description = TO_DOC,
             schema = @Schema(type = "string", format = "date"))
-        @RequestParam(name = MiParameters.TO, required = false) String to,
-        @Parameter(name = MiParameters.GRANULARITY, required = true,
+        @RequestParam(name = MiParameters.TO_PARAM, required = false) String to,
+        @Parameter(name = MiParameters.GRANULARITY_PARAM, required = true,
             description = GRANULARITY_DOC,
             schema = @Schema(type = "string", allowableValues = {"WEEK", "MONTH", "QUARTER"}))
-        @RequestParam(name = MiParameters.GRANULARITY, required = false) String granularity,
+        @RequestParam(name = MiParameters.GRANULARITY_PARAM, required = false) String granularity,
         @Parameter(name = MiParameters.INCLUDE_MIGRATED, description = MIGRATED_DOC,
             schema = @Schema(type = "boolean", defaultValue = "true"))
         @RequestParam(name = MiParameters.INCLUDE_MIGRATED, required = false) String includeMigrated) {
@@ -118,16 +118,16 @@ public class CaseworkerManagementInformationController {
             + "(excluded.confirmationWithoutOutcome).")
     @GetMapping("/referral-outcomes")
     public MiReferralOutcomesResponse referralOutcomes(
-        @Parameter(name = MiParameters.FROM, required = true, description = FROM_DOC,
+        @Parameter(name = MiParameters.FROM_PARAM, required = true, description = FROM_DOC,
             schema = @Schema(type = "string", format = "date"))
-        @RequestParam(name = MiParameters.FROM, required = false) String from,
-        @Parameter(name = MiParameters.TO, required = true, description = TO_DOC,
+        @RequestParam(name = MiParameters.FROM_PARAM, required = false) String from,
+        @Parameter(name = MiParameters.TO_PARAM, required = true, description = TO_DOC,
             schema = @Schema(type = "string", format = "date"))
-        @RequestParam(name = MiParameters.TO, required = false) String to,
-        @Parameter(name = MiParameters.GRANULARITY, required = true,
+        @RequestParam(name = MiParameters.TO_PARAM, required = false) String to,
+        @Parameter(name = MiParameters.GRANULARITY_PARAM, required = true,
             description = GRANULARITY_DOC,
             schema = @Schema(type = "string", allowableValues = {"WEEK", "MONTH", "QUARTER"}))
-        @RequestParam(name = MiParameters.GRANULARITY, required = false) String granularity,
+        @RequestParam(name = MiParameters.GRANULARITY_PARAM, required = false) String granularity,
         @Parameter(name = MiParameters.INCLUDE_MIGRATED, description = MIGRATED_DOC,
             schema = @Schema(type = "boolean", defaultValue = "true"))
         @RequestParam(name = MiParameters.INCLUDE_MIGRATED, required = false) String includeMigrated) {
@@ -147,16 +147,16 @@ public class CaseworkerManagementInformationController {
             + "(excluded.negativeInterval), which still counts as completed.")
     @GetMapping("/completion")
     public MiCompletionResponse completion(
-        @Parameter(name = MiParameters.FROM, required = true, description = FROM_DOC,
+        @Parameter(name = MiParameters.FROM_PARAM, required = true, description = FROM_DOC,
             schema = @Schema(type = "string", format = "date"))
-        @RequestParam(name = MiParameters.FROM, required = false) String from,
-        @Parameter(name = MiParameters.TO, required = true, description = TO_DOC,
+        @RequestParam(name = MiParameters.FROM_PARAM, required = false) String from,
+        @Parameter(name = MiParameters.TO_PARAM, required = true, description = TO_DOC,
             schema = @Schema(type = "string", format = "date"))
-        @RequestParam(name = MiParameters.TO, required = false) String to,
-        @Parameter(name = MiParameters.GRANULARITY, required = true,
+        @RequestParam(name = MiParameters.TO_PARAM, required = false) String to,
+        @Parameter(name = MiParameters.GRANULARITY_PARAM, required = true,
             description = GRANULARITY_DOC,
             schema = @Schema(type = "string", allowableValues = {"WEEK", "MONTH", "QUARTER"}))
-        @RequestParam(name = MiParameters.GRANULARITY, required = false) String granularity,
+        @RequestParam(name = MiParameters.GRANULARITY_PARAM, required = false) String granularity,
         @Parameter(name = MiParameters.INCLUDE_MIGRATED, description = MIGRATED_DOC,
             schema = @Schema(type = "boolean", defaultValue = "true"))
         @RequestParam(name = MiParameters.INCLUDE_MIGRATED, required = false) String includeMigrated) {

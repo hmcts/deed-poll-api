@@ -18,6 +18,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.ListFilters;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.ReferenceNumberService;
 import uk.gov.hmcts.reform.deedpoll.domain.notes.NoteService;
 import uk.gov.hmcts.reform.deedpoll.repository.CaseLastChanged;
+import uk.gov.hmcts.reform.deedpoll.repository.CitizenSubmissionRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.DeedPollRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.GazetteNoticeBatchCaseRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.GazetteNoticeBatchRepository;
@@ -49,7 +50,7 @@ class GazettePermissionsTest {
         GazetteNoticeBatchRepository batches = mock(GazetteNoticeBatchRepository.class);
         GazetteNoticeBatchCaseRepository members = mock(GazetteNoticeBatchCaseRepository.class);
         GazetteRequestLedger ledger = new GazetteRequestLedger(requests, cases, notes, transactions, configuration,
-            mock(AuditTrail.class));
+            mock(AuditTrail.class), new GazetteFileRetention(90));
         GazettePreviews previews = new GazettePreviews(cases, requests, settings, configuration);
         GazetteSettingsService settingsService = new GazetteSettingsService(settings, mock(AuditTrail.class));
         GazetteNoticeHistory history = new GazetteNoticeHistory(batches, members);
@@ -96,7 +97,7 @@ class GazettePermissionsTest {
         ReferenceNumberService references = mock(ReferenceNumberService.class);
         DeedPollService service = new DeedPollService(cases, references, mock(AuditTrail.class),
             mock(CaseListStatementTimeout.class),
-            mock(CaseLastChanged.class), true);
+            mock(CaseLastChanged.class), mock(CitizenSubmissionRepository.class), true);
         ListFilters.ListFilter filter = ListFilters.filterFor("readyForPublication");
         CaseQuery query = CaseQuery.parse(List.of("type:is:Adult"));
 

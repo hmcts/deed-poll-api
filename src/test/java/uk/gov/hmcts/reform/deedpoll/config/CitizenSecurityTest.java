@@ -2,6 +2,7 @@ package uk.gov.hmcts.reform.deedpoll.config;
 
 import com.github.tomakehurst.wiremock.client.WireMock;
 import com.github.tomakehurst.wiremock.http.Fault;
+import com.nimbusds.jwt.JWTClaimsSet;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -26,10 +27,12 @@ import org.springframework.web.bind.annotation.RestController;
 import uk.gov.hmcts.reform.authorisation.filters.ServiceAuthFilter;
 import uk.gov.hmcts.reform.deedpoll.auth.StubIdam;
 import uk.gov.hmcts.reform.deedpoll.auth.StubS2s;
-import uk.gov.hmcts.reform.deedpoll.domain.auth.Role;
+import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenCaller;
 
-import java.util.List;
+import java.time.Instant;
+import java.util.Date;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.function.Consumer;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.getRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
@@ -59,6 +62,9 @@ class CitizenSecurityTest {
 
     private static final String PROBE = "/citizen/stand-in";
 
+    private static final String CITIZEN_AUDIENCE = "deed-poll-web";
+    private static final String UID = "citizen-uid-1";
+
     private static final String WEB = "deed-poll-web-s2s-token";
     private static final String OURSELVES = "deed-poll-api-s2s-token";
     private static final String XUI = "xui-webapp-s2s-token";
@@ -84,6 +90,7 @@ class CitizenSecurityTest {
     static void properties(DynamicPropertyRegistry registry) {
         registry.add("idam.api.issuer-url", IDAM::issuerUrl);
         registry.add("idam.api.audiences", () -> StubIdam.AUDIENCE);
+        registry.add("idam.api.citizen-audiences", () -> CITIZEN_AUDIENCE);
         registry.add("idam.s2s-auth.url", S2S::baseUrl);
     }
 
@@ -93,7 +100,9 @@ class CitizenSecurityTest {
     @BeforeEach
     void stubs() {
         IDAM.stubDefaults();
-        IDAM.stubUserInfo(StubIdam.SUBJECT, "A Caseworker", List.of(Role.CASEWORKER.claimValue()));
+        IDAM.stubUserInfoBody("""
+            {"sub": "%s", "uid": "%s"}
+            """.formatted(StubIdam.SUBJECT, UID));
         S2S.reset();
         S2S.token(WEB, "deed_poll_web");
         S2S.token(OURSELVES, "deed_poll_api");
@@ -176,16 +185,111 @@ class CitizenSecurityTest {
     }
 
     @Test
-    @DisplayName("admits deed_poll_web on its S2S token alone, for GET and POST, as an anonymous caller")
+    @DisplayName("admits deed_poll_web's S2S token with the citizen's bearer, for GET and POST, as the citizen")
     void admitsTheWebApp() throws Exception {
-        mockMvc.perform(get(PROBE).headers(service(WEB)))
+        String expected = new CitizenCaller(UID).logId();
+
+        mockMvc.perform(get(PROBE).headers(citizen(citizenToken())))
             .andExpect(status().isOk())
-            .andExpect(content().string(CitizenStandIn.ANONYMOUS));
-        mockMvc.perform(post(PROBE).headers(service(WEB)))
+            .andExpect(content().string(expected));
+        mockMvc.perform(post(PROBE).headers(citizen(citizenToken())))
             .andExpect(status().isOk())
-            .andExpect(content().string(CitizenStandIn.ANONYMOUS));
+            .andExpect(content().string(expected));
 
         assertThat(REACHED).hasValue(2);
+        assertThat(expected).doesNotContain(UID);
+    }
+
+    @Test
+    @DisplayName("refuses deed_poll_web's S2S token alone with 401: the citizen is the second credential")
+    void refusesS2sAlone() throws Exception {
+        mockMvc.perform(get(PROBE).headers(service(WEB))).andExpect(status().isUnauthorized());
+        mockMvc.perform(post(PROBE).headers(service(WEB))).andExpect(status().isUnauthorized());
+
+        assertThat(REACHED).hasValue(0);
+    }
+
+    @Test
+    @DisplayName("refuses a bearer for another client, a deed-poll-admin one included, with 401, never asking userinfo")
+    void refusesABearerForAnotherClient() throws Exception {
+        String staffToken = IDAM.accessToken();
+        String adminToken = IDAM.accessToken(claims -> claims.audience("deed-poll-admin"));
+
+        mockMvc.perform(get(PROBE).headers(citizen(staffToken))).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(PROBE).headers(citizen(adminToken))).andExpect(status().isUnauthorized());
+
+        assertThat(REACHED).hasValue(0);
+        assertThat(userInfoCalls()).isZero();
+    }
+
+    @Test
+    @DisplayName("refuses an expired bearer, a wrongly signed one and a malformed one with 401")
+    void refusesABadBearer() throws Exception {
+        String expired = IDAM.accessToken(claims -> claims.audience(CITIZEN_AUDIENCE)
+            .expirationTime(Date.from(Instant.now().minusSeconds(600))));
+        String forged = IDAM.tokenSignedByAnotherKey(claims -> claims.audience(CITIZEN_AUDIENCE));
+
+        mockMvc.perform(get(PROBE).headers(citizen(expired))).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(PROBE).headers(citizen(forged))).andExpect(status().isUnauthorized());
+        mockMvc.perform(get(PROBE).headers(citizen("not-a-jwt"))).andExpect(status().isUnauthorized());
+
+        assertThat(REACHED).hasValue(0);
+        assertThat(userInfoCalls()).isZero();
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"{\"sub\": \"idam-user-123\"}", "{\"sub\": \"idam-user-123\", \"uid\": \"  \"}",
+        "{\"sub\": \"idam-user-123\", \"uid\": 7}"})
+    @DisplayName("refuses a bearer whose userinfo has no usable uid with 401")
+    void refusesUserInfoWithoutUid(String body) throws Exception {
+        IDAM.stubUserInfoBody(body);
+
+        mockMvc.perform(get(PROBE).headers(citizen(citizenToken()))).andExpect(status().isUnauthorized());
+
+        assertThat(REACHED).hasValue(0);
+    }
+
+    @Test
+    @DisplayName("answers a 5xx, never a 401, when IDAM userinfo is unreachable")
+    void idamUnreachableIsServerError() throws Exception {
+        IDAM.stubUserInfoStatus(503);
+
+        int status;
+        try {
+            status = mockMvc.perform(get(PROBE).headers(citizen(citizenToken()))).andReturn().getResponse().getStatus();
+        } catch (jakarta.servlet.ServletException | IllegalStateException e) {
+            // Unhandled here, as in staff chains: the container answers 500. Never a 401.
+            status = 500;
+        }
+
+        assertThat(status).isGreaterThanOrEqualTo(500);
+        assertThat(REACHED).hasValue(0);
+    }
+
+    @Test
+    @DisplayName("asks userinfo once for a token used twice, and again for a different token")
+    void cachesTheUidPerToken() throws Exception {
+        String token = citizenToken();
+
+        mockMvc.perform(get(PROBE).headers(citizen(token))).andExpect(status().isOk());
+        mockMvc.perform(get(PROBE).headers(citizen(token))).andExpect(status().isOk());
+        assertThat(userInfoCalls()).isEqualTo(1);
+
+        mockMvc.perform(get(PROBE).headers(citizen(citizenToken(claims -> claims.jwtID("another"))))).andExpect(
+            status().isOk());
+        assertThat(userInfoCalls()).isEqualTo(2);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"/caseworker/cases", "/me", "/judicial/referrals/mine"})
+    @DisplayName("refuses a deed-poll-web bearer on the staff chains with 401, before any userinfo call")
+    void staffChainsRefuseACitizenBearer(String path) throws Exception {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setBearerAuth(citizenToken());
+
+        mockMvc.perform(get(path).headers(headers)).andExpect(status().isUnauthorized());
+
+        assertThat(userInfoCalls()).isZero();
     }
 
     @Test
@@ -193,6 +297,7 @@ class CitizenSecurityTest {
     void acceptsAnUnprefixedServiceToken() throws Exception {
         HttpHeaders headers = new HttpHeaders();
         headers.set(ServiceAuthFilter.AUTHORISATION, WEB);
+        headers.setBearerAuth(citizenToken());
 
         mockMvc.perform(get(PROBE).headers(headers)).andExpect(status().isOk());
     }
@@ -211,27 +316,12 @@ class CitizenSecurityTest {
     }
 
     @Test
-    @DisplayName("ignores a caseworker's bearer sent with deed_poll_web's S2S: admitted, and still anonymous")
-    void ignoresABearerBesideTheServiceToken() throws Exception {
-        HttpHeaders headers = service(WEB);
-        headers.setBearerAuth(IDAM.accessToken());
+    @DisplayName("refuses a caseworker's bearer beside deed_poll_web's S2S with 401: it is not the citizen's")
+    void refusesACaseworkerBearerBesideTheServiceToken() throws Exception {
+        mockMvc.perform(get(PROBE).headers(citizen(IDAM.accessToken()))).andExpect(status().isUnauthorized());
 
-        mockMvc.perform(get(PROBE).headers(headers))
-            .andExpect(status().isOk())
-            .andExpect(content().string(CitizenStandIn.ANONYMOUS));
-
+        assertThat(REACHED).hasValue(0);
         assertThat(userInfoCalls()).isZero();
-    }
-
-    @Test
-    @DisplayName("ignores a malformed bearer sent with deed_poll_web's S2S: admitted, never read")
-    void ignoresAMalformedBearerBesideTheServiceToken() throws Exception {
-        HttpHeaders headers = service(WEB);
-        headers.setBearerAuth("not-a-jwt");
-
-        mockMvc.perform(get(PROBE).headers(headers))
-            .andExpect(status().isOk())
-            .andExpect(content().string(CitizenStandIn.ANONYMOUS));
     }
 
     @Test
@@ -239,7 +329,8 @@ class CitizenSecurityTest {
     void refusesAnUnknownPathBeforeRouting() throws Exception {
         mockMvc.perform(get("/citizen/no-such-route")).andExpect(status().isUnauthorized());
         // Admitted, it is the router that answers.
-        mockMvc.perform(get("/citizen/no-such-route").headers(service(WEB))).andExpect(status().isNotFound());
+        mockMvc.perform(get("/citizen/no-such-route").headers(citizen(citizenToken())))
+            .andExpect(status().isNotFound());
     }
 
     @Test
@@ -265,6 +356,26 @@ class CitizenSecurityTest {
         int status = mockMvc.perform(get("/health")).andReturn().getResponse().getStatus();
 
         assertThat(status).isIn(200, 503);
+    }
+
+    private static String citizenToken() {
+        return citizenToken(claims -> {
+        });
+    }
+
+    private static String citizenToken(Consumer<JWTClaimsSet.Builder> customise) {
+        return IDAM.accessToken(claims -> {
+            // Unique, because signing is deterministic and the converter caches per token across these tests.
+            claims.audience(CITIZEN_AUDIENCE).jwtID(java.util.UUID.randomUUID().toString());
+            customise.accept(claims);
+        });
+    }
+
+    /** deed_poll_web's S2S token beside the given bearer. */
+    private static HttpHeaders citizen(String bearer) {
+        HttpHeaders headers = service(WEB);
+        headers.setBearerAuth(bearer);
+        return headers;
     }
 
     private static HttpHeaders service(String token) {

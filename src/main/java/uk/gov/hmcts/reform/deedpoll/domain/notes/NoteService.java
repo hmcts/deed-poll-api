@@ -64,7 +64,7 @@ public class NoteService {
     /** Creates a note attributed to the service account. */
     @Transactional
     public DeedPollNote createNote(String deedPollId, CreateNoteInput dto) {
-        return createNote(deedPollId, dto, NoteAuthor.NONE);
+        return saveNewNote(deedPollId, dto, NoteAuthor.NONE);
     }
 
     /**
@@ -74,6 +74,10 @@ public class NoteService {
      */
     @Transactional
     public DeedPollNote createNote(String deedPollId, CreateNoteInput dto, NoteAuthor author) {
+        return saveNewNote(deedPollId, dto, author);
+    }
+
+    private DeedPollNote saveNewNote(String deedPollId, CreateNoteInput dto, NoteAuthor author) {
         DeedPoll parent = requireCase(deedPollId);
         DeedPollNote note = new DeedPollNote();
         note.setDeedPoll(parent);
@@ -125,7 +129,7 @@ public class NoteService {
     /** Amends a note as the service account. */
     @Transactional
     public DeedPollNote updateNote(String deedPollId, String id, UpdateNoteInput dto) {
-        return updateNote(deedPollId, id, dto, NoteAuthor.NONE);
+        return saveNoteUpdate(deedPollId, id, dto, NoteAuthor.NONE);
     }
 
     /**
@@ -139,6 +143,10 @@ public class NoteService {
      */
     @Transactional
     public DeedPollNote updateNote(String deedPollId, String id, UpdateNoteInput dto, NoteAuthor author) {
+        return saveNoteUpdate(deedPollId, id, dto, author);
+    }
+
+    private DeedPollNote saveNoteUpdate(String deedPollId, String id, UpdateNoteInput dto, NoteAuthor author) {
         DeedPollNote note = findNoteForUpdate(deedPollId, id);
         final String before = note.getNote();
         dto.note().ifPresent(note::setNote);

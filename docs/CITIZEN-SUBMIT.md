@@ -1,0 +1,104 @@
+# Citizen submit and confirmation
+
+Plan `docs/plans/completed/20261207-citizen-submit-and-confirmation.md` (Steve, 2026-12-07). The journey is: complete the
+application, pay, submit, and the application is confirmed and in the admin queue. A case is never created unpaid, so
+`docs/plans/unpaid-online-applications.md`'s lifecycle does not apply to this route.
+
+## The order of `POST /citizen/applications/{id}/submit`
+
+1. Load the draft, owner-scoped, `FOR UPDATE`. Another citizen's, an expired and an unknown draft are one 404.
+2. Already submitted: answer 200 with the existing reference, without verifying payment again or creating anything.
+3. Creation switch (`CASE_CREATION_ENABLED`; off in prod): 503, before a reference is allocated or a payment is asked
+   about. `DeedPollService`'s own refusal is mapped to the same 503.
+4. Map the answers (`docs/CITIZEN-ANSWER-MAPPING.md`), check the correspondence email and the existing submission
+   completeness rules: 400 naming fields only, before any payment is verified and before anything is written.
+5. `PaymentGate.verify(uid, draftId)`. A refusal is 402 (no acceptable payment), 409 (`PAYMENT_ALREADY_USED`) or 503 (gate not onboarded, or GOV.UK Pay could not be asked: unreachable, a non-2xx including 404, or an unreadable body), as decision 11 states; a request never carries evidence.
+6. One transaction: the case (`DeedPollService.createDeedPoll`, so it gets a reference, with its Fee reference set to the
+   verified payment's GOV.UK Pay payment ID; see below), `deedpoll_citizen_submission`
+   (V62: payment evidence, origin `Online`, draft-to-case link), the draft marked submitted, and the confirmation row
+   (V63). Any failure rolls back all of it.
+7. After commit, outside any transaction: the CCD link (`CcdLinkOnCreate`) and the confirmation drain. Neither changes
+   the answer; a failure leaves the case persisted and the email owed.
+
+Two simultaneous submits of one draft are serialised by the draft lock and create one case. Two drafts presenting one
+payment are decided by the unique `payment_reference` index: the loser gets 409 `PAYMENT_ALREADY_USED` and rolls back whole.
+
+## The case's Fee reference (plan 20261209, ADR-0015)
+
+The case is created with `feeReference` set to `VerifiedPayment.paymentId`, the GOV.UK Pay payment ID the gate verified
+(the stand-in's recorded reference outside production). It is written in the case's one create, with one audit event, not
+created and then patched, and admin shows it as the Fee reference in the application tab's General section. It is not
+the merchant reference (`DP-` plus 20 hex digits): that is a different value, the api's own replay key, kept in
+`deedpoll_citizen_submission.payment_reference` and unchanged. A replay never touches the case.
+
+**Read-only on an online case** (Steve, 2026-12-09; ADR-0015 in deed-poll-documentation). A case is online when a
+`deedpoll_citizen_submission` row names it. On such a case a caseworker `PATCH` carrying `feeReference` with a value
+different from the stored one, an explicit null included, is a 400 with a field error on `feeReference`, before anything
+is written or audited; sending the stored value back is no change and is accepted, because admin's edit form sends every
+rendered text field. Every other field saves as before. The case details carry a required `readOnlyFields` array,
+`["feeReference"]` on an online case and `[]` otherwise, so admin draws the field read-only from the api's own rule
+(`OnlineCaseFields`), never restating it. Paper and admin-created cases are unchanged: staff type and edit their Fee
+reference as before.
+
+Applications submitted before this change keep an empty Fee reference: nothing is backfilled. They are still online
+cases, so their Fee reference stays empty and read-only (an empty string over a null is a change and is refused).
+
+Deploy order: this api before admin's read-only Fee reference, and admin's copied OpenAPI spec needs a refresh for
+`readOnlyFields`. Admin must send the stored value back, or omit the key; a field it leaves out of the form must not be
+turned into a null over a stored payment ID, which is a change and is refused.
+
+## Retention
+
+The draft-to-case link lives in `deedpoll_citizen_submission`, apart from the draft, so draft expiry and cleanup can
+never lose it. It is kept for the case's life and removed with it (`ON DELETE CASCADE`, so application deletion clears
+it). A replay therefore still answers after the draft has expired and been deleted.
+
+## The payment seam
+
+`PaymentGate` is the only thing that decides whether a submit proceeds. A real gate must confirm that the payment is
+successful, is for exactly the fee the api expects, is in GBP, and is bound to this citizen and this draft.
+
+`PaymentGateChoice` picks exactly one gate, failing closed (`docs/CITIZEN-PAYMENT.md`):
+
+- `GovUkPayPaymentGate` (plan 20261208) is the real gate, chosen when `GOVUK_PAY_API_KEY` is set and the stand-in is not.
+  At submit it reads the draft's newest payment from GOV.UK Pay and accepts it only when it has the stored id and
+  reference, its status is `success` and its amount equals the fee frozen when it was started. A payment still in
+  progress, failed, for another amount or another payment is 402; GOV.UK Pay unreachable or unreadable is 503.
+- `NotOnboardedPaymentGate` is chosen with no key and no stand-in: every submit is refused with a citizen-safe 503 and
+  nothing is written.
+- `StandInPaymentGate` exists only while `CITIZEN_PAYMENT_STAND_IN=true`, and it beats a key. **It is now for tests and
+  local runs only.** It reads a payment recorded for a (citizen, draft) pair in `StandInPayments` (memory, per pod), so
+  there is no free-text reference a tester can use against someone else's draft. The case's payment evidence is flagged
+  `payment_stand_in`. Nothing in the deployed service calls `StandInPayments.record`, so a deployed stand-in refuses
+  every submit with 402. The chart sets it to `false` everywhere, and `DeploymentChartConformanceTest` fails any values file that changes
+  that, so every non-prod environment uses the sandbox key.
+- Prod stays off: creation is disabled and prod mounts no GOV.UK Pay key. Re-enabling needs Steve, the serial range
+  deployed, a live key in prod's vault and Flux, and prod's return URL.
+
+## The confirmation email
+
+Its own ledger, `deedpoll_citizen_confirmation`, beside `deedpoll_master_email`; not `EmailTemplate`, so it is in no
+case history, Email tab, selectable type or published spec. One row per case. It is sent to the correspondence email in
+the draft's answers, read from the case at send time (the row holds no address), so a retry after a caseworker edits the case's email goes to the new address. Template id
+`NOTIFY_TEMPLATE_CITIZEN_CONFIRMATION` (`DEED_POLL_PLACEHOLDER` until provisioned: the row is written `Skipped`, so
+provisioning later never sends a backlog). Personalisation is `reference` and `applicant_name`. An unknown outcome is
+never resent (ADR-0007). No case note is written for it. Suggested template text:
+
+> Your application to change your name by deed poll has been received. Your reference number is ((reference)). Keep it in
+> case you need to contact us. We will check your application and contact you at this address if we need anything else.
+
+A timer drains the ledger: `CITIZEN_CONFIRMATION_DRAIN_ENABLED` (default true, off in the Jenkins preview) every
+`CITIZEN_CONFIRMATION_DRAIN_INTERVAL` (`PT1M`). The submit itself drains at most three rows on its own thread.
+
+## What web must change
+
+Pay before submitting (today web submits, then asks for the fee, then pays, against the mock), start and read the
+payment through the api as `docs/CITIZEN-PAYMENT.md` describes, apply the same completeness check before sending the
+citizen to pay, and handle 400 (fields), 402 (no acceptable payment), 404 (unknown, expired or another citizen's draft), 409 `PAYMENT_ALREADY_USED`, and 503 (creation off, gate not onboarded, or GOV.UK Pay could not be asked). A replay answers 200.
+
+## Still needed outside this repo
+
+- deed-poll-web: the pay-then-submit order above and the payment return page.
+- GOV.UK Pay accounts, each environment's key in Key Vault, and the fee set by a Delivery Manager
+  (`docs/CITIZEN-PAYMENT.md`, *What Steve must supply*); admin's field for the fee.
+- The Notify template text and its id in each environment's flux.

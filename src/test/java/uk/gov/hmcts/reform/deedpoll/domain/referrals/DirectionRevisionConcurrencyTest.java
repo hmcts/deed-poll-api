@@ -143,7 +143,7 @@ class DirectionRevisionConcurrencyTest extends AbstractPostgresContainerTest {
 
         Referral stored = referrals.findById(UUID.fromString(referralId)).orElseThrow();
         assertThat(stored.getState()).isEqualTo(ReferralState.Closed);
-        assertThat(stored.getDecision()).isEqualTo(MasterDecision.Rejected);
+        assertThat(stored.getDecision()).isEqualTo(MasterDecision.Approved);
         assertThat(stored.getChangesToStandardPublication()).isTrue();
         assertThat(stored.getDirectionChangedAt()).isNotNull();
         assertThat(notes.findByDeedPollIdOrderByCreatedOnDesc(caseId))
@@ -276,7 +276,7 @@ class DirectionRevisionConcurrencyTest extends AbstractPostgresContainerTest {
 
     private static DirectionInput refusal() {
         return ReferralSchemas.parseDirection(Map.of(
-            "decision", "Rejected",
+            "decision", "Approved",
             "directionsText", "Refused on reflection.",
             "changesToStandardPublication", true));
     }

@@ -19,8 +19,7 @@
     "Representative Address 1",
     "Representative Address 2",
     "Representative Town/City",
-    "Representative Postcode",
-    "Applicant Email"
+    "Representative Postcode"
   ],
   [
     "KBDP2026-00003",
@@ -42,19 +41,18 @@
     "",
     "",
     "",
-    "",
-    "guardian@example.com"
+    ""
   ],
   [
     "KBDP2026-00004",
     "14/09/2026",
     "04/10/2026",
     "Minor Transgender",
-    "Casey",
-    "Rae",
+    "",
+    "",
     "Example",
-    "Avery",
-    "Jo",
+    "",
+    "",
     "Sample",
     "British Dependant Territories Citizen",
     "Section 11",
@@ -65,7 +63,6 @@
     "Sample Street",
     "Suite 2",
     "Exampletown",
-    "ZZ1 2ZZ",
-    ""
+    "ZZ1 2ZZ"
   ]
 ]

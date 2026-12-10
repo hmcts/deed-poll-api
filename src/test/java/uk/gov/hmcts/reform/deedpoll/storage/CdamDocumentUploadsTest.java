@@ -112,7 +112,8 @@ class CdamDocumentUploadsTest {
             row.state = state;
             throw new IllegalStateException("lost answer");
         }).when(event).submit(any(), anyList());
-        assertThatThrownBy(() -> uploads.upload(upload(), ACTOR))
+        DocumentUpload submitted = upload();
+        assertThatThrownBy(() -> uploads.upload(submitted, ACTOR))
             .isInstanceOf(UpstreamFailureError.class)
             .hasMessage("The document is no longer awaiting attachment. Review its storage outcome before retrying.");
         assertThat(row.state).isEqualTo(state);
@@ -124,7 +125,8 @@ class CdamDocumentUploadsTest {
     void preparedContinuationRejectsAnOuterTransactionBeforeClaiming() {
         TransactionSynchronizationManager.setActualTransactionActive(true);
         try {
-            assertThatThrownBy(() -> uploads.continuePrepared("case", "document", upload()))
+            DocumentUpload submitted = upload();
+            assertThatThrownBy(() -> uploads.continuePrepared("case", "document", submitted))
                 .isInstanceOf(IllegalStateException.class);
             verifyNoInteractions(store, event);
         } finally {
@@ -150,8 +152,10 @@ class CdamDocumentUploadsTest {
             new DocumentOwner("record-1", Optional.of(CASE)));
         when(states.claimPrepared("record-1", "document-1")).thenReturn(claim);
         when(store.save(any())).thenThrow(CdamUploadFailure.nothingStored("refused"));
+        DocumentUpload submitted = upload();
+        CdamDocumentUploads attempt = new CdamDocumentUploads(states, store, event);
         assertThatThrownBy(() ->
-            new CdamDocumentUploads(states, store, event).continuePrepared("record-1", "document-1", upload()))
+            attempt.continuePrepared("record-1", "document-1", submitted))
             .isInstanceOf(UpstreamFailureError.class)
             .hasMessage("This document could not be confirmed in document storage. "
                 + "Its preparation has been kept; review its storage outcome before retrying.")
@@ -199,7 +203,8 @@ class CdamDocumentUploadsTest {
     void caseNotReady() {
         row.ready = false;
 
-        assertThatThrownBy(() -> uploads.upload(upload(), ACTOR)).isInstanceOf(ConflictError.class);
+        DocumentUpload submitted = upload();
+        assertThatThrownBy(() -> uploads.upload(submitted, ACTOR)).isInstanceOf(ConflictError.class);
 
         assertThat(row.state).isNull();
         verifyNoInteractions(store, event);
@@ -210,7 +215,8 @@ class CdamDocumentUploadsTest {
     void refusedUpload() {
         when(store.save(any())).thenThrow(CdamUploadFailure.nothingStored("Upload refused: CDAM answered HTTP 400"));
 
-        assertThatThrownBy(() -> uploads.upload(upload(), ACTOR)).isInstanceOf(UpstreamFailureError.class);
+        DocumentUpload submitted = upload();
+        assertThatThrownBy(() -> uploads.upload(submitted, ACTOR)).isInstanceOf(UpstreamFailureError.class);
 
         assertThat(row.state).isEqualTo(Failed);
         verify(store, times(1)).save(any());
@@ -226,7 +232,8 @@ class CdamDocumentUploadsTest {
         doThrow(new CaseDocumentsEvent.NotSubmitted("Not submitted: CCD answered HTTP 404"))
             .when(event).submit(any(), anyList());
 
-        assertThatThrownBy(() -> uploads.upload(upload(), ACTOR)).isInstanceOf(UpstreamFailureError.class);
+        DocumentUpload submitted = upload();
+        assertThatThrownBy(() -> uploads.upload(submitted, ACTOR)).isInstanceOf(UpstreamFailureError.class);
 
         assertThat(row.history).containsSubsequence(UploadPending, UploadUncertain, UploadPending, Uploaded);
         assertThat(row.cdamId).isEqualTo(RETRY_ID);
@@ -253,7 +260,8 @@ class CdamDocumentUploadsTest {
     void twoLostUploads() {
         when(store.save(any())).thenThrow(CdamUploadFailure.uncertain("Upload outcome unknown: no response from CDAM"));
 
-        assertThatThrownBy(() -> uploads.upload(upload(), ACTOR))
+        DocumentUpload submitted = upload();
+        assertThatThrownBy(() -> uploads.upload(submitted, ACTOR))
             .isInstanceOf(UpstreamFailureError.class)
             .hasMessage(CdamDocumentUploads.UPLOAD_LOST);
 
@@ -282,7 +290,8 @@ class CdamDocumentUploadsTest {
         when(store.save(any())).thenReturn(receipt(CDAM_ID));
         doThrow(noResponse()).when(event).submit(any(), anyList());
 
-        assertThatThrownBy(() -> uploads.upload(upload(), ACTOR))
+        DocumentUpload submitted = upload();
+        assertThatThrownBy(() -> uploads.upload(submitted, ACTOR))
             .isInstanceOf(UpstreamFailureError.class)
             .hasMessage(CdamDocumentUploads.ATTACH_LOST);
 
@@ -297,7 +306,8 @@ class CdamDocumentUploadsTest {
         when(store.save(any())).thenReturn(receipt(CDAM_ID));
         doThrow(answered(422)).when(event).submit(any(), anyList());
 
-        assertThatThrownBy(() -> uploads.upload(upload(), ACTOR))
+        DocumentUpload submitted = upload();
+        assertThatThrownBy(() -> uploads.upload(submitted, ACTOR))
             .isInstanceOf(UpstreamFailureError.class)
             .hasMessage(CdamDocumentUploads.ATTACH_REFUSED);
 
@@ -313,7 +323,8 @@ class CdamDocumentUploadsTest {
         doThrow(noResponse()).doThrow(new CaseDocumentsEvent.NotSubmitted("Not submitted: CCD answered HTTP 404"))
             .when(event).submit(any(), anyList());
 
-        assertThatThrownBy(() -> uploads.upload(upload(), ACTOR))
+        DocumentUpload submitted = upload();
+        assertThatThrownBy(() -> uploads.upload(submitted, ACTOR))
             .isInstanceOf(UpstreamFailureError.class)
             .hasMessage(CdamDocumentUploads.ATTACH_LOST);
 
@@ -404,7 +415,8 @@ class CdamDocumentUploadsTest {
     void refusedInsideATransaction() {
         TransactionSynchronizationManager.setActualTransactionActive(true);
         try {
-            assertThatThrownBy(() -> uploads.upload(upload(), ACTOR)).isInstanceOf(IllegalStateException.class);
+            DocumentUpload submitted = upload();
+            assertThatThrownBy(() -> uploads.upload(submitted, ACTOR)).isInstanceOf(IllegalStateException.class);
         } finally {
             TransactionSynchronizationManager.setActualTransactionActive(false);
         }

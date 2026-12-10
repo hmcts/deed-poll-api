@@ -36,6 +36,18 @@ class AuditValueTest {
     }
 
     @Test
+    @DisplayName("writes a multiselect's codes, never an array's identity, so an identical array is no change")
+    void writesAnArrayByItsMembers() {
+        AuditValue same = AuditValue.of("gazetteDetails", new Integer[] {1, 7}, new Integer[] {1, 7});
+
+        assertThat(same.newValue()).isEqualTo("[1,7]");
+        assertThat(same.changed()).isFalse();
+        assertThat(AuditValue.of("gazetteDetails", new Integer[0], java.util.List.of(1)).oldValue()).isEqualTo("[]");
+        assertThat(AuditValue.of("gazetteDetails", new Integer[] {1}, java.util.List.of(1, 2)).newValue())
+            .isEqualTo("[1,2]");
+    }
+
+    @Test
     @DisplayName("writes booleans as true and false")
     void writesBooleans() {
         AuditValue value = AuditValue.of("isWelsh", false, true);
