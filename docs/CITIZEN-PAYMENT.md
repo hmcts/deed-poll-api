@@ -86,7 +86,7 @@ payment already in progress and never lets a citizen pay less than the fee.
 |---|---|---|
 | `GOVUK_PAY_API_KEY` | empty | the vault secret `govuk-pay-api-key` in `deed-poll-{env}`, mounted by the chart's `keyVaults` |
 | `GOVUK_PAY_URL` | `https://publicapi.payments.service.gov.uk` | the chart, the same everywhere |
-| `CITIZEN_PAYMENT_RETURN_URL` | empty | the chart: `https://deed-poll-web.{env}.platform.hmcts.net/payment/return`, empty in prod |
+| `CITIZEN_PAYMENT_RETURN_URL` | empty | the chart: `https://deed-poll-web.{env}.platform.hmcts.net/payment-return`, empty in prod |
 | `GOVUK_PAY_CONNECT_TIMEOUT` / `GOVUK_PAY_READ_TIMEOUT` | `PT5S` / `PT10S` | bounded at start-up to 1–10 s and 1–30 s |
 
 Sandbox and live use the same URL. **The key chooses the account**: a sandbox account's key in AAT, demo and ithc
@@ -175,7 +175,7 @@ tool, and this service has no refund path.
 
 - Start a payment with `POST /citizen/applications/{id}/payment` after its own completeness check, and redirect to
   `nextUrl` on `201`, or on `200` when `nextUrl` is present. A `200` with `state: success` means go straight to submit.
-- A return page at `/payment/return/{draftId}`, the path the chart's return URL names. It calls
+- A return page at `/payment-return/{draftId}`, the path the chart's return URL names (web's own `PAYMENT_RETURN_PATH`, Steve 2026-12-10). It calls
   `GET …/payment` and then either submits (`success`), offers to pay again (`failed`, `cancelled`, `error`) or waits
   (not finished).
 - Submit after payment, and handle `402` (not paid yet, or not acceptable) and `503`, as `docs/CITIZEN-SUBMIT.md` lists.

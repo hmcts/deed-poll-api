@@ -141,7 +141,7 @@ fails the deploy, so the secret must be in `deed-poll-aat`, `deed-poll-demo` and
 owns it: the key is created in GOV.UK Pay (a sandbox account outside prod) and written to the vault by hand. Prod's Flux
 restates the `keyVaults` list without it, so prod mounts no key and every prod payment start and submit is refused 503.
 Go-live adds the live key to `deed-poll-prod` and then names it in prod's list. `GOVUK_PAY_URL` is the same for sandbox
-and live: the key chooses the account. `CITIZEN_PAYMENT_RETURN_URL` is deed-poll-web's `/payment/return` in each
+and live: the key chooses the account. `CITIZEN_PAYMENT_RETURN_URL` is deed-poll-web's `/payment-return` in each
 non-prod environment and empty in prod. The fee is a Delivery Manager process setting (`feeAmountPence`, V64), NULL until
 set, and payments are V65's `deedpoll_citizen_payment`. None of these may be overridden in a chart template
 (`DeploymentChartConformanceTest`).
