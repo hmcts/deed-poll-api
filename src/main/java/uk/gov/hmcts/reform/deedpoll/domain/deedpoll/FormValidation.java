@@ -7,6 +7,7 @@ import java.time.temporal.ChronoField;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.regex.Pattern;
 
 /**
@@ -53,39 +54,42 @@ public final class FormValidation {
     public static List<FieldError> collectDateErrors(Map<String, Object> body, List<FieldDef> fields) {
         List<FieldError> errors = new ArrayList<>();
         for (FieldDef field : fields) {
-            if (field.kind() != FieldKind.DATE || field.readOnly()) {
-                continue;
-            }
-            String day = FormValues.datePart(body, field.name(), "day");
-            String month = FormValues.datePart(body, field.name(), "month");
-            String year = FormValues.datePart(body, field.name(), "year");
-
-            // All blank: the caseworker is clearing the field, which is legitimate.
-            if (day.isEmpty() && month.isEmpty() && year.isEmpty()) {
-                continue;
-            }
-
-            List<String> missing = new ArrayList<>();
-            if (day.isEmpty()) {
-                missing.add("day");
-            }
-            if (month.isEmpty()) {
-                missing.add("month");
-            }
-            if (year.isEmpty()) {
-                missing.add("year");
-            }
-            if (!missing.isEmpty()) {
-                errors.add(new FieldError(
-                    field.name(),
-                    "%s must include a %s".formatted(field.label(), String.join(" and ", missing))));
-                continue;
-            }
-            if (!isRealDate(day, month, year)) {
-                errors.add(new FieldError(field.name(), "%s must be a real date".formatted(field.label())));
+            if (field.kind() == FieldKind.DATE && !field.readOnly()) {
+                dateError(body, field).ifPresent(errors::add);
             }
         }
         return List.copyOf(errors);
+    }
+
+    private static Optional<FieldError> dateError(Map<String, Object> body, FieldDef field) {
+        String day = FormValues.datePart(body, field.name(), "day");
+        String month = FormValues.datePart(body, field.name(), "month");
+        String year = FormValues.datePart(body, field.name(), "year");
+
+        // All blank: the caseworker is clearing the field, which is legitimate.
+        if (day.isEmpty() && month.isEmpty() && year.isEmpty()) {
+            return Optional.empty();
+        }
+
+        List<String> missing = new ArrayList<>();
+        if (day.isEmpty()) {
+            missing.add("day");
+        }
+        if (month.isEmpty()) {
+            missing.add("month");
+        }
+        if (year.isEmpty()) {
+            missing.add("year");
+        }
+        if (!missing.isEmpty()) {
+            return Optional.of(new FieldError(
+                field.name(),
+                "%s must include a %s".formatted(field.label(), String.join(" and ", missing))));
+        }
+        if (!isRealDate(day, month, year)) {
+            return Optional.of(new FieldError(field.name(), "%s must be a real date".formatted(field.label())));
+        }
+        return Optional.empty();
     }
 
     /**
