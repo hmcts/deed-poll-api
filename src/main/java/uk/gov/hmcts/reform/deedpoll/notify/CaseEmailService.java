@@ -44,6 +44,7 @@ import uk.gov.hmcts.reform.deedpoll.entity.enums.MasterDecision;
 import uk.gov.hmcts.reform.deedpoll.repository.DeedPollRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.DeedPollSupportingDocumentRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.NotificationRepository;
+import uk.gov.hmcts.reform.deedpoll.repository.NotificationRepository.EnqueueMessage;
 import uk.gov.hmcts.reform.deedpoll.repository.ReferralRepository;
 import uk.gov.hmcts.reform.deedpoll.storage.CdamDocumentUploads;
 import uk.gov.service.notify.NotificationClient;
@@ -700,10 +701,7 @@ public class CaseEmailService {
             deedPollId,
             requestId,
             referralId,
-            template.name(),
-            template.exclusionGroup().name(),
-            recipient,
-            personalisation,
+            new EnqueueMessage(template.name(), template.exclusionGroup().name(), recipient, personalisation),
             now,
             caller.name());
 

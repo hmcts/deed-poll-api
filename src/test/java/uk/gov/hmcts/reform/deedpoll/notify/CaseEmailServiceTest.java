@@ -40,6 +40,7 @@ import uk.gov.hmcts.reform.deedpoll.entity.enums.PostCounter;
 import uk.gov.hmcts.reform.deedpoll.repository.DeedPollRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.DeedPollSupportingDocumentRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.NotificationRepository;
+import uk.gov.hmcts.reform.deedpoll.repository.NotificationRepository.EnqueueMessage;
 import uk.gov.hmcts.reform.deedpoll.repository.ReferralRepository;
 import uk.gov.service.notify.NotificationClient;
 import uk.gov.service.notify.NotificationClientException;
@@ -60,6 +61,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -721,21 +723,22 @@ class CaseEmailServiceTest {
                 REQUEST_ID, CASEWORKER);
 
             ArgumentCaptor<UUID> id = ArgumentCaptor.forClass(UUID.class);
-            ArgumentCaptor<String> personalisation = ArgumentCaptor.forClass(String.class);
+            ArgumentCaptor<EnqueueMessage> message = ArgumentCaptor.forClass(EnqueueMessage.class);
+            // The member name and never the Notify UUID, which is configuration and
+            // differs per environment.
+            // Bound explicitly rather than left to the column's default, so a later
+            // template in a group of its own is written as itself.
             verify(notifications).enqueue(id.capture(), eq(CASE_ID), eq(REQUEST_ID), eq(REFERRAL_ID),
-                                          // The member name and never the Notify UUID, which is configuration and
-                                          // differs per environment.
-                                          eq(EmailTemplate.APPLICATION_REJECTED.name()),
-                                          // Bound explicitly rather than left to the column's default, so a later
-                                          // template in a group of its own is written as itself.
-                                          eq(EmailExclusionGroup.REFERRAL_OUTCOME.name()), eq(RECIPIENT),
-                                          personalisation.capture(), any(LocalDateTime.class), eq("A Caseworker"));
+                message.capture(), any(LocalDateTime.class), eq("A Caseworker"));
+            assertThat(message.getValue().template()).isEqualTo(EmailTemplate.APPLICATION_REJECTED.name());
+            assertThat(message.getValue().exclusionGroup()).isEqualTo(EmailExclusionGroup.REFERRAL_OUTCOME.name());
+            assertThat(message.getValue().recipient()).isEqualTo(RECIPIENT);
 
             assertThat(receipt.id()).isEqualTo(id.getValue());
             assertThat(receipt.recipient()).isEqualTo(RECIPIENT);
             assertThat(receipt.enqueued()).isTrue();
             // Resolved from the case, the caseworker's slot trimmed, and the judge's words pre-populated.
-            assertThat(personalisation.getValue())
+            assertThat(message.getValue().personalisation())
                 .contains("\"old_surname\":\"Okonjo\"")
                 .contains("\"applied_online\":true")
                 .contains("Ring the office.")
@@ -845,10 +848,10 @@ class CaseEmailServiceTest {
 
             emails.send(CASE_ID, EmailTemplate.APPLICATION_REJECTED, Map.of(), REQUEST_ID, CASEWORKER);
 
-            ArgumentCaptor<String> personalisation = ArgumentCaptor.forClass(String.class);
-            verify(notifications).enqueue(any(), anyString(), any(), eq(REFERRAL_ID), anyString(), anyString(),
-                                          anyString(), personalisation.capture(), any(), anyString());
-            assertThat(personalisation.getValue())
+            ArgumentCaptor<EnqueueMessage> message = ArgumentCaptor.forClass(EnqueueMessage.class);
+            verify(notifications).enqueue(any(), anyString(), any(), eq(REFERRAL_ID),
+                message.capture(), any(), anyString());
+            assertThat(message.getValue().personalisation())
                 .contains("Refused again, for the reasons given in court.")
                 .doesNotContain(DIRECTION);
         }
@@ -1027,8 +1030,7 @@ class CaseEmailServiceTest {
             /** The instant the outbox row was written with, read off the statement the service called. */
             private LocalDateTime enqueuedAt() {
                 ArgumentCaptor<LocalDateTime> now = ArgumentCaptor.forClass(LocalDateTime.class);
-                verify(notifications).enqueue(any(), anyString(), any(), any(), anyString(), anyString(),
-                                              anyString(), anyString(), now.capture(), anyString());
+                verify(notifications).enqueue(any(), anyString(), any(), any(), any(), now.capture(), anyString());
                 return now.getValue();
             }
         }
@@ -1514,20 +1516,19 @@ class CaseEmailServiceTest {
                 CASE_ID, EmailTemplate.CHASE_MISSING_DOCUMENTS,
                 Map.of(EmailSlot.DOCUMENTS_REQUIRED.placeholder(), "  " + REQUIRED + "  "), REQUEST_ID, CASEWORKER);
 
-            ArgumentCaptor<String> personalisation = ArgumentCaptor.forClass(String.class);
-            verify(notifications).enqueue(
-                any(), eq(CASE_ID), eq(REQUEST_ID),
-                // Null, and not a referral that happens to exist: V11 made the column nullable for this, and a
-                // borrowed id would key a chase to a refusal it has nothing to do with.
-                isNull(),
-                eq(EmailTemplate.CHASE_MISSING_DOCUMENTS.name()),
-                eq(EmailExclusionGroup.DOCUMENT_CHASE.name()),
-                eq(RECIPIENT), personalisation.capture(), any(LocalDateTime.class), eq("A Caseworker"));
+            ArgumentCaptor<EnqueueMessage> message = ArgumentCaptor.forClass(EnqueueMessage.class);
+            // Null, and not a referral that happens to exist: V11 made the column nullable for this, and a
+            // borrowed id would key a chase to a refusal it has nothing to do with.
+            verify(notifications).enqueue(any(), eq(CASE_ID), eq(REQUEST_ID), isNull(),
+                message.capture(), any(LocalDateTime.class), eq("A Caseworker"));
+            assertThat(message.getValue().template()).isEqualTo(EmailTemplate.CHASE_MISSING_DOCUMENTS.name());
+            assertThat(message.getValue().exclusionGroup()).isEqualTo(EmailExclusionGroup.DOCUMENT_CHASE.name());
+            assertThat(message.getValue().recipient()).isEqualTo(RECIPIENT);
 
             assertThat(receipt.enqueued()).isTrue();
             assertThat(receipt.recipient()).isEqualTo(RECIPIENT);
             // Trimmed, and resolved from the case beside it. No refund flag, no decision date, no direction.
-            assertThat(personalisation.getValue())
+            assertThat(message.getValue().personalisation())
                 .contains("\"documents_required\":\"" + REQUIRED + "\"")
                 .contains("\"reference_number\":\"DP2026-000123\"")
                 .doesNotContain("applied_online")
@@ -1596,8 +1597,7 @@ class CaseEmailServiceTest {
 
             // Two rows, and nothing read off the index between them: what separates a deliberate repeat from a
             // double-click is the request id notify-6's Task 2 adds, not this group.
-            verify(notifications, times(2)).enqueue(any(), anyString(), any(), isNull(), anyString(), anyString(),
-                                                    anyString(), anyString(), any(), anyString());
+            verify(notifications, times(2)).enqueue(any(), anyString(), any(), isNull(), any(), any(), anyString());
             verify(notifications, never()).findBlocking(anyString(), any(), anyString());
         }
 
@@ -1689,10 +1689,9 @@ class CaseEmailServiceTest {
             // caseworker who tried to change it is told they cannot -- not given a success and a different email.
             emails.send(CASE_ID, EmailTemplate.CHASE_MISSING_DOCUMENTS,
                         Map.of(EmailSlot.DOCUMENTS_REQUIRED.placeholder(), REQUIRED), REQUEST_ID, CASEWORKER);
-            ArgumentCaptor<String> personalisation = ArgumentCaptor.forClass(String.class);
-            verify(notifications).enqueue(any(), anyString(), any(), any(), anyString(), anyString(), anyString(),
-                                          personalisation.capture(), any(), anyString());
-            assertThat(personalisation.getValue())
+            ArgumentCaptor<EnqueueMessage> message = ArgumentCaptor.forClass(EnqueueMessage.class);
+            verify(notifications).enqueue(any(), anyString(), any(), any(), message.capture(), any(), anyString());
+            assertThat(message.getValue().personalisation())
                 .contains("\"reference_number\":\"DP2026-000123\"")
                 .doesNotContain("DP2026-999999");
         }
@@ -2031,9 +2030,9 @@ class CaseEmailServiceTest {
             emails.send(CASE_ID, EmailTemplate.FORMS_FOR_COMPLETION_MINOR, Map.of(), REQUEST_ID, CASEWORKER);
 
             verify(notifications).enqueue(any(), eq(CASE_ID), eq(REQUEST_ID), isNull(),
-                                          eq(EmailTemplate.FORMS_FOR_COMPLETION_MINOR.name()),
-                                          eq(EmailExclusionGroup.FORMS_FOR_COMPLETION.name()),
-                                          eq(RECIPIENT), anyString(), any(), anyString());
+                argThat(message -> EmailTemplate.FORMS_FOR_COMPLETION_MINOR.name().equals(message.template())
+                    && EmailExclusionGroup.FORMS_FOR_COMPLETION.name().equals(message.exclusionGroup())
+                    && RECIPIENT.equals(message.recipient())), any(), anyString());
             verify(deeds).storeDeed(CASE_ID, DeedTemplate.MINOR);
         }
 
@@ -2503,8 +2502,8 @@ class CaseEmailServiceTest {
             emails.send(CASE_ID, EmailTemplate.CHASE_MISSING_DOCUMENTS, slots(REQUIRED), REQUEST_ID, CASEWORKER);
 
             ArgumentCaptor<UUID> id = ArgumentCaptor.forClass(UUID.class);
-            verify(notifications).enqueue(id.capture(), anyString(), eq(REQUEST_ID), isNull(), anyString(),
-                                          anyString(), anyString(), anyString(), any(), anyString());
+            verify(notifications).enqueue(id.capture(), anyString(), eq(REQUEST_ID), isNull(),
+                any(), any(), anyString());
             // And it is not the row id either: the row is this service's identifier for the email and the request
             // id is the caller's for the journey, and conflating them would make a retry look like a new row.
             assertThat(id.getValue()).isNotEqualTo(REQUEST_ID);
@@ -2717,14 +2716,12 @@ class CaseEmailServiceTest {
      * @param rows 1 for an insert that wrote the row, 0 for one a unique index refused
      */
     private void enqueueAnswers(int rows) {
-        when(notifications.enqueue(any(), anyString(), any(), any(), anyString(), anyString(), anyString(),
-                                   anyString(), any(), anyString())).thenReturn(rows);
+        when(notifications.enqueue(any(), anyString(), any(), any(), any(), any(), anyString())).thenReturn(rows);
     }
 
     /** That nothing was enqueued at all, which is the assertion every refusal before the insert shares. */
     private void neverEnqueues() {
-        verify(notifications, never()).enqueue(any(), anyString(), any(), any(), anyString(), anyString(),
-                                              anyString(), anyString(), any(), anyString());
+        verify(notifications, never()).enqueue(any(), anyString(), any(), any(), any(), any(), anyString());
     }
 
     /** A stored case carrying everything the refusal email resolves from. */
@@ -2802,12 +2799,11 @@ class CaseEmailServiceTest {
      * rather than Jackson's spelling of it -- which is the reading {@code isTheSameSend} does for the same reason.
      */
     private Map<String, Object> frozenPersonalisation() {
-        ArgumentCaptor<String> personalisation = ArgumentCaptor.forClass(String.class);
-        verify(notifications).enqueue(any(), anyString(), any(), any(), anyString(), anyString(), anyString(),
-                                      personalisation.capture(), any(), anyString());
+        ArgumentCaptor<EnqueueMessage> message = ArgumentCaptor.forClass(EnqueueMessage.class);
+        verify(notifications).enqueue(any(), anyString(), any(), any(), message.capture(), any(), anyString());
         try {
             return new ObjectMapper().readValue(
-                personalisation.getValue(), new com.fasterxml.jackson.core.type.TypeReference<>() {
+                message.getValue().personalisation(), new com.fasterxml.jackson.core.type.TypeReference<>() {
                 });
         } catch (Exception unreadable) {
             throw new AssertionError("The frozen personalisation was not readable JSON", unreadable);

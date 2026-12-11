@@ -205,11 +205,7 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
      *     bound explicitly rather than left to the column's default, so a row written by this release records the
      *     request the caseworker's journey actually made
      * @param referralId the referral that caused it, which with {@code exclusionGroup} is V15's key
-     * @param template the {@code EmailTemplate} member name, never the Notify UUID
-     * @param exclusionGroup the {@code EmailExclusionGroup} member name, bound explicitly rather than left to
-     *     the column's default, so a later template in a group of its own is written as itself
-     * @param recipient the address resolved at send, frozen so a later edit cannot redirect an email already owed
-     * @param personalisation the resolved values and the caseworker's slots, as JSON text
+     * @param message the template and exclusion group names, frozen recipient and JSON personalisation
      * @param now the instant to stamp, and when the row becomes claimable -- immediately
      * @param createdBy the caseworker who sent it, who authored part of the content
      * @return 1 if this statement enqueued the row, 0 if a unique index refused it -- which the caller resolves
@@ -221,8 +217,9 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
                     "id", "deedPollId", "requestId", "referralId", "template", "exclusionGroup", "recipient",
                     "personalisation", "state", "attempts", "nextAttemptAt", "createdBy", "createdOn",
                     "modifiedOn", "modifiedBy")
-             VALUES (:id, :deedPollId, :requestId, :referralId, :template, :exclusionGroup, :recipient,
-                    CAST(:personalisation AS jsonb), 'Pending', 0, :now, :createdBy, :now,
+             VALUES (:id, :deedPollId, :requestId, :referralId, :#{#message.template()},
+                    :#{#message.exclusionGroup()}, :#{#message.recipient()},
+                    CAST(:#{#message.personalisation()} AS jsonb), 'Pending', 0, :now, :createdBy, :now,
                     :now, :createdBy)
         ON CONFLICT DO NOTHING
         """)
@@ -230,12 +227,17 @@ public interface NotificationRepository extends JpaRepository<Notification, UUID
                 @Param("deedPollId") String deedPollId,
                 @Param("requestId") UUID requestId,
                 @Param("referralId") UUID referralId,
-                @Param("template") String template,
-                @Param("exclusionGroup") String exclusionGroup,
-                @Param("recipient") String recipient,
-                @Param("personalisation") String personalisation,
+                @Param("message") EnqueueMessage message,
                 @Param("now") LocalDateTime now,
                 @Param("createdBy") String createdBy);
+
+    /** The content resolved at send, which the outbox freezes for later delivery. */
+    record EnqueueMessage(String template, String exclusionGroup, String recipient, String personalisation) {
+        @Override
+        public String toString() {
+            return "EnqueueMessage[redacted]";
+        }
+    }
 
     /**
      * The ids of the rows a drain could take right now, oldest due first.
