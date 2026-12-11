@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
+import java.util.function.Predicate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -627,4 +628,18 @@ class DeedGeneratorTest {
         deedPoll.setParents("Robert Smith and Ada Smith");
         return deedPoll;
     }
+
+    @Test
+    void generatedDeedsCompareTheirTemplateFormatAndBytes() {
+        var deed = new GeneratedDeed(DeedTemplate.ADULT, DeedOutputFormat.DOCX, new byte[]{1, 2});
+        var identical = new GeneratedDeed(DeedTemplate.ADULT, DeedOutputFormat.DOCX, new byte[]{1, 2});
+
+        assertThat(deed).isEqualTo(identical).hasSameHashCodeAs(identical)
+            .isNotEqualTo(new GeneratedDeed(DeedTemplate.MINOR, DeedOutputFormat.DOCX, new byte[]{1, 2}))
+            .isNotEqualTo(new GeneratedDeed(DeedTemplate.ADULT, null, new byte[]{1, 2}))
+            .isNotEqualTo(new GeneratedDeed(DeedTemplate.ADULT, DeedOutputFormat.DOCX, new byte[]{2, 1}));
+        Predicate<Object> matches = deed::equals;
+        assertThat(matches).rejects(null, "a deed");
+    }
+
 }

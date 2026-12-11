@@ -29,8 +29,12 @@ public record UploadedFile(byte[] content, String originalName, String mimeType,
     /** Equal when the bytes are, rather than when the array is the same object, which is a record's default. */
     @Override
     public boolean equals(Object other) {
-        return other instanceof UploadedFile that
-            && size == that.size
+        if (other == null || other.getClass() != getClass()) {
+            return false;
+        }
+        // Use the owned arrays directly so equality does not allocate defensive copies.
+        UploadedFile that = (UploadedFile) other;
+        return size == that.size
             && Objects.equals(originalName, that.originalName)
             && Objects.equals(mimeType, that.mimeType)
             && Arrays.equals(content, that.content);

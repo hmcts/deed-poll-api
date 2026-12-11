@@ -24,8 +24,12 @@ public record GeneratedGazetteSpreadsheet(String filename, int caseCount, byte[]
 
     @Override
     public boolean equals(Object other) {
-        return other instanceof GeneratedGazetteSpreadsheet that
-            && caseCount == that.caseCount
+        if (other == null || other.getClass() != getClass()) {
+            return false;
+        }
+        // Use the owned arrays directly so equality does not allocate defensive copies.
+        GeneratedGazetteSpreadsheet that = (GeneratedGazetteSpreadsheet) other;
+        return caseCount == that.caseCount
             && Objects.equals(filename, that.filename)
             && Arrays.equals(content, that.content);
     }
