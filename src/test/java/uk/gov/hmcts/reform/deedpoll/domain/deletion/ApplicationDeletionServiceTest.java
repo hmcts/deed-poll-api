@@ -265,11 +265,13 @@ class ApplicationDeletionServiceTest extends AbstractPostgresContainerTest {
                 continue;
             }
             CurrentUser caller = CurrentUser.currentUser(List.of(role), "Someone", "someone-" + role);
-            assertThatThrownBy(() -> deletions.request(caller, id, command(UUID.randomUUID())))
+            DeletionCommand input = command(UUID.randomUUID());
+            assertThatThrownBy(() -> deletions.request(caller, id, input))
                 .as(role.name()).isInstanceOf(ForbiddenError.class);
             assertThatThrownBy(() -> deletions.request(caller, "no-such-case", invalid))
                 .as(role.name()).isInstanceOf(ForbiddenError.class);
-            assertThatThrownBy(() -> deletions.read(caller, UUID.randomUUID()))
+            UUID unknownRequest = UUID.randomUUID();
+            assertThatThrownBy(() -> deletions.read(caller, unknownRequest))
                 .as(role.name()).isInstanceOf(ForbiddenError.class);
         }
         assertNothingWritten(id, before);
@@ -293,9 +295,12 @@ class ApplicationDeletionServiceTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("an unknown case is a 404 for a Delivery Manager, and so is an unknown request")
     void unknownIdsAreNotFound() {
-        assertThatThrownBy(() -> admit("no-such-case-" + UUID.randomUUID(), UUID.randomUUID()))
-            .isInstanceOf(NotFoundError.class);
-        assertThatThrownBy(() -> deletions.read(DELIVERY_MANAGER, UUID.randomUUID()))
+        String unknownCase = "no-such-case-" + UUID.randomUUID();
+        UUID idempotencyKey = UUID.randomUUID();
+        assertThatThrownBy(() -> admit(unknownCase, idempotencyKey)).isInstanceOf(NotFoundError.class);
+
+        UUID unknownRequest = UUID.randomUUID();
+        assertThatThrownBy(() -> deletions.read(DELIVERY_MANAGER, unknownRequest))
             .isInstanceOf(NotFoundError.class);
     }
 
@@ -571,7 +576,7 @@ class ApplicationDeletionServiceTest extends AbstractPostgresContainerTest {
 
         String otherReason = fixture();
         List<Object> mixed = race(otherReason, "DUPLICATE", "CREATED_IN_ERROR");
-        assertThat(mixed).filteredOn(outcome -> outcome instanceof Admission).hasSize(1);
+        assertThat(mixed).filteredOn(Admission.class::isInstance).hasSize(1);
         assertThat(mixed).filteredOn(outcome -> outcome instanceof DeletionConflictError conflict
             && conflict.refusal() == DeletionRefusal.CONFLICTING_REASON).hasSize(1);
         assertThat(requestCount(otherReason)).isOne();
