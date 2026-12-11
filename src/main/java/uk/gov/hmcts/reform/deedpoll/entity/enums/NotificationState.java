@@ -18,6 +18,7 @@ package uk.gov.hmcts.reform.deedpoll.entity.enums;
  * re-asserts the row is {@link #Pending} and due, so holding a row is a fact about the lease rather
  * than a state a crashed replica can leave a row stuck in.
  */
+@SuppressWarnings("java:S115") // These names are stored by the dispatch ledger or outbox.
 public enum NotificationState {
 
     /**
