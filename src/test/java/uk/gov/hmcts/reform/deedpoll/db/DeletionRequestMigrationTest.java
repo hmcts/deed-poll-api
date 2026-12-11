@@ -40,6 +40,7 @@ class DeletionRequestMigrationTest extends AbstractPostgresContainerTest {
     private static final LocalDateTime NOW = LocalDateTime.of(2026, 11, 18, 10, 15, 30, 123_000_000);
     private static final LocalDateTime RESTORABLE_UNTIL = NOW.plusDays(14);
     private static final DeletionNote NOTE = DeletionNote.parse("Duplicate of an application made the same day");
+    private static final String NOTE_TEXT = NOTE.value();
 
     @Autowired
     private DeletionRequestRepository requests;
@@ -111,7 +112,7 @@ class DeletionRequestMigrationTest extends AbstractPostgresContainerTest {
         assertThat(requests.findByCase(caseId).orElseThrow().id()).isEqualTo(first.id());
 
         assertThat(requests.insert(request(caseId(), key, null))).isTrue();
-        assertThatThrownBy(() -> insertRaw(caseId, "DUPLICATE", NOTE.value(), "Pending"))
+        assertThatThrownBy(() -> insertRaw(caseId, "DUPLICATE", NOTE_TEXT, "Pending"))
             .isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -140,11 +141,14 @@ class DeletionRequestMigrationTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("the reason is one of two, and the status one of five")
     void closedVocabularies() {
-        assertThatThrownBy(() -> insertRaw(caseId(), "VOID", NOTE.value(), "Pending"))
+        String invalidReasonCaseId = caseId();
+        assertThatThrownBy(() -> insertRaw(invalidReasonCaseId, "VOID", NOTE_TEXT, "Pending"))
             .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> insertRaw(caseId(), "duplicate", NOTE.value(), "Pending"))
+        String lowercaseReasonCaseId = caseId();
+        assertThatThrownBy(() -> insertRaw(lowercaseReasonCaseId, "duplicate", NOTE_TEXT, "Pending"))
             .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> insertRaw(caseId(), "DUPLICATE", NOTE.value(), "Voided"))
+        String invalidStatusCaseId = caseId();
+        assertThatThrownBy(() -> insertRaw(invalidStatusCaseId, "DUPLICATE", NOTE_TEXT, "Voided"))
             .isInstanceOf(DataIntegrityViolationException.class);
         for (String reason : new String[] {"CREATED_IN_ERROR", "DUPLICATE"}) {
             assertThat(insertRaw(caseId(), reason, NOTE.value(), "Pending")).isOne();
@@ -155,7 +159,8 @@ class DeletionRequestMigrationTest extends AbstractPostgresContainerTest {
             }
         }
         // Completed needs its completion time, which the raw insert does not give.
-        assertThatThrownBy(() -> insertRaw(caseId(), "DUPLICATE", NOTE.value(), "Completed"))
+        String incompleteCaseId = caseId();
+        assertThatThrownBy(() -> insertRaw(incompleteCaseId, "DUPLICATE", NOTE_TEXT, "Completed"))
             .isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -164,7 +169,8 @@ class DeletionRequestMigrationTest extends AbstractPostgresContainerTest {
     void noteConstraint() {
         for (String note : new String[] {"too short", " " + NOTE.value(), NOTE.value() + " ", "a".repeat(501),
             "Created\tin error", "Created in\nerror", "Created" + (char) 0x85 + " in error"}) {
-            assertThatThrownBy(() -> insertRaw(caseId(), "DUPLICATE", note, "Pending"))
+            String candidateCaseId = caseId();
+            assertThatThrownBy(() -> insertRaw(candidateCaseId, "DUPLICATE", note, "Pending"))
                 .as(note.length() + " characters").isInstanceOf(DataIntegrityViolationException.class);
         }
         assertThat(insertRaw(caseId(), "DUPLICATE", "a".repeat(10), "Pending")).isOne();
@@ -174,19 +180,26 @@ class DeletionRequestMigrationTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("every request has a grace period's end, and it is after the request was made")
     void restorableUntilConstraint() {
+        UUID requestId = UUID.randomUUID();
+        String candidateCaseId = caseId();
+        UUID key = UUID.randomUUID();
+        String fingerprint = "0".repeat(64);
         assertThatThrownBy(() -> jdbc.update("""
             insert into deedpoll_deletion_request (id, case_id, idempotency_key, reason, note, fingerprint,
                 expected_last_changed_on, requested_by_subject, requested_by_name, requested_at, status)
             values (?, ?, ?, 'DUPLICATE', ?, ?, ?, 'dm-subject', 'Dee Manager', ?, 'Pending')
-            """, UUID.randomUUID(), caseId(), UUID.randomUUID(), NOTE.value(), "0".repeat(64), NOW, NOW))
+            """, requestId, candidateCaseId, key, NOTE_TEXT, fingerprint, NOW, NOW))
             .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("restorable_until");
         for (LocalDateTime refused : new LocalDateTime[] {NOW, NOW.minusDays(1)}) {
+            UUID invalidGraceRequestId = UUID.randomUUID();
+            String invalidGraceCaseId = caseId();
+            UUID invalidGraceKey = UUID.randomUUID();
             assertThatThrownBy(() -> jdbc.update("""
                 insert into deedpoll_deletion_request (id, case_id, idempotency_key, reason, note, fingerprint,
                     expected_last_changed_on, requested_by_subject, requested_by_name, requested_at,
                     restorable_until, status)
                 values (?, ?, ?, 'DUPLICATE', ?, ?, ?, 'dm-subject', 'Dee Manager', ?, ?, 'Pending')
-                """, UUID.randomUUID(), caseId(), UUID.randomUUID(), NOTE.value(), "0".repeat(64), NOW, NOW,
+                """, invalidGraceRequestId, invalidGraceCaseId, invalidGraceKey, NOTE_TEXT, fingerprint, NOW, NOW,
                 refused))
                 .as(refused.toString()).isInstanceOf(DataIntegrityViolationException.class)
                 .hasMessageContaining("deedpoll_deletion_request_restorable_until_check");
@@ -280,17 +293,23 @@ class DeletionRequestMigrationTest extends AbstractPostgresContainerTest {
             .containsOnly(DeletionStepState.Pending);
         assertThat(requests.stepsOf(admitted.id()).get(1).toString()).doesNotContain("doc-1");
 
-        assertThatThrownBy(() -> requests.insertStep(UUID.randomUUID(), admitted.id(),
+        UUID requestId = admitted.id();
+        UUID duplicateStepId = UUID.randomUUID();
+        assertThatThrownBy(() -> requests.insertStep(duplicateStepId, requestId,
                                                      DeletionStepKind.CDAM_DOCUMENT, "doc-1", "again"))
             .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> requests.insertStep(UUID.randomUUID(), admitted.id(),
+        UUID missingLocatorStepId = UUID.randomUUID();
+        assertThatThrownBy(() -> requests.insertStep(missingLocatorStepId, requestId,
                                                      DeletionStepKind.LOCAL_DOCUMENT, "doc-2", null))
             .as("unverified work must know what to remove").isInstanceOf(DataIntegrityViolationException.class);
+        UUID unknownKindStepId = UUID.randomUUID();
         assertThatThrownBy(() -> jdbc.update("""
             insert into deedpoll_deletion_step (id, request_id, kind, locator, state)
             values (?, ?, 'EVERYTHING', 'x', 'Pending')
-            """, UUID.randomUUID(), admitted.id())).isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> requests.insertStep(UUID.randomUUID(), UUID.randomUUID(),
+            """, unknownKindStepId, requestId)).isInstanceOf(DataIntegrityViolationException.class);
+        UUID orphanStepId = UUID.randomUUID();
+        UUID unknownRequestId = UUID.randomUUID();
+        assertThatThrownBy(() -> requests.insertStep(orphanStepId, unknownRequestId,
                                                      DeletionStepKind.OWNED_STAGE, "p", "p"))
             .as("a step needs its request").isInstanceOf(DataIntegrityViolationException.class);
 
