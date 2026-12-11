@@ -11,7 +11,6 @@ import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.CardLayout.ColumnsBlock;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.CardLayout.FullBlock;
 
 import java.util.List;
-import java.util.stream.Stream;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -49,14 +48,6 @@ class CardLayoutTest {
 
     private static List<String> shapes(List<CardBlock<Named>> blocks) {
         return blocks.stream().map(CardLayoutTest::shape).toList();
-    }
-
-    /** Every item of a band, whichever kind it is. */
-    private static Stream<Named> rowsOf(CardBlock<Named> block) {
-        return switch (block) {
-            case FullBlock<Named> full -> full.rows().stream();
-            case ColumnsBlock<Named> columns -> Stream.concat(columns.left().stream(), columns.right().stream());
-        };
     }
 
     @Nested
@@ -215,11 +206,10 @@ class CardLayoutTest {
                 named("c", CardColumn.RIGHT),
                 named("d"));
             List<String> flat = CardLayout.splitIntoBlocks(items).stream()
-                .flatMap(CardLayoutTest::rowsOf)
+                .flatMap(CardBlock::streamRows)
                 .map(Named::name)
-                .sorted()
                 .toList();
-            assertThat(flat).containsExactly("a", "b", "c", "d");
+            assertThat(flat).containsExactly("a", "b", "d", "c");
         }
 
         @Test

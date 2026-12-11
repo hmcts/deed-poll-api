@@ -2,6 +2,7 @@ package uk.gov.hmcts.reform.deedpoll.domain.deedpoll;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.stream.Stream;
 
 /**
  * Two-column card layout for the read-only detail page.
@@ -61,14 +62,27 @@ public final class CardLayout {
      * hoisting all the full-width fields to the end of the card (or the start) would reorder the form.
      */
     public sealed interface CardBlock<T> permits ColumnsBlock, FullBlock {
+
+        /** The rows in this band, reading the left column before the right in a two-column band. */
+        Stream<T> streamRows();
     }
 
     /** A band split across the card's two columns. */
     public record ColumnsBlock<T>(List<T> left, List<T> right) implements CardBlock<T> {
+
+        @Override
+        public Stream<T> streamRows() {
+            return Stream.concat(left.stream(), right.stream());
+        }
     }
 
     /** A band spanning the whole card width. */
     public record FullBlock<T>(List<T> rows) implements CardBlock<T> {
+
+        @Override
+        public Stream<T> streamRows() {
+            return rows.stream();
+        }
     }
 
     /**
