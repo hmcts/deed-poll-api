@@ -31,6 +31,7 @@ import static org.mockito.ArgumentMatchers.anyList;
 import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -79,7 +80,7 @@ class CdamDocumentUploadsTest {
         assertThatThrownBy(() -> new CdamDocumentUploads(states, store, event).upload(upload(), ACTOR))
             .isSameAs(failure);
         verifyNoInteractions(event);
-        verify(states, org.mockito.Mockito.never()).attachUncertain(any());
+        verify(states, never()).attachUncertain(any());
     }
 
     @Test
@@ -100,7 +101,7 @@ class CdamDocumentUploadsTest {
 
         verify(event, times(1)).submit(any(), anyList());
         verify(states, times(1)).attachUncertain(claim);
-        verify(states, org.mockito.Mockito.never()).failed(any());
+        verify(states, never()).failed(any());
     }
 
     @org.junit.jupiter.params.ParameterizedTest
