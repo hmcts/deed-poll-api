@@ -337,11 +337,9 @@ class NotificationSecurityTest {
         // A fault rather than the other case's receipt: nothing on this case explains the refusal, so the
         // transaction rolls back and nothing is owed. Answering with `elsewhere` would have published another
         // case's notification id to a caller who supplied only a UUID of their own choosing.
+        Map<String, Object> input = Map.of(EmailSlot.DOCUMENTS_REQUIRED.placeholder(), DOCUMENTS_REQUIRED);
         assertThatThrownBy(() -> emails.send(
-            CASE_ID,
-            EmailTemplate.CHASE_MISSING_DOCUMENTS,
-            Map.of(EmailSlot.DOCUMENTS_REQUIRED.placeholder(), DOCUMENTS_REQUIRED),
-            REQUEST_ID, CASEWORKER))
+            CASE_ID, EmailTemplate.CHASE_MISSING_DOCUMENTS, input, REQUEST_ID, CASEWORKER))
             .isInstanceOf(IllegalStateException.class)
             .satisfies(fault -> assertThat(fault.getMessage()).doesNotContain(OTHER_CASE_ID));
 

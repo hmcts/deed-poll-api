@@ -161,8 +161,9 @@ class NotificationDrainTest {
         row.setRecipient("changed@example.com");
         assertThat(frozen.personalisation()).containsEntry("reason", "original");
         assertThat(frozen.recipient()).isEqualTo("synthetic@example.com");
-        assertThatThrownBy(() -> frozen.personalisation().put("reason", "edited"))
+        var personalisation = frozen.personalisation();
+        assertThatThrownBy(() -> personalisation.put("reason", "edited"))
             .isInstanceOf(UnsupportedOperationException.class);
-        assertThat(frozen.toString()).isEqualTo("NotificationClaim[redacted]");
+        assertThat(frozen).hasToString("NotificationClaim[redacted]");
     }
 }

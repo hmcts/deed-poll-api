@@ -339,8 +339,8 @@ class MasterRemindersTest extends AbstractPostgresContainerTest {
         UUID sullivan = master("m-tx@example.test", "Master Sullivan");
         Referral referral = assigned("DP2026-000371", sullivan, NOON_UTC.minusHours(48));
 
-        assertThatThrownBy(() -> new TransactionTemplate(manager)
-            .executeWithoutResult(status -> reminders.run(NOON)))
+        var transaction = new TransactionTemplate(manager);
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> reminders.run(NOON)))
             .isInstanceOf(IllegalStateException.class);
         assertThat(remindersSent(referral)).isZero();
     }
