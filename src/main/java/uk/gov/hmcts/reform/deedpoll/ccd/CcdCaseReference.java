@@ -19,7 +19,7 @@ public final class CcdCaseReference {
     /**
      * Sixteen ASCII digits and nothing else -- the {@code CHECK} in V21, as a Java pattern.
      */
-    public static final Pattern PATTERN = Pattern.compile("^[0-9]{16}$");
+    public static final Pattern PATTERN = Pattern.compile("^\\d{16}$");
 
     private CcdCaseReference() {
     }

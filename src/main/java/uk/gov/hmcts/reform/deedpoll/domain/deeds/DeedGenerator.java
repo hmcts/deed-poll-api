@@ -9,6 +9,7 @@ import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.charset.StandardCharsets;
 import java.time.LocalDateTime;
+import java.time.Month;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,7 +64,7 @@ public class DeedGenerator {
      * produced" stops being a question anybody can answer twice. {@code setTimeLocal} rather than
      * {@code setTime}, because the latter takes an instant and would make the output depend on the pod's zone.
      */
-    private static final LocalDateTime ENTRY_TIME = LocalDateTime.of(1980, 1, 1, 0, 0);
+    private static final LocalDateTime ENTRY_TIME = LocalDateTime.of(1980, Month.JANUARY, 1, 0, 0);
 
     /**
      * Generates the deed for one case.

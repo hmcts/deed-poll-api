@@ -10,7 +10,8 @@ import java.util.regex.Pattern;
  */
 public final class ProcessSettingsTimes {
 
-    /** The published pattern, and the one a value must match. */
+    /** The published OpenAPI pattern, and the one a value must match. */
+    @SuppressWarnings("java:S6353") // OpenAPIPublisherTest pins the published ASCII digit range.
     public static final String PATTERN = "^([01][0-9]|2[0-3]):(00|15|30|45)$";
 
     private static final Pattern COMPILED = Pattern.compile(PATTERN);
