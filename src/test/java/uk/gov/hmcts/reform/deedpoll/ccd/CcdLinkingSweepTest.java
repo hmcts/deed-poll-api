@@ -207,7 +207,8 @@ class CcdLinkingSweepTest {
     void refusesInsideATransaction() {
         TransactionSynchronizationManager.setActualTransactionActive(true);
         try {
-            assertThatThrownBy(() -> sweep(true).sweep())
+            var linkingSweep = sweep(true);
+            assertThatThrownBy(linkingSweep::sweep)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("transaction");
         } finally {
