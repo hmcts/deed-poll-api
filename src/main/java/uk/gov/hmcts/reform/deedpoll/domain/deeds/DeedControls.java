@@ -38,6 +38,8 @@ import java.util.stream.Collectors;
  */
 final class DeedControls {
 
+    private static final String CONTROL_BINDING_PREFIX = "The control binding ";
+
     /** The whole XPath both templates use, in four parts: prefix, root, entity, field. */
     private static final Pattern BINDING_XPATH = Pattern.compile(
         "^/([A-Za-z_][\\w.-]*):([\\w.-]+)\\[1\\]/([\\w.-]+)\\[1\\]/([\\w.-]+)\\[1\\]$");
@@ -165,7 +167,7 @@ final class DeedControls {
      */
     private static Control text(String documentXml, int bodyStart, int close, DeedField field) {
         int contentAt = documentXml.indexOf(SDT_CONTENT_OPEN, bodyStart);
-        require(contentAt >= 0 && contentAt < close, "The control binding " + field.element() + " has no w:sdtContent");
+        require(contentAt >= 0 && contentAt < close, CONTROL_BINDING_PREFIX + field.element() + " has no w:sdtContent");
 
         List<Integer> runs = new ArrayList<>();
         int at = contentAt;
@@ -182,12 +184,12 @@ final class DeedControls {
             }
         }
         require(runs.size() == 1,
-            "The control binding " + field.element() + " holds " + runs.size()
+            CONTROL_BINDING_PREFIX + field.element() + " holds " + runs.size()
                 + " w:t elements, and this generator replaces exactly one");
 
         int runAt = runs.get(0);
         require(documentXml.charAt(runAt + 4) != '/',
-            "The control binding " + field.element() + " holds a self-closing w:t, which has no text to replace");
+            CONTROL_BINDING_PREFIX + field.element() + " holds a self-closing w:t, which has no text to replace");
         int textStart = documentXml.indexOf('>', runAt) + 1;
         int textEnd = documentXml.indexOf(TEXT_CLOSE, textStart);
         require(textStart > 0 && textEnd > 0 && textEnd < close,
@@ -241,7 +243,7 @@ final class DeedControls {
         if (!matcher.find()) {
             return Optional.empty();
         }
-        return Optional.of(matcher.group(1) != null ? matcher.group(1) : matcher.group(2));
+        return Optional.of(matcher.group(matcher.start(1) >= 0 ? 1 : 2));
     }
 
     private static void require(boolean condition, String message) {
