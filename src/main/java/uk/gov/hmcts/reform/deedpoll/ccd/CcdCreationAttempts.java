@@ -241,6 +241,13 @@ public class CcdCreationAttempts {
                         CcdCreationAttemptStatus from,
                         CcdCreationAttemptStatus to,
                         String failureDetail) {
+        return moveAttempt(attemptId, from, to, failureDetail);
+    }
+
+    private boolean moveAttempt(UUID attemptId,
+                                CcdCreationAttemptStatus from,
+                                CcdCreationAttemptStatus to,
+                                String failureDetail) {
         if (to == CcdCreationAttemptStatus.Claimed) {
             throw new IllegalStateException("An attempt is claimed through claim(), which sets its lease");
         }
@@ -316,7 +323,7 @@ public class CcdCreationAttempts {
         // bound, and reading it as absent would call a real case unbound.
         deedPolls.lockForDeletion(waiting.getDeedPollId());
         boolean bound = deedPolls.findCcdCaseReference(waiting.getDeedPollId()).isPresent();
-        return !bound && move(waiting.getId(), CcdCreationAttemptStatus.AwaitingConfirmation,
+        return !bound && moveAttempt(waiting.getId(), CcdCreationAttemptStatus.AwaitingConfirmation,
             CcdCreationAttemptStatus.NeedsRepair, failureDetail);
     }
 
