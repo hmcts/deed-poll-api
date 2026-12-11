@@ -123,7 +123,7 @@ class PermanentDocumentRemovalTest {
         ccd();
 
         verify(event).submit(eq(REFERENCE), eq(List.of()), any());
-        verify(event, never()).submit(eq(REFERENCE), eq(List.of()));
+        verify(event, never()).submit(REFERENCE, List.of());
     }
 
     private StepOutcome ccd() {
