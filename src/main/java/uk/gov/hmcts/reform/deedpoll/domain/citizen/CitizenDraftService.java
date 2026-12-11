@@ -55,7 +55,7 @@ public class CitizenDraftService {
 
     /** A draft as read: its JSON columns parsed. */
     public record View(UUID id, JsonNode answers, JsonNode progress, JsonNode citizenship, int revision,
-                       java.time.Instant createdAt, java.time.Instant expiresAt) {
+                       java.time.Instant createdAt, java.time.Instant updatedAt, java.time.Instant expiresAt) {
     }
 
     @Transactional
@@ -143,7 +143,7 @@ public class CitizenDraftService {
     private View view(Draft draft) {
         return new View(draft.id(), parse(draft.answers()), parse(draft.progress()),
             draft.citizenship() == null ? NullNode.instance : parse(draft.citizenship()), draft.revision(),
-            draft.createdAt(), draft.expiresAt());
+            draft.createdAt(), draft.updatedAt(), draft.expiresAt());
     }
 
     private JsonNode parse(String text) {
