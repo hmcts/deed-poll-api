@@ -6,6 +6,7 @@ import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 import uk.gov.hmcts.reform.deedpoll.config.AbstractPostgresContainerTest;
 import uk.gov.hmcts.reform.deedpoll.domain.ConflictError;
@@ -83,7 +84,8 @@ class DeedPreparationsTest extends AbstractPostgresContainerTest {
         var claimed = documents.findById(prepared.documentId()).orElseThrow();
         assertThat(claimed.getStorageUploadAttempts()).isEqualTo((short) 1);
         assertThat(claimed.getStorageAttemptedOn()).isNotNull();
-        assertThatThrownBy(() -> storageStates.claimPrepared(id, prepared.documentId()))
+        String documentId = prepared.documentId();
+        assertThatThrownBy(() -> storageStates.claimPrepared(id, documentId))
             .isInstanceOf(ConflictError.class);
         jdbc.update("""
             UPDATE deedpoll_supportingdocument SET "storageState" = 'Attached',
@@ -104,7 +106,8 @@ class DeedPreparationsTest extends AbstractPostgresContainerTest {
             UPDATE deedpoll_supportingdocument SET "storageState" = ?, "cdamHashToken" = ?,
                 "cdamDocumentId" = gen_random_uuid() WHERE id = ?
             """, state.name(), state.holdsHashToken() ? "synthetic-hash" : null, prepared.documentId());
-        assertThatThrownBy(() -> storageStates.claimPrepared(id, prepared.documentId()))
+        String documentId = prepared.documentId();
+        assertThatThrownBy(() -> storageStates.claimPrepared(id, documentId))
             .isInstanceOf(ConflictError.class);
         assertThat(documents.findById(prepared.documentId()).orElseThrow().getStorageUploadAttempts()).isZero();
     }
@@ -246,10 +249,12 @@ class DeedPreparationsTest extends AbstractPostgresContainerTest {
     void unavailablePayloadAndWrongCaseNeverRegenerate() {
         String id = linkedCase();
         PreparedDeed first = preparations.prepare(id, DeedTemplate.ADULT);
-        assertThatThrownBy(() -> preparations.content(linkedCase(), first.documentId()))
+        String otherId = linkedCase();
+        String documentId = first.documentId();
+        assertThatThrownBy(() -> preparations.content(otherId, documentId))
             .isInstanceOf(ConflictError.class);
-        jdbc.update("DELETE FROM deedpoll_stagedpayload WHERE id = ?", first.documentId());
-        assertThatThrownBy(() -> preparations.content(id, first.documentId())).isInstanceOf(ConflictError.class);
+        jdbc.update("DELETE FROM deedpoll_stagedpayload WHERE id = ?", documentId);
+        assertThatThrownBy(() -> preparations.content(id, documentId)).isInstanceOf(ConflictError.class);
         assertThatThrownBy(() -> preparations.prepare(id, DeedTemplate.ADULT)).isInstanceOf(ConflictError.class);
         assertThat(documents.findByDeedPollIdOrderByCreatedOnAsc(id)).hasSize(1);
     }
@@ -341,8 +346,9 @@ class DeedPreparationsTest extends AbstractPostgresContainerTest {
         String id = linkedCase();
         jdbc.update("UPDATE deedpoll_deedpoll SET \"ccdCaseReference\" = NULL WHERE id = ?", id);
         assertThatThrownBy(() -> preparations.prepare(id, DeedTemplate.ADULT)).isInstanceOf(ConflictError.class);
-        assertThatThrownBy(() -> new TransactionTemplate(transactions).execute(status ->
-            preparations.prepare(id, DeedTemplate.ADULT))).isInstanceOf(IllegalStateException.class);
+        TransactionTemplate transaction = new TransactionTemplate(transactions);
+        TransactionCallback<PreparedDeed> prepare = status -> preparations.prepare(id, DeedTemplate.ADULT);
+        assertThatThrownBy(() -> transaction.execute(prepare)).isInstanceOf(IllegalStateException.class);
         assertThat(documents.findByDeedPollIdOrderByCreatedOnAsc(id)).isEmpty();
     }
 
