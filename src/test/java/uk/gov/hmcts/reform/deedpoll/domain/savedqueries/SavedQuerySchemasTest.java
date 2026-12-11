@@ -247,6 +247,34 @@ class SavedQuerySchemasTest {
     class Conditions {
 
         @Test
+        @DisplayName("normalizes array-backed conditions to the same list as collection input")
+        void normalizesArrayBackedConditions() {
+            String[] conditions = {"type:is:Adult", "dateReceived:after:2026-06-01"};
+            CreateSavedQueryInput parsed = SavedQuerySchemas.parseCreateSavedQuery(
+                payload("name", "Ops", "conditions", conditions));
+
+            assertThat(parsed.definition().conditions())
+                .containsExactly("type:is:Adult", "dateReceived:after:2026-06-01");
+        }
+
+        @Test
+        @DisplayName("addresses type errors to the fields that require text")
+        void addressesTypeErrorsToTheirFields() {
+            Map<String, Object> nonTextFields = payload("name", 42, "description", true, "filter", 42, "sortField", 42);
+            Map<String, Object> nonTextDirection = payload("name", "Ops", "sortField", "dateReceived",
+                                                          "sortDirection", true);
+
+            assertThat(errorsFrom(() -> SavedQuerySchemas.parseCreateSavedQuery(nonTextFields)))
+                .containsExactlyInAnyOrder(
+                    new FieldError("name", "name must be text"),
+                    new FieldError("description", "description must be text"),
+                    new FieldError("filter", "filter must be text"),
+                    new FieldError("sortField", "sortField must be text"));
+            assertThat(errorsFrom(() -> SavedQuerySchemas.parseCreateSavedQuery(nonTextDirection)))
+                .containsExactly(new FieldError("sortDirection", "sortDirection must be text"));
+        }
+
+        @Test
         @DisplayName("refuses a condition with CaseQuery's own message, addressed to its position")
         void refusesAConditionWithCaseQuerysOwnMessage() {
             // Every string here is verbatim CaseQuery's, so a second parser written later -- even a correct
