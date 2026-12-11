@@ -56,6 +56,9 @@ import java.util.stream.Collectors;
  */
 public final class ReferralSchemas {
 
+    private static final String MUST_BE_TEXT = " must be text";
+    private static final String ONE_OF = ". One of ";
+
     /**
      * {@link #NOTES}' cap.
      *
@@ -223,28 +226,36 @@ public final class ReferralSchemas {
         Set<UUID> seen = new HashSet<>();
         for (int i = 0; i < entries.size(); i++) {
             String path = ALLOCATIONS + "[" + i + "]";
-            if (!(entries.get(i) instanceof Map<?, ?> entry)) {
-                errors.add(new FieldError(path, ALLOCATION_SHAPE));
-                continue;
-            }
-            Optional<UUID> referralId = entry.get(REFERRAL_ID) instanceof String text
-                ? uuid(text.trim()) : Optional.empty();
-            Optional<UUID> masterId = entry.get(MASTER_ID) instanceof String text
-                ? uuid(text.trim()) : Optional.empty();
-            if (referralId.isEmpty()) {
-                errors.add(new FieldError(path + "." + REFERRAL_ID, SELECT_A_REFERRAL));
-            } else if (!seen.add(referralId.get())) {
-                errors.add(new FieldError(path + "." + REFERRAL_ID, SENT_TWICE));
-            }
-            if (masterId.isEmpty()) {
-                errors.add(new FieldError(path + "." + MASTER_ID, SELECT_A_MASTER));
-            }
-            if (referralId.isPresent() && masterId.isPresent()) {
-                allocations.add(new ReferralAllocation(referralId.get(), masterId.get()));
-            }
+            parseAllocation(entries.get(i), path, seen, errors).ifPresent(allocations::add);
         }
         refuseIfAny(INVALID_SEND, errors);
         return List.copyOf(allocations);
+    }
+
+    private static Optional<ReferralAllocation> parseAllocation(
+        Object raw, String path, Set<UUID> seen, List<FieldError> errors
+    ) {
+        if (!(raw instanceof Map<?, ?> entry)) {
+            errors.add(new FieldError(path, ALLOCATION_SHAPE));
+            return Optional.empty();
+        }
+        Optional<UUID> referralId = entry.get(REFERRAL_ID) instanceof String text
+            ? uuid(text.trim()) : Optional.empty();
+        Optional<UUID> masterId = entry.get(MASTER_ID) instanceof String text
+            ? uuid(text.trim()) : Optional.empty();
+        String referralPath = path + "." + REFERRAL_ID;
+        if (referralId.isEmpty()) {
+            errors.add(new FieldError(referralPath, SELECT_A_REFERRAL));
+        } else if (!seen.add(referralId.get())) {
+            errors.add(new FieldError(referralPath, SENT_TWICE));
+        }
+        if (masterId.isEmpty()) {
+            errors.add(new FieldError(path + "." + MASTER_ID, SELECT_A_MASTER));
+        }
+        if (referralId.isPresent() && masterId.isPresent()) {
+            return Optional.of(new ReferralAllocation(referralId.get(), masterId.get()));
+        }
+        return Optional.empty();
     }
 
     /**
@@ -290,7 +301,7 @@ public final class ReferralSchemas {
                 + ReferralReason.Minor));
         }
         CONTRADICTORY_MINOR_DETAILS.stream()
-            .filter(pair -> reasons.containsAll(pair))
+            .filter(reasons::containsAll)
             .forEach(pair -> errors.add(new FieldError(REASONS, REASONS + " cannot name both " + pair.get(0)
                 + " and " + pair.get(1))));
     }
@@ -388,7 +399,7 @@ public final class ReferralSchemas {
             return Optional.empty();
         }
         if (!(value instanceof String name)) {
-            errors.add(new FieldError(OUTCOME, OUTCOME + " must be text"));
+            errors.add(new FieldError(OUTCOME, OUTCOME + MUST_BE_TEXT));
             return Optional.empty();
         }
         String trimmed = name.trim();
@@ -397,7 +408,7 @@ public final class ReferralSchemas {
             .findFirst()
             .or(() -> {
                 errors.add(new FieldError(OUTCOME, OUTCOME + " names no confirmation outcome: " + quoted(trimmed)
-                    + ". One of " + members(ConfirmationOutcome.values())));
+                    + ONE_OF + members(ConfirmationOutcome.values())));
                 return Optional.empty();
             });
     }
@@ -420,7 +431,7 @@ public final class ReferralSchemas {
             return Optional.empty();
         }
         if (!(value instanceof String name)) {
-            errors.add(new FieldError(DECISION, DECISION + " must be text"));
+            errors.add(new FieldError(DECISION, DECISION + MUST_BE_TEXT));
             return Optional.empty();
         }
         String trimmed = name.trim();
@@ -429,7 +440,7 @@ public final class ReferralSchemas {
             .findFirst()
             .or(() -> {
                 errors.add(new FieldError(DECISION, DECISION + " names no decision: " + quoted(trimmed)
-                    + ". One of " + members(MasterDecision.values())));
+                    + ONE_OF + members(MasterDecision.values())));
                 return Optional.empty();
             });
     }
@@ -507,7 +518,7 @@ public final class ReferralSchemas {
             .findFirst()
             .or(() -> {
                 errors.add(new FieldError(REASONS, REASONS + " names no referral reason: " + quoted(name)
-                    + ". One of " + members(ReferralReason.values())));
+                    + ONE_OF + members(ReferralReason.values())));
                 return Optional.empty();
             });
     }
@@ -529,7 +540,7 @@ public final class ReferralSchemas {
             return Optional.empty();
         }
         if (!(value instanceof String name)) {
-            errors.add(new FieldError(URGENCY, URGENCY + " must be text"));
+            errors.add(new FieldError(URGENCY, URGENCY + MUST_BE_TEXT));
             return Optional.empty();
         }
         String trimmed = name.trim();
@@ -541,7 +552,7 @@ public final class ReferralSchemas {
             .findFirst()
             .or(() -> {
                 errors.add(new FieldError(URGENCY, URGENCY + " names no urgency: " + quoted(trimmed)
-                    + ". One of " + members(Urgency.values())));
+                    + ONE_OF + members(Urgency.values())));
                 return Optional.empty();
             });
     }
@@ -564,7 +575,7 @@ public final class ReferralSchemas {
             return Optional.empty();
         }
         if (!(value instanceof String text)) {
-            errors.add(new FieldError(field, field + " must be text"));
+            errors.add(new FieldError(field, field + MUST_BE_TEXT));
             return Optional.empty();
         }
         String trimmed = text.trim();
@@ -586,14 +597,14 @@ public final class ReferralSchemas {
      * every reader would then have to handle both.
      */
     private static Optional<List<String>> wireStrings(Object value) {
-        Collection<?> raw;
-        if (value instanceof Collection<?> collection) {
-            raw = collection;
-        } else if (value instanceof Object[] array) {
-            raw = List.of(array);
-        } else {
-            return Optional.empty();
-        }
+        return switch (value) {
+            case Collection<?> collection -> stringElements(collection);
+            case Object[] array -> stringElements(List.of(array));
+            case null, default -> Optional.empty();
+        };
+    }
+
+    private static Optional<List<String>> stringElements(Collection<?> raw) {
         List<String> strings = new ArrayList<>();
         for (Object element : raw) {
             if (!(element instanceof String name)) {
