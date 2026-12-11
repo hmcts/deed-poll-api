@@ -663,7 +663,9 @@ class CaseworkerReferralControllerTest extends AbstractPostgresContainerTest {
             // And the transition is what makes withdrawing a held referral safe rather than a race: the judge
             // whose papers were open no longer holds a Claimed referral, so a direction arriving after the
             // withdrawal is refused instead of landing on a referral the office had pulled back.
-            assertThatThrownBy(() -> referralService.decide(caseId, referralId, approval(), judge()))
+            DirectionInput decision = approval();
+            CurrentUser judicialCaller = judge();
+            assertThatThrownBy(() -> referralService.decide(caseId, referralId, decision, judicialCaller))
                 .isInstanceOf(ConflictError.class);
             assertThat(stored(referralId).getState()).isEqualTo(ReferralState.Withdrawn);
         }
