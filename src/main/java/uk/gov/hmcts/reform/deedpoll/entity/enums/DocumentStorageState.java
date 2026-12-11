@@ -19,6 +19,7 @@ import java.util.Set;
  * as uncertain, committed before anything else happens, and it is resolved by an attach -- which is idempotent for
  * the same document and case -- or, for an upload, by exactly one fresh upload while the bytes are still buffered.
  */
+@SuppressWarnings("java:S115") // These names are part of the stored document or deletion contract.
 public enum DocumentStorageState {
 
     /** On the filesystem store. Nothing remote was ever involved. Terminal. */

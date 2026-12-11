@@ -10,6 +10,7 @@ package uk.gov.hmcts.reform.deedpoll.entity.enums;
  * option-set integer commented beside it, and those integers are what the Dataverse exports
  * hold and what a future re-import would expect.
  */
+@SuppressWarnings("java:S115") // These names are part of the stored document or deletion contract.
 public enum DocumentDirection {
     Incoming, // 1
     Outgoing // 2
