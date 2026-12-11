@@ -153,8 +153,10 @@ class ProcessSettingsPersistenceTest extends AbstractPostgresContainerTest {
         CurrentUser caller = deliveryManager(subject);
 
         assertThat(service.update(caller, body(10080, 0)).revision()).isZero();
-        assertThatThrownBy(() -> service.update(caller, body(2880, 1))).isInstanceOf(ConflictError.class);
-        assertThatThrownBy(() -> service.update(caller, body(1439, 0))).isInstanceOf(InvalidInputError.class);
+        Map<String, Object> stale = body(2880, 1);
+        assertThatThrownBy(() -> service.update(caller, stale)).isInstanceOf(ConflictError.class);
+        Map<String, Object> invalid = body(1439, 0);
+        assertThatThrownBy(() -> service.update(caller, invalid)).isInstanceOf(InvalidInputError.class);
 
         assertUnchanged();
     }
@@ -164,7 +166,9 @@ class ProcessSettingsPersistenceTest extends AbstractPostgresContainerTest {
     void staleBeatsNoOp() {
         service.update(deliveryManager("first-" + subject), body(2880, 0));
 
-        assertThatThrownBy(() -> service.update(deliveryManager(subject), body(2880, 0)))
+        CurrentUser caller = deliveryManager(subject);
+        Map<String, Object> input = body(2880, 0);
+        assertThatThrownBy(() -> service.update(caller, input))
             .isInstanceOf(ConflictError.class);
         assertThat(row()).containsEntry("revision", 1);
         assertThat(history()).hasSize(1);
@@ -220,7 +224,9 @@ class ProcessSettingsPersistenceTest extends AbstractPostgresContainerTest {
     void auditFailureRollsBack() {
         stub(() -> doThrow(new IllegalStateException("audit refused")).when(audit).record(any(), any()));
 
-        assertThatThrownBy(() -> service.update(deliveryManager(subject), body(2880, 0)))
+        CurrentUser caller = deliveryManager(subject);
+        Map<String, Object> input = body(2880, 0);
+        assertThatThrownBy(() -> service.update(caller, input))
             .isInstanceOf(IllegalStateException.class);
 
         assertUnchanged();
@@ -235,7 +241,9 @@ class ProcessSettingsPersistenceTest extends AbstractPostgresContainerTest {
             VALUES (1, 'referralClaimExpiryMinutes', '10080', '1440', now(), 'someone', 'Someone')
             """);
 
-        assertThatThrownBy(() -> service.update(deliveryManager(subject), body(2880, 0)))
+        CurrentUser caller = deliveryManager(subject);
+        Map<String, Object> input = body(2880, 0);
+        assertThatThrownBy(() -> service.update(caller, input))
             .isInstanceOf(DataIntegrityViolationException.class);
 
         assertThat(row()).containsEntry("referral_claim_expiry_minutes", 10080).containsEntry("revision", 0);
