@@ -1,5 +1,6 @@
 package uk.gov.hmcts.reform.deedpoll.db;
 
+import org.awaitility.core.ConditionTimeoutException;
 import com.github.dockerjava.api.model.ContainerNetwork;
 import org.testcontainers.containers.JdbcDatabaseContainer;
 
@@ -10,6 +11,8 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
+
+import static org.awaitility.Awaitility.await;
 
 /**
  * Works out a JDBC URL that actually reaches a Testcontainers database, and waits until it
@@ -63,17 +66,19 @@ public final class ContainerDatabase {
     }
 
     private static Endpoint awaitAnyReachable(List<Endpoint> candidates) {
-        long deadline = System.nanoTime() + TIMEOUT.toNanos();
-        while (System.nanoTime() < deadline) {
-            for (Endpoint candidate : candidates) {
-                if (isReachable(candidate)) {
-                    return candidate;
-                }
-            }
-            sleep();
+        try {
+            return await("the test database accepts connections")
+                .pollDelay(Duration.ZERO)
+                .pollInterval(RETRY_INTERVAL)
+                .atMost(TIMEOUT)
+                .until(() -> candidates.stream().filter(ContainerDatabase::isReachable).findFirst(),
+                       Optional::isPresent)
+                .orElseThrow();
+        } catch (ConditionTimeoutException timeout) {
+            throw new IllegalStateException(
+                "No route to the test database within %ds. Tried: %s".formatted(TIMEOUT.toSeconds(), candidates),
+                timeout);
         }
-        throw new IllegalStateException(
-            "No route to the test database within %ds. Tried: %s".formatted(TIMEOUT.toSeconds(), candidates));
     }
 
     private static boolean isReachable(Endpoint endpoint) {
@@ -90,14 +95,5 @@ public final class ContainerDatabase {
             .map(ContainerNetwork::getIpAddress)
             .filter(address -> address != null && !address.isBlank())
             .findFirst();
-    }
-
-    private static void sleep() {
-        try {
-            Thread.sleep(RETRY_INTERVAL.toMillis());
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException("Interrupted waiting for the test database", e);
-        }
     }
 }
