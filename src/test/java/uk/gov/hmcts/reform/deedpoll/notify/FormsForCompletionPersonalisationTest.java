@@ -74,11 +74,11 @@ class FormsForCompletionPersonalisationTest {
 
         assertThat(resolved)
             .containsKeys(FormsForCompletionPersonalisation.RESOLVED_KEYS.toArray(String[]::new))
-            .doesNotContainValue(null);
-        assertThat(resolved.get("online_application_reference")).isEqualTo("");
-        assertThat(resolved.get("reference_number")).isEqualTo("");
-        assertThat(resolved.get("old_forename")).isEqualTo("");
-        assertThat(resolved.get("old_surname")).isEqualTo("");
+            .doesNotContainValue(null)
+            .containsEntry("online_application_reference", "")
+            .containsEntry("reference_number", "")
+            .containsEntry("old_forename", "")
+            .containsEntry("old_surname", "");
     }
 
     @Test
