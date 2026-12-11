@@ -94,7 +94,8 @@ class RoleAssignmentClientTest {
             .withBody("""
                 {"roleAssignmentResponse":[]}""")));
 
-        assertThatThrownBy(() -> client().assignments("token", SUBJECT))
+        RoleAssignmentClient assignmentClient = client();
+        assertThatThrownBy(() -> assignmentClient.assignments("token", SUBJECT))
             .isInstanceOf(RoleAssignmentUnavailable.class);
         RAS.verify(0, getRequestedFor(urlPathEqualTo("/elsewhere")));
     }
@@ -169,7 +170,8 @@ class RoleAssignmentClientTest {
         answer(500, """
             {"errorDescription":"secret-detail"}""");
 
-        assertThatThrownBy(() -> client().assignments("token", SUBJECT))
+        RoleAssignmentClient assignmentClient = client();
+        assertThatThrownBy(() -> assignmentClient.assignments("token", SUBJECT))
             .isInstanceOfSatisfying(RoleAssignmentUnavailable.class, e -> {
                 assertThat(e.status()).hasValue(500);
                 assertThat(e.getCause()).isNull();
@@ -183,7 +185,8 @@ class RoleAssignmentClientTest {
         // Until RAS admits deed_poll_api, this is the answer every lookup gets.
         answer(403, "");
 
-        assertThatThrownBy(() -> client().assignments("token", SUBJECT))
+        RoleAssignmentClient assignmentClient = client();
+        assertThatThrownBy(() -> assignmentClient.assignments("token", SUBJECT))
             .isInstanceOfSatisfying(RoleAssignmentUnavailable.class, e -> assertThat(e.status()).hasValue(403));
     }
 
@@ -192,7 +195,8 @@ class RoleAssignmentClientTest {
     void failsAMalformedBody() {
         answer(200, "<html>not json</html>");
 
-        assertThatThrownBy(() -> client().assignments("token", SUBJECT))
+        RoleAssignmentClient assignmentClient = client();
+        assertThatThrownBy(() -> assignmentClient.assignments("token", SUBJECT))
             .isInstanceOfSatisfying(RoleAssignmentUnavailable.class, e -> assertThat(e.status()).isEmpty());
     }
 
@@ -202,7 +206,8 @@ class RoleAssignmentClientTest {
         answer(200, """
             {"something":"else"}""");
 
-        assertThatThrownBy(() -> client().assignments("token", SUBJECT))
+        RoleAssignmentClient assignmentClient = client();
+        assertThatThrownBy(() -> assignmentClient.assignments("token", SUBJECT))
             .isInstanceOf(RoleAssignmentUnavailable.class);
     }
 
@@ -212,7 +217,8 @@ class RoleAssignmentClientTest {
         answer(200, """
             {"roleAssignmentResponse":[{"roleName":"ctsc","endTime":"next Tuesday"}]}""");
 
-        assertThatThrownBy(() -> client().assignments("token", SUBJECT))
+        RoleAssignmentClient assignmentClient = client();
+        assertThatThrownBy(() -> assignmentClient.assignments("token", SUBJECT))
             .isInstanceOf(RoleAssignmentUnavailable.class)
             .hasMessageContaining("endTime");
     }
