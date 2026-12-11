@@ -117,7 +117,37 @@ class CitizenApplicationControllerTest extends AbstractPostgresContainerTest {
             .andExpect(jsonPath("$.progress[0]").value("name"))
             .andExpect(jsonPath("$.citizenship").isEmpty())
             .andExpect(jsonPath("$.revision").value(1))
-            .andExpect(jsonPath("$.expires_at").exists()).andExpect(jsonPath("$.created_at").exists());
+            .andExpect(jsonPath("$.expires_at").exists()).andExpect(jsonPath("$.created_at").exists())
+            // deed-poll-web's client refuses a draft without updated_at, so the citizen sees "unavailable".
+            .andExpect(jsonPath("$.updated_at").exists());
+    }
+
+    /**
+     * deed-poll-web's client (libs/deed-poll-api-client, `draftSchema`) requires every one of these keys on a draft and
+     * refuses a response missing any as invalid, which the citizen sees as "the service is unavailable". Until
+     * 2026-12-11 `updated_at` was missing, so no first page could be saved in any environment.
+     */
+    private static final java.util.Set<String> DRAFT_KEYS = java.util.Set.of(
+        "id", "answers", "progress", "citizenship", "revision", "created_at", "updated_at", "expires_at");
+
+    private static java.util.Set<String> keysOf(MvcResult result) throws Exception {
+        java.util.Map<String, Object> draft = JsonPath.read(result.getResponse().getContentAsString(), "$");
+        return draft.keySet();
+    }
+
+    @Test
+    @DisplayName("create, read and save each answer a draft with every key deed-poll-web requires")
+    void draftCarriesEveryKeyWebRequires() throws Exception {
+        MvcResult created = mvc.perform(as(post(PATH)).content(FIRST)).andExpect(status().isCreated()).andReturn();
+        assertThat(keysOf(created)).as("create").containsExactlyInAnyOrderElementsOf(DRAFT_KEYS);
+        String id = JsonPath.read(created.getResponse().getContentAsString(), "$.id");
+
+        MvcResult read = mvc.perform(as(get(PATH + "/" + id))).andExpect(status().isOk()).andReturn();
+        assertThat(keysOf(read)).as("read").containsExactlyInAnyOrderElementsOf(DRAFT_KEYS);
+
+        MvcResult saved = mvc.perform(as(patch(PATH + "/" + id)).content("{\"revision\":1,\"answers\":{}}"))
+            .andExpect(status().isOk()).andReturn();
+        assertThat(keysOf(saved)).as("save").containsExactlyInAnyOrderElementsOf(DRAFT_KEYS);
     }
 
     @Test
