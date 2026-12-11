@@ -174,9 +174,10 @@ public class MasterService {
             changed.add(LINKED);
         }
         int nextRevision = Math.incrementExact(revision);
+        Master edited = new Master(key.toString(), nextName, nextEmail, nextAvailable, previous.linked() && !unlink,
+                                   nextRevision);
         try {
-            repository.update(key, nextName, nextEmail, nextAvailable, unlink, nextRevision, AuditClock.now(),
-                              subject, caller.name());
+            repository.update(edited, unlink, AuditClock.now(), subject, caller.name());
         } catch (DuplicateKeyException raced) {
             throw duplicateEmail();
         }
@@ -187,8 +188,7 @@ public class MasterService {
                                    key.toString(), null)
                          .withFields(changed),
                      List.of());
-        return new Master(key.toString(), nextName, nextEmail, nextAvailable, previous.linked() && !unlink,
-                          nextRevision);
+        return edited;
     }
 
     /**
