@@ -69,6 +69,7 @@ class ReferralAssignmentTest {
 
     private static final String CASE_ID = "case-1";
     private static final UUID REFERRAL_ID = UUID.fromString("33333333-3333-3333-3333-333333333333");
+    private static final String REFERRAL_ID_TEXT = REFERRAL_ID.toString();
     private static final UUID SULLIVAN = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000001");
     private static final UUID OKAFOR = UUID.fromString("aaaaaaaa-0000-0000-0000-000000000002");
 
@@ -157,7 +158,8 @@ class ReferralAssignmentTest {
             CurrentUser caller = CurrentUser.currentUser(List.of(role), "Ada", "subject-1");
 
             // A body that would be a 400: the 403 comes first, whatever was sent.
-            assertThatThrownBy(() -> service.assign(CASE_ID, REFERRAL_ID.toString(), Map.of(), caller))
+            Map<String, Object> input = Map.of();
+            assertThatThrownBy(() -> service.assign(CASE_ID, REFERRAL_ID_TEXT, input, caller))
                 .isInstanceOf(ForbiddenError.class);
             verifyNoInteractions(referrals, masters, notes, audit, deedPolls);
         }
@@ -165,7 +167,8 @@ class ReferralAssignmentTest {
         @Test
         @DisplayName("a caller with no deed poll role is the same 403")
         void noRole() {
-            assertThatThrownBy(() -> service.assign(CASE_ID, REFERRAL_ID.toString(), body(OKAFOR), CASEWORKER))
+            Map<String, Object> input = body(OKAFOR);
+            assertThatThrownBy(() -> service.assign(CASE_ID, REFERRAL_ID_TEXT, input, CASEWORKER))
                 .isInstanceOf(ForbiddenError.class);
             verifyNoInteractions(referrals, masters);
         }
@@ -183,7 +186,8 @@ class ReferralAssignmentTest {
         @Test
         @DisplayName("with the capability, a missing masterId is the 400 on masterId")
         void shape() {
-            assertThatThrownBy(() -> service.assign(CASE_ID, REFERRAL_ID.toString(), Map.of(), LEADER))
+            Map<String, Object> input = Map.of();
+            assertThatThrownBy(() -> service.assign(CASE_ID, REFERRAL_ID_TEXT, input, LEADER))
                 .isInstanceOfSatisfying(InvalidInputError.class, refused -> assertThat(refused.errors())
                     .extracting(FieldError::field).containsExactly("masterId"));
             verifyNoInteractions(referrals, masters);
@@ -344,7 +348,7 @@ class ReferralAssignmentTest {
             referral.setClaimedById(null);
             referral.setAssignedMasterId(null);
 
-            assertThatThrownBy(() -> service.assign(CASE_ID, REFERRAL_ID.toString(), OKAFOR, LEADER,
+            assertThatThrownBy(() -> service.assign(CASE_ID, REFERRAL_ID_TEXT, OKAFOR, LEADER,
                                                     london(2026, 10, 28, 9, 0)))
                 .isInstanceOfSatisfying(ConflictError.class, refused -> {
                     assertThat(refused).hasMessage(
@@ -360,7 +364,7 @@ class ReferralAssignmentTest {
             UUID nobody = UUID.randomUUID();
             when(masters.findAssigneeForUpdate(nobody)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> service.assign(CASE_ID, REFERRAL_ID.toString(), body(nobody), LEADER))
+            assertThatThrownBy(() -> service.assign(CASE_ID, REFERRAL_ID_TEXT, body(nobody), LEADER))
                 .isInstanceOfSatisfying(InvalidInputError.class, refused -> assertThat(refused.errors())
                     .containsExactly(new FieldError("masterId", "Select a Master who is available")));
             assertNothingWritten();
@@ -372,7 +376,8 @@ class ReferralAssignmentTest {
             when(masters.findAssigneeForUpdate(OKAFOR))
                 .thenReturn(Optional.of(new Assignee("Master Okafor", false, null)));
 
-            assertThatThrownBy(() -> service.assign(CASE_ID, REFERRAL_ID.toString(), body(OKAFOR), LEADER))
+            Map<String, Object> input = body(OKAFOR);
+            assertThatThrownBy(() -> service.assign(CASE_ID, REFERRAL_ID_TEXT, input, LEADER))
                 .isInstanceOf(InvalidInputError.class)
                 .hasMessage("Select a Master who is available");
             assertNothingWritten();
@@ -384,7 +389,8 @@ class ReferralAssignmentTest {
         void notWaiting(ReferralState state) {
             referral.setState(state);
 
-            assertThatThrownBy(() -> service.assign(CASE_ID, REFERRAL_ID.toString(), body(OKAFOR), LEADER))
+            Map<String, Object> input = body(OKAFOR);
+            assertThatThrownBy(() -> service.assign(CASE_ID, REFERRAL_ID_TEXT, input, LEADER))
                 .isInstanceOf(ConflictError.class)
                 .hasMessage("Referral " + REFERRAL_ID + " is " + state
                     + ": only a referral waiting for a direction can be assigned");
