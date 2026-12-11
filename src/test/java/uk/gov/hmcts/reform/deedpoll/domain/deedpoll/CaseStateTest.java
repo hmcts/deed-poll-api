@@ -30,31 +30,33 @@ class CaseStateTest {
     private static final LocalDateTime EARLY = LocalDateTime.parse("2026-08-03T00:00:00");
     private static final LocalDateTime LATE = LocalDateTime.parse("2026-08-15T00:00:00");
 
-    private static Stream<Arguments> oneDateAtATime() {
-        return Stream.of(
-            Arguments.of("dateReceived", CaseStateInput.builder().dateReceived(SOME).build(), DeedPollState.Received),
-            Arguments.of("awaitingFurtherDocsInfo",
-                CaseStateInput.builder().awaitingFurtherDocsInfo(SOME).build(),
-                DeedPollState.AwaitingFurtherDocs),
-            Arguments.of("dateReadyForMaster",
-                CaseStateInput.builder().dateReadyForMaster(SOME).build(),
-                DeedPollState.ReadyForMaster),
-            Arguments.of("signatureRequestedDate",
-                CaseStateInput.builder().signatureRequestedDate(SOME).build(),
-                DeedPollState.AwaitingSignature),
-            Arguments.of("signatureReceivedDate",
-                CaseStateInput.builder().signatureReceivedDate(SOME).build(),
-                DeedPollState.AwaitingEnrolment),
-            Arguments.of("dateEnroled", CaseStateInput.builder().dateEnroled(SOME).build(), DeedPollState.Enroled),
-            Arguments.of("dateReturned", CaseStateInput.builder().dateReturned(SOME).build(), DeedPollState.Returned));
-    }
-
     @Nested
     @DisplayName("deriveState -- one date at a time")
     class DeriveStateOneDateAtATime {
 
+        private static Stream<Arguments> oneDateAtATime() {
+            return Stream.of(
+                Arguments.of("dateReceived", CaseStateInput.builder().dateReceived(SOME).build(),
+                    DeedPollState.Received),
+                Arguments.of("awaitingFurtherDocsInfo",
+                    CaseStateInput.builder().awaitingFurtherDocsInfo(SOME).build(),
+                    DeedPollState.AwaitingFurtherDocs),
+                Arguments.of("dateReadyForMaster",
+                    CaseStateInput.builder().dateReadyForMaster(SOME).build(),
+                    DeedPollState.ReadyForMaster),
+                Arguments.of("signatureRequestedDate",
+                    CaseStateInput.builder().signatureRequestedDate(SOME).build(),
+                    DeedPollState.AwaitingSignature),
+                Arguments.of("signatureReceivedDate",
+                    CaseStateInput.builder().signatureReceivedDate(SOME).build(),
+                    DeedPollState.AwaitingEnrolment),
+                Arguments.of("dateEnroled", CaseStateInput.builder().dateEnroled(SOME).build(), DeedPollState.Enroled),
+                Arguments.of("dateReturned", CaseStateInput.builder().dateReturned(SOME).build(),
+                    DeedPollState.Returned));
+        }
+
         @ParameterizedTest(name = "{0} set gives {2}")
-        @MethodSource("uk.gov.hmcts.reform.deedpoll.domain.deedpoll.CaseStateTest#oneDateAtATime")
+        @MethodSource("oneDateAtATime")
         void oneDateGivesItsState(String field, CaseStateInput input, DeedPollState expected) {
             assertThat(CaseState.deriveState(input)).isEqualTo(expected);
         }
