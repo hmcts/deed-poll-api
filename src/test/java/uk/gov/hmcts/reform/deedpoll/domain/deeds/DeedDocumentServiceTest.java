@@ -436,11 +436,11 @@ class DeedDocumentServiceTest extends AbstractPostgresContainerTest {
     @Test
     void failedFilesystemEnqueueRollsBackTheRowAndBlob() {
         String caseId = storedCase();
-        assertThatThrownBy(() -> new org.springframework.transaction.support.TransactionTemplate(transactions)
-            .execute(status -> {
-                deedDocuments.storeDeed(caseId, DeedTemplate.ADULT);
-                throw new IllegalStateException("Final enqueue refused");
-            })).isInstanceOf(IllegalStateException.class);
+        var transaction = new org.springframework.transaction.support.TransactionTemplate(transactions);
+        assertThatThrownBy(() -> transaction.execute(status -> {
+            deedDocuments.storeDeed(caseId, DeedTemplate.ADULT);
+            throw new IllegalStateException("Final enqueue refused");
+        })).isInstanceOf(IllegalStateException.class);
         assertThat(documents.findByDeedPollIdOrderByCreatedOnAsc(caseId)).isEmpty();
         assertThat(storedBlobs()).isEmpty();
     }

@@ -21,7 +21,8 @@ class CdamOnboardingTest {
     @ValueSource(strings = {"", "DEED_POLL_PLACEHOLDER", "ftp://cdam", "https://", "http://user:password@cdam",
         "http://cdam?token=secret", "http://cdam#fragment", "http://localhost:4455", "http://127.0.0.1:4455"})
     void incompleteEndpointRefusesStartup(String url) {
-        assertThatThrownBy(() -> new CdamOnboarding(url, CONFIRMED, new MockEnvironment()))
+        var environment = new MockEnvironment();
+        assertThatThrownBy(() -> new CdamOnboarding(url, CONFIRMED, environment))
             .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("CASE_DOCUMENT_AM_URL");
     }
 
@@ -31,7 +32,8 @@ class CdamOnboardingTest {
             new CcdProperties("DEED_POLL_PLACEHOLDER", "TEST", "role"),
             new CcdProperties("TEST", "DEED_POLL_PLACEHOLDER", "role"),
             new CcdProperties("TEST", "TEST", "DEED_POLL_PLACEHOLDER")}) {
-            assertThatThrownBy(() -> new CdamOnboarding("http://cdam", identifiers, new MockEnvironment()))
+            var environment = new MockEnvironment();
+            assertThatThrownBy(() -> new CdamOnboarding("http://cdam", identifiers, environment))
                 .isInstanceOf(IllegalArgumentException.class).hasMessageContaining("onboarded CCD");
         }
         assertThatCode(() -> new CdamOnboarding("http://cdam", CONFIRMED, new MockEnvironment()))

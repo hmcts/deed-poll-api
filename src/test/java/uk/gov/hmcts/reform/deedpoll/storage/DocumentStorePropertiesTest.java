@@ -52,7 +52,8 @@ class DocumentStorePropertiesTest {
         assertThatThrownBy(() -> DocumentStorageRule.requireCaseReady(Optional.empty()))
             .isInstanceOf(ConflictError.class)
             .hasMessage(DocumentStorageRule.CASE_NOT_READY);
-        assertThatThrownBy(() -> DocumentStorageRule.requireCaseReady(Optional.of(" ")))
+        Optional<String> blankReference = Optional.of(" ");
+        assertThatThrownBy(() -> DocumentStorageRule.requireCaseReady(blankReference))
             .isInstanceOf(ConflictError.class);
         assertThat(DocumentStorageRule.requireCaseReady(Optional.of("1234567890123456")))
             .isEqualTo("1234567890123456");
