@@ -20,7 +20,8 @@ class MiPropertiesTest {
     @DisplayName("a timeout Postgres would read as none refuses to start")
     void underOneMillisecondIsRefused() {
         assertThatThrownBy(() -> new MiProperties(Duration.ZERO)).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new MiProperties(Duration.ofNanos(999_999)))
+        Duration subMillisecond = Duration.ofNanos(999_999);
+        assertThatThrownBy(() -> new MiProperties(subMillisecond))
             .isInstanceOf(IllegalArgumentException.class);
         assertThat(new MiProperties(Duration.ofMillis(1)).statementTimeout()).isEqualTo(Duration.ofMillis(1));
     }
