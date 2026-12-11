@@ -7,6 +7,10 @@ import org.springframework.context.annotation.Configuration;
 /** Apply process-wide POI bounds before singleton readers or request handling can use the parser. */
 @Configuration(proxyBeanMethods = false)
 public class DocumentParserConfiguration {
+
+    private DocumentParserConfiguration() {
+    }
+
     @Bean
     static BeanFactoryPostProcessor documentParserLimits() {
         // A static factory avoids constructing configuration/reader beans before this processor runs.

@@ -17,10 +17,13 @@ import uk.gov.hmcts.reform.ccd.document.am.feign.CaseDocumentClientApi;
  * {@code spring.factories}, which Boot 3 does not read, so it never loads; it is not excluded because excluding a
  * class Boot does not know as an auto-configuration fails startup.
  */
-@Configuration
+@Configuration(proxyBeanMethods = false)
 @EnableConfigurationProperties(DocumentStoreProperties.class)
 @Import(DocumentStoreEnvironmentGuard.class)
 public class DocumentStoreConfiguration {
+
+    private DocumentStoreConfiguration() {
+    }
 
     /** CDAM's client, only when documents go to CDAM. */
     @Configuration

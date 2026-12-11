@@ -10,9 +10,9 @@ public class DocumentStoreEnvironmentGuard {
 
     private static final Set<String> FILESYSTEM_ENVIRONMENTS = Set.of("aat", "preview", "demo", "ithc", "perftest");
 
-    public DocumentStoreEnvironmentGuard(DocumentStoreProperties properties,
-                                         @Value("${deedpoll.environment-name:}") String environmentName,
-                                         Environment environment) {
+    DocumentStoreEnvironmentGuard(DocumentStoreProperties properties,
+                                  @Value("${deedpoll.environment-name:}") String environmentName,
+                                  Environment environment) {
         if (properties.isCdam()) {
             return;
         }
