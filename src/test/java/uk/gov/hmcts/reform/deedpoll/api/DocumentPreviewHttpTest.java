@@ -307,7 +307,7 @@ class DocumentPreviewHttpTest extends AbstractPostgresContainerTest {
                 .andReturn().getResponse();
 
             assertSuccessfulPreview(response, 3);
-            assertThat(response.getContentAsByteArray().length).isGreaterThan(100);
+            assertThat(response.getContentAsByteArray()).hasSizeGreaterThan(100);
         }
 
         @Test
