@@ -177,9 +177,9 @@ class DataverseSchemaConformanceTest {
             .map(ColumnRow::logicalName)
             .toList();
 
-        assertThat(logicalNames).doesNotContain("deedpoll_Type", "deedpoll_State", "deedpoll_Urgency");
-        // Sanity: the extract really does stop in the R's.
-        assertThat(logicalNames).contains("deedpoll_RefundReference");
+        // The refund reference confirms that the source extract reaches the R fields.
+        assertThat(logicalNames).doesNotContain("deedpoll_Type", "deedpoll_State", "deedpoll_Urgency")
+            .contains("deedpoll_RefundReference");
     }
 
     @TestFactory

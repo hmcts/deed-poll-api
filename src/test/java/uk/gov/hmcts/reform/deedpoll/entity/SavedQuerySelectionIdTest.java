@@ -37,8 +37,7 @@ class SavedQuerySelectionIdTest {
         SavedQuerySelectionId one = new SavedQuerySelectionId(QUERY, "user-1");
         SavedQuerySelectionId same = new SavedQuerySelectionId(QUERY, "user-1");
 
-        assertThat(one).isEqualTo(same).hasSameHashCodeAs(same);
-        assertThat(one).isEqualTo(one);
+        assertThat(one).isEqualTo(same).hasSameHashCodeAs(same).isEqualTo(one);
     }
 
     @Test
@@ -75,8 +74,8 @@ class SavedQuerySelectionIdTest {
         SavedQuerySelectionId empty = new SavedQuerySelectionId();
         SavedQuerySelectionId alsoEmpty = new SavedQuerySelectionId();
 
-        assertThat(empty).isEqualTo(alsoEmpty).hasSameHashCodeAs(alsoEmpty);
-        assertThat(empty).isNotEqualTo(new SavedQuerySelectionId(QUERY, "user-1"));
+        assertThat(empty).isEqualTo(alsoEmpty).hasSameHashCodeAs(alsoEmpty)
+            .isNotEqualTo(new SavedQuerySelectionId(QUERY, "user-1"));
     }
 
     @Test
