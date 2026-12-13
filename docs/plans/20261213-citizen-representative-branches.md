@@ -121,9 +121,11 @@ git diff --check
   its answers no longer map.
 
 ### Task 3: Docs
-- [ ] `docs/CITIZEN-ANSWER-MAPPING.md` (the four rows, the reworded `/ajyourself` row), `docs/CITIZEN-SUBMIT.md` (the
+- [x] `docs/CITIZEN-ANSWER-MAPPING.md` (the four rows, the reworded `/ajyourself` row), `docs/CITIZEN-SUBMIT.md` (the
   branches accepted), `docs/CITIZEN-PAYMENT.md` (the 400 and why), `CLAUDE.md` where it says only own-name is
-  accepted. Say in the PR body that web's plan depends on this being deployed first.
+  accepted. Say in the PR body that web's plan depends on this being deployed first. (The mapping rows landed with
+  Task 1. CLAUDE.md never said own-name only, so it gained a bullet in each citizen section. No PR is opened by this
+  loop: whoever opens it must say web's `docs/plans/20261213-representative-branches.md` waits for this deploy.)
 
 ## Success criteria
 
