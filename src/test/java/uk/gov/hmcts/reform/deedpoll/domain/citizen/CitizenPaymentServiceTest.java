@@ -1,11 +1,14 @@
 package uk.gov.hmcts.reform.deedpoll.domain.citizen;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
 import org.springframework.mock.env.MockEnvironment;
 import org.springframework.transaction.PlatformTransactionManager;
+import uk.gov.hmcts.reform.deedpoll.domain.FieldError;
+import uk.gov.hmcts.reform.deedpoll.domain.InvalidInputError;
 import uk.gov.hmcts.reform.deedpoll.domain.NotFoundError;
 import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditTrail;
 import uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettingsService;
@@ -45,6 +48,19 @@ class CitizenPaymentServiceTest {
     private static final CitizenCaller CALLER = new CitizenCaller("citizen-uid-1");
     private static final UUID DRAFT = UUID.randomUUID();
     private static final String RETURN_URL = "https://deed-poll-web.example.net/payment/return";
+    /** The journey's answers for a complete adult application, as stored. */
+    private static final String COMPLETE = """
+        {"journeytype_radios_1": "Adult", "ajyourself_radios_1": "Yes, I am changing my own name",
+         "ajnewname_text_1": "Alexandra", "ajnewname_text_3": "Okonkwo",
+         "ajoldname_text_1": "Alexander", "ajoldname_text_3": "Smith",
+         "applicantsaddress_address_1": {"address_line_one": "12 Cedar Road", "city": "Leeds",
+           "postcode": "LS1 4AB", "country": "England"},
+         "ajcurrentstatus_radios_1": "Widowed", "ajnationality_radios_1": "British citizen",
+         "ajconsent_checkboxes_1": ["By ticking this box, I declare that all the information provided is true and \
+        documents provided are genuine"],
+         "submittersemailaddress_email_1": "a.okonkwo@example.com",
+         "contacttelephonenumber_number_1": "+44 7700 900123"}
+        """;
 
     private final CitizenApplicationRepository drafts = mock(CitizenApplicationRepository.class);
     private final CitizenPaymentRepository payments = mock(CitizenPaymentRepository.class);
@@ -55,12 +71,16 @@ class CitizenPaymentServiceTest {
 
     @BeforeEach
     void draftAndFee() {
-        when(drafts.find(DRAFT, CALLER.uid())).thenReturn(Optional.of(new Draft(DRAFT, "{}", "[]", null, 1, 1,
-            Instant.now(), Instant.now(), Instant.now().plusSeconds(3600))));
+        draftWith(COMPLETE);
         when(settings.feeAmountPence()).thenReturn(Optional.of(4200));
         when(pay.configured()).thenReturn(true);
         when(payments.latest(DRAFT, CALLER.uid())).thenReturn(Optional.empty());
         when(payments.claim(any(), anyString(), any(), anyString(), anyInt())).thenReturn(true);
+    }
+
+    private void draftWith(String answers) {
+        when(drafts.find(DRAFT, CALLER.uid())).thenReturn(Optional.of(new Draft(DRAFT, answers, "[]", null, 1, 1,
+            Instant.now(), Instant.now(), Instant.now().plusSeconds(3600))));
     }
 
     private CitizenPaymentService service(String returnUrl) {
@@ -70,7 +90,7 @@ class CitizenPaymentServiceTest {
     private CitizenPaymentService service(String returnUrl, MockEnvironment environment) {
         return new CitizenPaymentService(drafts, payments, settings, pay,
             new GovUkPayProperties(null, "key", returnUrl, Duration.ofSeconds(1), Duration.ofSeconds(1)), audit,
-            transactions, environment);
+            transactions, environment, new ObjectMapper());
     }
 
     private CitizenPaymentService service() {
@@ -96,6 +116,42 @@ class CitizenPaymentServiceTest {
         assertThatThrownBy(() -> service().start(CALLER, DRAFT)).isInstanceOf(NotFoundError.class);
         assertThatThrownBy(() -> service().status(CALLER, DRAFT)).isInstanceOf(NotFoundError.class);
         verifyNoInteractions(settings, payments);
+    }
+
+    @Test
+    @DisplayName("a draft submit would refuse is 400 naming journey fields, before anything is claimed or sent")
+    void unmappableDraft() {
+        draftWith("{\"journeytype_radios_1\": \"Adult\", \"ajyourself_radios_1\": \"Not one of the choices\"}");
+
+        assertThatThrownBy(() -> service().start(CALLER, DRAFT)).isInstanceOfSatisfying(InvalidInputError.class,
+            refused -> assertThat(refused.errors()).extracting(FieldError::field).contains("ajyourself_radios_1")
+                .allMatch(field -> field.matches("[a-z]+_[a-z]+_[0-9]+")));
+        verify(payments, never()).claim(any(), anyString(), any(), anyString(), anyInt());
+        verify(payments, never()).bind(any(), anyString(), anyString());
+        verify(pay, never()).create(any());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    @DisplayName("an incomplete draft is 400 too: the same completeness check submit applies")
+    void incompleteDraft() {
+        draftWith("{}");
+
+        assertThatThrownBy(() -> service().start(CALLER, DRAFT)).isInstanceOf(InvalidInputError.class);
+        verify(payments, never()).claim(any(), anyString(), any(), anyString(), anyInt());
+    }
+
+    @Test
+    @DisplayName("a paid draft whose answers no longer map is still answered paid: only a create is checked")
+    void paidIsNotChecked() {
+        draftWith("{}");
+        when(payments.latest(DRAFT, CALLER.uid())).thenReturn(Optional.of(new CitizenPaymentRepository.PaymentRow(
+            UUID.randomUUID(), "DP-paid", "pay-unit-0001", 4200, "success", Instant.now())));
+        when(pay.get("pay-unit-0001")).thenReturn(new GovUkPayment("pay-unit-0001", 4200, "DP-paid",
+            GovUkPayStatus.SUCCESS, true, null));
+
+        assertThat(service().start(CALLER, DRAFT).state()).isEqualTo(CitizenPaymentState.SUCCESS);
+        verify(pay, never()).create(any());
     }
 
     @Test

@@ -1,11 +1,13 @@
 package uk.gov.hmcts.reform.deedpoll.domain.citizen;
 
+import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.core.env.Environment;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
+import uk.gov.hmcts.reform.deedpoll.domain.InvalidInputError;
 import uk.gov.hmcts.reform.deedpoll.domain.NotFoundError;
 import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditAction;
 import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditActor;
@@ -19,6 +21,7 @@ import uk.gov.hmcts.reform.deedpoll.govukpay.GovUkPayUnavailable;
 import uk.gov.hmcts.reform.deedpoll.govukpay.GovUkPayment;
 import uk.gov.hmcts.reform.deedpoll.govukpay.NewGovUkPayment;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository;
+import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository.Draft;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenPaymentRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenPaymentRepository.PaymentRow;
 
@@ -44,6 +47,11 @@ import java.util.UUID;
  * payments. A failed create abandons its claim: the citizen was never given anywhere to pay. If GOV.UK Pay answered
  * but its id could not be recorded, the payment is an unreferenced orphan that expires unpaid, logged once by its
  * last four characters.
+ *
+ * <p><strong>A draft that would not become a case is never charged.</strong> Before a payment is created, the
+ * draft is put through submit's own check ({@link CitizenApplicationCheck}), and a refusal is submit's 400, naming
+ * journey fields only, with nothing claimed or sent (plan 20261213, decision 6). A draft already paid, or with a
+ * payment in progress, is answered as before whatever its answers now say, so its return route can still submit.
  *
  * <p>Nothing here runs inside a caller's transaction, because GOV.UK Pay is remote. Nothing logs a {@code uid}, a
  * reference, a {@code next_url}, a response body or a whole payment id.
@@ -74,6 +82,7 @@ public class CitizenPaymentService {
     private final GovUkPayProperties properties;
     private final AuditTrail audit;
     private final TransactionTemplate transaction;
+    private final ObjectMapper json;
     /**
      * Whether submit's gate is GOV.UK Pay. While the stand-in is chosen or no key is set, submit would never
      * accept a GOV.UK Pay payment, so none is started or read: a citizen must not pay for a submit that refuses it.
@@ -82,7 +91,8 @@ public class CitizenPaymentService {
 
     public CitizenPaymentService(CitizenApplicationRepository drafts, CitizenPaymentRepository payments,
                                  ProcessSettingsService settings, GovUkPayClient pay, GovUkPayProperties properties,
-                                 AuditTrail audit, PlatformTransactionManager transactions, Environment environment) {
+                                 AuditTrail audit, PlatformTransactionManager transactions, Environment environment,
+                                 ObjectMapper json) {
         this.govUkPayChosen = PaymentGateChoice.of(environment) == PaymentGateChoice.GOVUK_PAY;
         this.drafts = drafts;
         this.payments = payments;
@@ -91,6 +101,7 @@ public class CitizenPaymentService {
         this.properties = properties;
         this.audit = audit;
         this.transaction = new TransactionTemplate(transactions);
+        this.json = json;
     }
 
     private void requireGovUkPayChosen() {
@@ -119,13 +130,15 @@ public class CitizenPaymentService {
      * Starts the draft's payment, or answers the one it already has.
      *
      * @throws NotFoundError for another citizen's, an expired, a submitted or an unknown draft
+     * @throws InvalidInputError when a payment would be created for a draft submit would refuse, naming its journey
+     *     fields; nothing is claimed or sent
      * @throws CitizenPaymentUnavailableError when no fee, key or return page is configured, GOV.UK Pay cannot be asked,
      *     or another start for this draft is in flight
      */
     public PaymentView start(CitizenCaller caller, UUID draftId) {
         requireNoTransaction();
         String uid = caller.uid();
-        requireDraft(draftId, uid);
+        final Draft draft = requireDraft(draftId, uid);
         requireGovUkPayChosen();
 
         payments.abandonStaleClaims(STALE_CLAIM_SECONDS);
@@ -151,6 +164,8 @@ public class CitizenPaymentService {
                 throw unavailable("its payment is finished with a status that does not end it unpaid");
             }
         }
+        // Only a create is checked: a paid draft must still reach submit, which reports any problem itself.
+        CitizenApplicationCheck.patchOf(draft, json);
         // The fee and the return page are needed only to create: a paid or in-progress payment is answered without.
         final int fee = settings.feeAmountPence().orElseThrow(() -> unavailable("no fee is set"));
         if (!properties.returnUrlConfigured()) {
@@ -250,10 +265,8 @@ public class CitizenPaymentService {
             seen.finished() ? null : seen.nextUrl(), created);
     }
 
-    private void requireDraft(UUID draftId, String uid) {
-        if (drafts.find(draftId, uid).isEmpty()) {
-            throw new NotFoundError(CitizenDraftService.NOT_FOUND);
-        }
+    private Draft requireDraft(UUID draftId, String uid) {
+        return drafts.find(draftId, uid).orElseThrow(() -> new NotFoundError(CitizenDraftService.NOT_FOUND));
     }
 
     private void abandonQuietly(UUID id) {

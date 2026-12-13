@@ -113,10 +113,10 @@ git diff --check
   representative's name.
 
 ### Task 2: Refuse at payment start
-- [ ] `CitizenPaymentService.start`: the mapping check (decision 6).
-- [ ] `CitizenPaymentController` and the OpenAPI annotations: the 400 is published on `POST
+- [x] `CitizenPaymentService.start`: the mapping check (decision 6).
+- [x] `CitizenPaymentController` and the OpenAPI annotations: the 400 is published on `POST
   /citizen/applications/{id}/payment` with the same schema submit's 400 uses.
-- [ ] Tests: an unmappable draft gets 400 naming fields, and no payment row exists and the GOV.UK Pay client was never
+- [x] Tests: an unmappable draft gets 400 naming fields, and no payment row exists and the GOV.UK Pay client was never
   called; a mappable draft starts as before; a draft whose payment already succeeded is answered as before even if
   its answers no longer map.
 
