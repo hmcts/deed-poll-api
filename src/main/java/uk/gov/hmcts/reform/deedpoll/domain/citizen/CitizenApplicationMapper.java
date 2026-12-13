@@ -225,9 +225,14 @@ public final class CitizenApplicationMapper {
         }
     }
 
+    /**
+     * The declaration is agreed when the answer holds its sentence: as the one string a single ticked checkbox posts,
+     * or inside a list. deed-poll-web stores a single ticked box as the string (2026-12-13: a paid demo application's
+     * submit was refused because only a list was read), so both shapes are the citizen's agreement.
+     */
     private static void declaration(JsonNode value, Collector problems) {
         String field = "ajconsent_checkboxes_1";
-        boolean declared = false;
+        boolean declared = value != null && value.isTextual() && DECLARATION.equals(value.asText());
         if (value != null && value.isArray()) {
             for (JsonNode item : value) {
                 declared |= item.isTextual() && DECLARATION.equals(item.asText());
