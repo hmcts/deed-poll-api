@@ -286,6 +286,14 @@ class DeploymentChartConformanceTest {
     }
 
     @Test
+    void citizenConfirmationTemplateIsSetOutsideProdOnly() throws IOException {
+        // Non-prod's template (Steve, 2026-12-13). Prod has none yet, so it stays unprovisioned and skips.
+        assertThat(read(CHART_DIR.resolve("values.yaml"))).contains(
+            "NOTIFY_TEMPLATE_CITIZEN_CONFIRMATION: '{{ if eq .Values.global.environment `prod` }}"
+                + "DEED_POLL_PLACEHOLDER{{ else }}2569180c-cceb-440f-b280-e0c9577683f9{{ end }}'");
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void previewTurnsOffTheTimersThatWouldActOnAatData() throws IOException {
         // A preview runs against AAT's database before merge, so its sweep and Master email jobs must not run.
