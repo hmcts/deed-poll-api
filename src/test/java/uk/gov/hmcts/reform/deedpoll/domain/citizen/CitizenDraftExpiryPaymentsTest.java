@@ -315,16 +315,26 @@ class CitizenDraftExpiryPaymentsTest extends AbstractPostgresContainerTest {
     }
 
     @Test
+    @DisplayName("a claim is refused once the draft has been saved since the revision the start checked")
+    void claimRefusedAfterASave() {
+        UUID draft = draft("1 day", false);
+        jdbc.update("UPDATE deedpoll_citizen_application SET revision = revision + 1 WHERE id = ?", draft);
+
+        assertThat(paymentRows.claim(UUID.randomUUID(), OWNER, draft, 1, "DP-" + UUID.randomUUID(), 4200)).isFalse();
+        assertThat(paymentRows.claim(UUID.randomUUID(), OWNER, draft, 2, "DP-" + UUID.randomUUID(), 4200)).isTrue();
+    }
+
+    @Test
     @DisplayName("a claim is refused while the draft holds a created payment that has not ended unpaid")
     void claimRefusedBesideALivePayment() {
         UUID draft = draft("1 day", false);
         payment(draft, "created");
 
-        assertThat(paymentRows.claim(UUID.randomUUID(), OWNER, draft, "DP-" + UUID.randomUUID(), 4200)).isFalse();
+        assertThat(paymentRows.claim(UUID.randomUUID(), OWNER, draft, 1, "DP-" + UUID.randomUUID(), 4200)).isFalse();
 
         jdbc.update("UPDATE deedpoll_citizen_payment SET status = 'failed' WHERE draft_id = ?", draft);
-        assertThat(paymentRows.claim(UUID.randomUUID(), OWNER, draft, "DP-" + UUID.randomUUID(), 4200)).isTrue();
-        assertThat(paymentRows.claim(UUID.randomUUID(), OWNER, draft, "DP-" + UUID.randomUUID(), 4200))
+        assertThat(paymentRows.claim(UUID.randomUUID(), OWNER, draft, 1, "DP-" + UUID.randomUUID(), 4200)).isTrue();
+        assertThat(paymentRows.claim(UUID.randomUUID(), OWNER, draft, 1, "DP-" + UUID.randomUUID(), 4200))
             .as("one claim in flight per draft").isFalse();
     }
 
@@ -350,7 +360,7 @@ class CitizenDraftExpiryPaymentsTest extends AbstractPostgresContainerTest {
         try {
             Callable<Boolean> claim = () -> {
                 barrier.await();
-                return paymentRows.claim(UUID.randomUUID(), OWNER, draft, "DP-" + UUID.randomUUID(), 4200);
+                return paymentRows.claim(UUID.randomUUID(), OWNER, draft, 1, "DP-" + UUID.randomUUID(), 4200);
             };
             int claimed = 0;
             for (Future<Boolean> result : pool.invokeAll(List.of(claim, claim))) {
@@ -377,7 +387,7 @@ class CitizenDraftExpiryPaymentsTest extends AbstractPostgresContainerTest {
             default -> UUID.randomUUID();
         };
 
-        assertThat(paymentRows.claim(UUID.randomUUID(), OWNER, draft, "DP-" + UUID.randomUUID(), 4200)).isFalse();
+        assertThat(paymentRows.claim(UUID.randomUUID(), OWNER, draft, 1, "DP-" + UUID.randomUUID(), 4200)).isFalse();
         assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_citizen_payment", Integer.class)).isZero();
     }
 
@@ -406,7 +416,7 @@ class CitizenDraftExpiryPaymentsTest extends AbstractPostgresContainerTest {
             }));
             assertThat(held.await(30, TimeUnit.SECONDS)).isTrue();
             final Future<Boolean> claim = pool.submit(
-                () -> paymentRows.claim(UUID.randomUUID(), OWNER, draft, "DP-" + UUID.randomUUID(), 4200));
+                () -> paymentRows.claim(UUID.randomUUID(), OWNER, draft, 1, "DP-" + UUID.randomUUID(), 4200));
 
             // Without the lock the claim reads the draft as it was before the uncommitted change and finishes at once.
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(30);
@@ -452,7 +462,7 @@ class CitizenDraftExpiryPaymentsTest extends AbstractPostgresContainerTest {
         try {
             final TransactionTemplate inTransaction = new TransactionTemplate(transactions);
             final Future<?> claim = pool.submit(() -> inTransaction.executeWithoutResult(status -> {
-                assertThat(paymentRows.claim(UUID.randomUUID(), OWNER, draft, "DP-" + UUID.randomUUID(), 4200))
+                assertThat(paymentRows.claim(UUID.randomUUID(), OWNER, draft, 1, "DP-" + UUID.randomUUID(), 4200))
                     .isTrue();
                 claimed.countDown();
                 try {

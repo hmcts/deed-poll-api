@@ -48,10 +48,13 @@ import java.util.UUID;
  * but its id could not be recorded, the payment is an unreferenced orphan that expires unpaid, logged once by its
  * last four characters.
  *
- * <p><strong>A draft that would not become a case is never charged.</strong> Before a payment is created, the
+ * <p><strong>A draft that would not become a case is refused at start.</strong> Before a payment is created, the
  * draft is put through submit's own check ({@link CitizenApplicationCheck}), and a refusal is submit's 400, naming
  * journey fields only, with nothing claimed or sent (plan 20261213, decision 6). A draft already paid, or with a
  * payment in progress, is answered as before whatever its answers now say, so its return route can still submit.
+ * The claim requires the revision that was checked, so a save racing this start refuses the claim (503) rather than
+ * charging for answers nobody checked. The draft stays editable after a payment starts, so a later save can still
+ * leave a paid draft that submit refuses.
  *
  * <p>Nothing here runs inside a caller's transaction, because GOV.UK Pay is remote. Nothing logs a {@code uid}, a
  * reference, a {@code next_url}, a response body or a whole payment id.
@@ -171,7 +174,7 @@ public class CitizenPaymentService {
         if (!properties.returnUrlConfigured()) {
             throw unavailable("no return page is configured");
         }
-        return create(caller, draftId, fee);
+        return create(caller, draftId, draft.revision(), fee);
     }
 
     /**
@@ -193,11 +196,12 @@ public class CitizenPaymentService {
         return view(row, fetch(row), false);
     }
 
-    private PaymentView create(CitizenCaller caller, UUID draftId, int fee) {
+    private PaymentView create(CitizenCaller caller, UUID draftId, int revision, int fee) {
         UUID id = UUID.randomUUID();
         String reference = newReference();
-        if (!payments.claim(id, caller.uid(), draftId, reference, fee)) {
-            throw unavailable("the draft has gone, or another start for it is in flight or has created its payment");
+        if (!payments.claim(id, caller.uid(), draftId, revision, reference, fee)) {
+            throw unavailable("the draft has gone or been saved since it was checked, or another start for it is in "
+                + "flight or has created its payment");
         }
         GovUkPayment created;
         try {

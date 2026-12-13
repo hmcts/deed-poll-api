@@ -75,7 +75,7 @@ class CitizenPaymentServiceTest {
         when(settings.feeAmountPence()).thenReturn(Optional.of(4200));
         when(pay.configured()).thenReturn(true);
         when(payments.latest(DRAFT, CALLER.uid())).thenReturn(Optional.empty());
-        when(payments.claim(any(), anyString(), any(), anyString(), anyInt())).thenReturn(true);
+        when(payments.claim(any(), anyString(), any(), anyInt(), anyString(), anyInt())).thenReturn(true);
     }
 
     private void draftWith(String answers) {
@@ -126,7 +126,7 @@ class CitizenPaymentServiceTest {
         assertThatThrownBy(() -> service().start(CALLER, DRAFT)).isInstanceOfSatisfying(InvalidInputError.class,
             refused -> assertThat(refused.errors()).extracting(FieldError::field).contains("ajyourself_radios_1")
                 .allMatch(field -> field.matches("[a-z]+_[a-z]+_[0-9]+")));
-        verify(payments, never()).claim(any(), anyString(), any(), anyString(), anyInt());
+        verify(payments, never()).claim(any(), anyString(), any(), anyInt(), anyString(), anyInt());
         verify(payments, never()).bind(any(), anyString(), anyString());
         verify(pay, never()).create(any());
         verifyNoInteractions(audit);
@@ -138,7 +138,7 @@ class CitizenPaymentServiceTest {
         draftWith("{}");
 
         assertThatThrownBy(() -> service().start(CALLER, DRAFT)).isInstanceOf(InvalidInputError.class);
-        verify(payments, never()).claim(any(), anyString(), any(), anyString(), anyInt());
+        verify(payments, never()).claim(any(), anyString(), any(), anyInt(), anyString(), anyInt());
     }
 
     @Test
@@ -169,7 +169,7 @@ class CitizenPaymentServiceTest {
             assertThatThrownBy(() -> service().start(CALLER, DRAFT))
                 .as(status.wire()).isInstanceOf(InvalidInputError.class);
         }
-        verify(payments, never()).claim(any(), anyString(), any(), anyString(), anyInt());
+        verify(payments, never()).claim(any(), anyString(), any(), anyInt(), anyString(), anyInt());
         verify(pay, never()).create(any());
         verifyNoInteractions(audit);
     }
@@ -193,7 +193,7 @@ class CitizenPaymentServiceTest {
     void noReturnUrl() {
         assertThatThrownBy(() -> service(null).start(CALLER, DRAFT))
             .isInstanceOf(CitizenPaymentUnavailableError.class);
-        verify(payments, never()).claim(any(), anyString(), any(), anyString(), anyInt());
+        verify(payments, never()).claim(any(), anyString(), any(), anyInt(), anyString(), anyInt());
         verify(pay, never()).create(any());
     }
 
@@ -208,7 +208,7 @@ class CitizenPaymentServiceTest {
             .isInstanceOf(CitizenPaymentUnavailableError.class);
         assertThatThrownBy(() -> service(RETURN_URL, standIn).status(CALLER, DRAFT))
             .isInstanceOf(CitizenPaymentUnavailableError.class);
-        verify(payments, never()).claim(any(), anyString(), any(), anyString(), anyInt());
+        verify(payments, never()).claim(any(), anyString(), any(), anyInt(), anyString(), anyInt());
         verifyNoInteractions(pay);
     }
 
@@ -218,7 +218,7 @@ class CitizenPaymentServiceTest {
         when(pay.configured()).thenReturn(false);
 
         assertThatThrownBy(() -> service().start(CALLER, DRAFT)).isInstanceOf(CitizenPaymentUnavailableError.class);
-        verify(payments, never()).claim(any(), anyString(), any(), anyString(), anyInt());
+        verify(payments, never()).claim(any(), anyString(), any(), anyInt(), anyString(), anyInt());
     }
 
     @Test
@@ -237,9 +237,19 @@ class CitizenPaymentServiceTest {
     }
 
     @Test
+    @DisplayName("the claim is bound to the revision the check read, so a save racing the start refuses it")
+    void claimCarriesTheCheckedRevision() {
+        when(payments.claim(any(), anyString(), any(), eq(1), anyString(), anyInt())).thenReturn(false);
+
+        assertThatThrownBy(() -> service().start(CALLER, DRAFT)).isInstanceOf(CitizenPaymentUnavailableError.class);
+        verify(payments).claim(any(), eq(CALLER.uid()), eq(DRAFT), eq(1), anyString(), eq(4200));
+        verify(pay, never()).create(any());
+    }
+
+    @Test
     @DisplayName("a claim another start holds is 503 and nothing is sent")
     void claimTaken() {
-        when(payments.claim(any(), anyString(), any(), anyString(), anyInt())).thenReturn(false);
+        when(payments.claim(any(), anyString(), any(), anyInt(), anyString(), anyInt())).thenReturn(false);
 
         assertThatThrownBy(() -> service().start(CALLER, DRAFT)).isInstanceOf(CitizenPaymentUnavailableError.class);
         verify(pay, never()).create(any());
@@ -310,7 +320,7 @@ class CitizenPaymentServiceTest {
             assertThatThrownBy(() -> service().start(CALLER, DRAFT))
                 .as(status.wire()).isInstanceOf(CitizenPaymentUnavailableError.class);
         }
-        verify(payments, never()).claim(any(), anyString(), any(), anyString(), anyInt());
+        verify(payments, never()).claim(any(), anyString(), any(), anyInt(), anyString(), anyInt());
         verify(pay, never()).create(any());
     }
 

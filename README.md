@@ -453,7 +453,7 @@ Two more, `POST` and `GET /citizen/applications/{id}/payment`, start and read th
 (no CFT Fees & Pay, no webhook), for the fee the Delivery Manager sets (`feeAmountPence`), frozen onto each payment.
 With a GOV.UK Pay key the submit's gate is `GovUkPayPaymentGate`, which asks GOV.UK Pay itself; with no key every start
 and submit is refused 503. Start refuses with submit's 400 (journey field names only) a draft submit would refuse,
-before any payment is created, so a citizen is never charged for an application that cannot become a case. Starting a payment is audited as `CITIZEN_PAYMENT_STARTED`, the amount in pence only. A
+before any payment is created, and the claim requires the revision it checked, so a citizen is not charged for answers that cannot become a case as they stand at start (the draft stays editable afterwards; `docs/CITIZEN-PAYMENT.md`). Starting a payment is audited as `CITIZEN_PAYMENT_STARTED`, the amount in pence only. A
 draft whose payment may have taken money is never deleted by expiry. See
 [docs/CITIZEN-PAYMENT.md](docs/CITIZEN-PAYMENT.md).
 

@@ -8,7 +8,7 @@ There is no webhook: the api asks GOV.UK Pay itself whenever it needs to know.
 ## The flow
 
 1. The citizen completes their draft. Web should apply the submit completeness check before sending them to pay
-   (`docs/CITIZEN-SUBMIT.md`). The api now enforces it too: see *A draft submit would refuse is never charged*.
+   (`docs/CITIZEN-SUBMIT.md`). The api now enforces it too: see *A draft submit would refuse is refused at start*.
 2. Web calls `POST /citizen/applications/{id}/payment` with no body. The api reads the Delivery Manager's fee, freezes
    it onto a new `deedpoll_citizen_payment` row (V65), creates the payment at GOV.UK Pay and answers `201` with
    `nextUrl`. Web redirects the citizen there.
@@ -52,7 +52,7 @@ under way is either seen by that re-check or finds its draft already gone.
 The reference sent to GOV.UK Pay is `DP-` followed by 20 random hex digits. It contains nothing of the citizen, the
 draft or the case. The description is the fixed `Deed poll application fee`. No email is sent to GOV.UK Pay.
 
-### A draft submit would refuse is never charged
+### A draft submit would refuse is refused at start
 
 Plan `docs/plans/20261213-citizen-representative-branches.md`, decision 6. Before this, a citizen could pay for a draft
 that submit then refused with 400, leaving money taken and no case (an operator refund). Now, on the one path that would
@@ -64,6 +64,12 @@ row for this draft, fee read or GOV.UK Pay call, so nothing is created for it an
 abandonment of stale claims, any draft's, still runs ahead of the check.) A draft
 whose payment is in progress or already `success` is answered as the table above says whatever its answers now say, so
 its return page can still submit; submit reports any problem itself.
+
+The claim requires the draft's revision to be the one the check read, under the claim's share lock, so a save that
+commits between the check and the claim refuses the start (503; the citizen starts again and the new answers are
+checked). The draft stays editable after a payment starts (a save checks only the owner and the revision), so a save
+made on the payment page or after paying can still leave a paid draft that submit refuses; preventing that would need
+drafts frozen once a payment exists, which no plan has decided.
 
 ### Responses
 

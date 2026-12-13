@@ -116,21 +116,25 @@ public class CitizenPaymentRepository {
      * the claims in flight; this condition covers the payments already created and the draft itself. The draft is
      * read {@code FOR SHARE}, so a claim waits for a delete or submit that holds the row and then re-reads it: without
      * the lock the claim could read the draft as it was before that delete or submit committed, and create a payment
-     * page for a draft that no longer exists or has already been submitted.
+     * page for a draft that no longer exists or has already been submitted. The draft must also still be at
+     * {@code revision}, the one the start checked: a save that commits between that check and this claim changes the
+     * revision, so answers nobody checked are never charged for; a save after the claim waits on the share lock.
      *
-     * @return false when the draft is gone or already has a claim in flight or a live payment; nothing is written then
+     * @return false when the draft is gone, has been saved since {@code revision}, or already has a claim in flight or
+     *     a live payment; nothing is written then
      */
-    public boolean claim(UUID id, String ownerUid, UUID draftId, String reference, int amountPence) {
+    public boolean claim(UUID id, String ownerUid, UUID draftId, int revision, String reference, int amountPence) {
         return jdbc.update("""
             INSERT INTO deedpoll_citizen_payment (id, owner_uid, draft_id, reference, amount_pence, status)
             SELECT ?, ?, ?, ?, ?, 'creating'
              WHERE EXISTS (SELECT 1 FROM deedpoll_citizen_application a
                  WHERE a.id = ? AND a.owner_uid = ? AND a.expires_at > now() AND a.submitted_at IS NULL
+                   AND a.revision = ?
                  FOR SHARE)
                AND NOT EXISTS (SELECT 1 FROM deedpoll_citizen_payment p
                  WHERE p.draft_id = ? AND p.status NOT IN ('not_created', 'failed', 'cancelled', 'error'))
             ON CONFLICT DO NOTHING
-            """, id, ownerUid, draftId, reference, amountPence, draftId, ownerUid, draftId) > 0;
+            """, id, ownerUid, draftId, reference, amountPence, draftId, ownerUid, revision, draftId) > 0;
     }
 
     /**
