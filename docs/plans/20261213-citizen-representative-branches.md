@@ -99,17 +99,17 @@ git diff --check
 ## Implementation Steps
 
 ### Task 1: Map the representative branches
-- [ ] `CitizenAnswerMapping.java`: entries for `legalrepresentative_text_1`, `legalrepresentative_email_1`,
+- [x] `CitizenAnswerMapping.java`: entries for `legalrepresentative_text_1`, `legalrepresentative_email_1`,
   `legalrepresentative_address_1`, `consentlettertolodgeonbehalfofanadult_multiupload_1`; reword the
   `ajyourself_radios_1` rule (decisions 1 to 4).
-- [ ] `citizen-journey-fields.json`: the four names (decision 8).
-- [ ] `CitizenApplicationMapper.java`: the three accepted answers, the required "Your details" answers on the two
+- [x] `citizen-journey-fields.json`: the four names (decision 8).
+- [x] `CitizenApplicationMapper.java`: the three accepted answers, the required "Your details" answers on the two
   branches, the refusal on own-name, `address()` generalised, `JOURNEY_FIELD` (decisions 1 to 3, 7).
-- [ ] `CitizenApplicationMapperTest.java`: a legal-rep draft and an on-behalf draft each map to the representative
+- [x] `CitizenApplicationMapperTest.java`: a legal-rep draft and an on-behalf draft each map to the representative
   columns with the applicant columns unchanged; each "Your details" answer missing, too long and (email) malformed
   is refused by its field name; a representative answer on an own-name draft is refused; an unknown `/ajyourself`
   answer is still refused; the consent-letter field is accepted and stores nothing.
-- [ ] The submit controller test: a legal-rep draft with a stand-in payment is submitted (201) and the case holds the
+- [x] The submit controller test: a legal-rep draft with a stand-in payment is submitted (201) and the case holds the
   representative's name.
 
 ### Task 2: Refuse at payment start

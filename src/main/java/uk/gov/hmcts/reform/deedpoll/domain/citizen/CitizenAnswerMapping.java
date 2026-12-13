@@ -39,8 +39,25 @@ public final class CitizenAnswerMapping {
         add(table,
             "journeytype_radios_1", "type", "Adult becomes Adult. Minor is refused: the minor journey is not built.");
         add(table,
-            "ajyourself_radios_1", NOT_STORED, "Only 'changing my own name' is accepted; the legal-representative and "
-            + "on-behalf branches have no pages yet and are refused.");
+            "ajyourself_radios_1", NOT_STORED, "Required: changing my own name, a legal representative changing a "
+            + "client's name, or completing the form on behalf of someone unable to; anything else is refused. The "
+            + "two latter branches require the three 'Your details' answers, and changing one's own name refuses "
+            + "them. No column records the branch.");
+        add(table,
+            "consentlettertolodgeonbehalfofanadult_multiupload_1", NOT_STORED, "Drafts hold no documents (no "
+            + "citizen staging budget is agreed); the list is never read and is not required.");
+        add(table,
+            "legalrepresentative_text_1", "representativeName", "Required on the legal-representative and "
+            + "on-behalf branches, trimmed, at most 100 characters; refused on changing one's own name.");
+        add(table,
+            "legalrepresentative_email_1", "representativeEmail", "Required on the legal-representative and "
+            + "on-behalf branches, trimmed, at most 256 characters, one address (the submitter's email rule); "
+            + "refused on changing one's own name.");
+        add(table,
+            "legalrepresentative_address_1", "representativeAddress1, representativeAddress2, "
+            + "representativeTownCity, representativePostcode", "Required on the legal-representative and "
+            + "on-behalf branches, by the applicant's address rule onto the representative columns; refused on "
+            + "changing one's own name.");
         add(table,
             "ajnewname_text_1", "newForename", REQUIRED_TRIMMED);
         add(table,
