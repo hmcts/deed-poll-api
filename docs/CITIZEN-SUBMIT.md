@@ -82,10 +82,17 @@ case history, Email tab, selectable type or published spec. One row per case. It
 the draft's answers, read from the case at send time (the row holds no address), so a retry after a caseworker edits the case's email goes to the new address. Template id
 `NOTIFY_TEMPLATE_CITIZEN_CONFIRMATION` (`DEED_POLL_PLACEHOLDER` until provisioned: the row is written `Skipped`, so
 provisioning later never sends a backlog). Personalisation is `reference` and `applicant_name`. An unknown outcome is
-never resent (ADR-0007). No case note is written for it. Suggested template text:
+never resent (ADR-0007). No case note is written for it.
 
-> Your application to change your name by deed poll has been received. Your reference number is ((reference)). Keep it in
-> case you need to contact us. We will check your application and contact you at this address if we need anything else.
+The chart sets the non-prod template (`2569180c-…`, Steve, 2026-12-13); prod stays on the placeholder until prod's
+Notify service has one. The template uses `((reference))` only: `applicant_name` is the new name, a child's on a
+child's application, and the api leaves it out when a case has none, which Notify would refuse for a template that
+names it. Its text:
+
+> **Application received.** We have received your application to change your name by deed poll, and your payment.
+> Your reference number is ((reference)). Keep this email. You will need your reference number if you contact us about
+> your application. **What happens next.** We will check your application. If we need any more information, we will
+> contact you at this email address.
 
 A timer drains the ledger: `CITIZEN_CONFIRMATION_DRAIN_ENABLED` (default true, off in the Jenkins preview) every
 `CITIZEN_CONFIRMATION_DRAIN_INTERVAL` (`PT1M`). The submit itself drains at most three rows on its own thread.
