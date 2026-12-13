@@ -19,6 +19,7 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -298,10 +299,15 @@ class CitizenApplicationMapperTest {
 
     @Test
     void representativeColumnsAreReportedUnderTheirJourneyField() {
-        for (String column : List.of("representativeName", "representativeEmail", "representativeAddress1",
-            "representativeAddress2", "representativeTownCity", "representativePostcode")) {
-            assertThat(CitizenApplicationMapper.journeyField(column)).as(column).startsWith("legalrepresentative_");
-        }
+        Map<String, String> expected = Map.of(
+            "representativeName", "legalrepresentative_text_1",
+            "representativeEmail", "legalrepresentative_email_1",
+            "representativeAddress1", "legalrepresentative_address_1",
+            "representativeAddress2", "legalrepresentative_address_1",
+            "representativeTownCity", "legalrepresentative_address_1",
+            "representativePostcode", "legalrepresentative_address_1");
+        expected.forEach((column, field) ->
+            assertThat(CitizenApplicationMapper.journeyField(column)).as(column).isEqualTo(field));
     }
 
     @Test

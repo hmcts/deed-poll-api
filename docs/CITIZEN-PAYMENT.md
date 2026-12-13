@@ -59,7 +59,9 @@ that submit then refused with 400, leaving money taken and no case (an operator 
 create a payment (no payment yet, or the newest one ended unpaid), start runs submit's own check
 (`CitizenApplicationCheck`: the answer mapping and the completeness rules, received today in London) first. A refusal is
 submit's `400` body (`{error, errors:[{field,message}]}`, journey field names only, never a value), after the draft is
-found and owned and before any claim row, fee read or GOV.UK Pay call, so nothing is written and nothing audited. A draft
+found and owned and GOV.UK Pay is known to be the chosen gate (otherwise start is `503` first), and before any claim
+row for this draft, fee read or GOV.UK Pay call, so nothing is created for it and nothing audited. (The routine
+abandonment of stale claims, any draft's, still runs ahead of the check.) A draft
 whose payment is in progress or already `success` is answered as the table above says whatever its answers now say, so
 its return page can still submit; submit reports any problem itself.
 

@@ -3,8 +3,11 @@
 For Steve's review in the PR (plan `docs/plans/20261207-citizen-submit-and-confirmation.md`, decision 8). The code is
 `domain/citizen/CitizenAnswerMapping` (this table) and `CitizenApplicationMapper` (the conversion). A test holds this
 page to the table, and the table to `src/test/resources/citizen-journey/citizen-journey-fields.json`, taken from
-deed-poll-web `origin/master` at `2022503831c4a4a931a59db9931eadcde199dd30` (2026-12-07). A field added to the
-journey fails the api build until it is mapped or declared unstored here.
+deed-poll-web `origin/master` at `2022503831c4a4a931a59db9931eadcde199dd30` (2026-12-07), plus
+`legalrepresentative_text_1`, `legalrepresentative_email_1`, `legalrepresentative_address_1` and
+`consentlettertolodgeonbehalfofanadult_multiupload_1` from deed-poll-web's plan
+`docs/plans/20261213-representative-branches.md`, not yet on web master (regenerate from web master once it merges).
+A field added to the journey fails the api build until it is mapped or declared unstored here.
 
 A draft that does not map is refused `400`, naming journey fields (and `citizenship.section`) only, never a value. An
 answer key outside this table is refused too (`answers.<name>`), so the api must be deployed before a web change adds

@@ -155,6 +155,40 @@ class CitizenPaymentServiceTest {
     }
 
     @Test
+    @DisplayName("a draft whose payment ended unpaid is checked before its replacement is created")
+    void replacementIsChecked() {
+        draftWith("{}");
+        for (GovUkPayStatus status : new GovUkPayStatus[] {GovUkPayStatus.FAILED, GovUkPayStatus.CANCELLED,
+            GovUkPayStatus.ERROR}) {
+            when(payments.latest(DRAFT, CALLER.uid())).thenReturn(Optional.of(
+                new CitizenPaymentRepository.PaymentRow(UUID.randomUUID(), "DP-ended", "pay-unit-0001", 4200,
+                    status.wire(), Instant.now())));
+            when(pay.get("pay-unit-0001")).thenReturn(new GovUkPayment("pay-unit-0001", 4200, "DP-ended", status,
+                true, null));
+
+            assertThatThrownBy(() -> service().start(CALLER, DRAFT))
+                .as(status.wire()).isInstanceOf(InvalidInputError.class);
+        }
+        verify(payments, never()).claim(any(), anyString(), any(), anyString(), anyInt());
+        verify(pay, never()).create(any());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    @DisplayName("a draft whose payment is in progress is answered its payment page whatever its answers now say")
+    void inProgressIsNotChecked() {
+        draftWith("{}");
+        String page = "https://card.payments.service.gov.uk/secure/in-progress";
+        when(payments.latest(DRAFT, CALLER.uid())).thenReturn(Optional.of(new CitizenPaymentRepository.PaymentRow(
+            UUID.randomUUID(), "DP-live", "pay-unit-0001", 4200, GovUkPayStatus.STARTED.wire(), Instant.now())));
+        when(pay.get("pay-unit-0001")).thenReturn(new GovUkPayment("pay-unit-0001", 4200, "DP-live",
+            GovUkPayStatus.STARTED, false, page));
+
+        assertThat(service().start(CALLER, DRAFT).nextUrl()).isEqualTo(page);
+        verify(pay, never()).create(any());
+    }
+
+    @Test
     @DisplayName("no return page configured is 503 before anything is claimed or sent")
     void noReturnUrl() {
         assertThatThrownBy(() -> service(null).start(CALLER, DRAFT))

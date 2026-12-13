@@ -271,6 +271,8 @@ class CitizenPaymentControllerTest extends CitizenSubmitTestBase {
         assertThat(body).doesNotContain("Priya", "Natarajan", "Okonkwo", "a.okonkwo@example.com");
         PAY.verify(0, anyRequestedFor(anyUrl()));
         assertThat(rows()).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_audit_event "
+            + "WHERE action = 'CITIZEN_PAYMENT_STARTED' AND entity_id = ?", Integer.class, draft.toString())).isZero();
     }
 
     @Test
