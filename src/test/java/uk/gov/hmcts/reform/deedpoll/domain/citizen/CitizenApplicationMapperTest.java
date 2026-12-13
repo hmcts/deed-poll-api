@@ -190,6 +190,32 @@ class CitizenApplicationMapperTest {
     }
 
     @Test
+    void acceptsTheDeclarationAsTheSingleStringAOneBoxCheckboxPosts() {
+        ObjectNode a = answers();
+        a.put("ajconsent_checkboxes_1", CitizenApplicationMapper.DECLARATION);
+
+        DeedPollPatch patch = CitizenApplicationMapper.toPatch(a, citizenship("Section 1 (1)"), RECEIVED);
+
+        assertThat(patch.get("type")).isEqualTo(DeedPollType.Adult);
+    }
+
+    @Test
+    void refusesADeclarationThatIsNotTheSentenceInEitherShape() {
+        List<JsonNode> refusals = List.of(
+            JSON.getNodeFactory().textNode("agreed"),
+            JSON.getNodeFactory().textNode(""),
+            JSON.getNodeFactory().textNode(CitizenApplicationMapper.DECLARATION + " "),
+            JSON.getNodeFactory().booleanNode(true),
+            JSON.createArrayNode(),
+            JSON.createObjectNode().put("0", CitizenApplicationMapper.DECLARATION));
+        for (JsonNode refusal : refusals) {
+            ObjectNode a = answers();
+            a.set("ajconsent_checkboxes_1", refusal);
+            assertThat(refusedFields(a, null)).as(refusal.toString()).containsExactly("ajconsent_checkboxes_1");
+        }
+    }
+
+    @Test
     void refusesABadEmailTelephoneAndName() {
         List<String> badEmails = List.of(
             "not-an-email", "a@b", "a@b.com, c@d.com", "a b@c.com", "a@" + "x".repeat(260) + ".com");

@@ -24,7 +24,7 @@ a page. The draft's `progress` is navigation state and is not read.
 | `ajcurrentstatus_radios_1` | `maritalStatus` | The four captured sentences become Single, MarriedCivilPartnership, Widowed, DivorcedDissolved. |
 | `ajnationality_radios_1` | `nationality` | British citizen, British dependent territories citizen and Commonwealth citizen become their members; "None of these" becomes Unknown. |
 | `ajuploadsupporting_multiupload_1` | not stored | Drafts hold no documents; the list is never read. |
-| `ajconsent_checkboxes_1` | not stored | Required: must hold the journey's declaration sentence. The submission is the declaration. |
+| `ajconsent_checkboxes_1` | not stored | Required: must hold the journey's declaration sentence, as the one string a single ticked box posts or inside a list (web stores the string). The submission is the declaration. |
 | `submittersemailaddress_email_1` | `applicantEmail` | Required, trimmed, at most 256 characters, one address. Also where the confirmation email goes. |
 | `contacttelephonenumber_number_1` | `applicantTelephone` | Required, trimmed, at most 50 characters. |
 | `placeofbirth_select_1` | not stored | An input to the citizenship section, which is stored. The case has no column for an adult's place of birth. |

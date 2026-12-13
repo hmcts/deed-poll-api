@@ -113,6 +113,21 @@ class CitizenSubmitControllerTest extends CitizenSubmitTestBase {
     }
 
     @Test
+    @DisplayName("a declaration saved as the single string web stores for one ticked box is submitted")
+    void declarationAsASingleString() throws Exception {
+        ObjectNode answers = completeAnswers();
+        answers.put("ajconsent_checkboxes_1", "By ticking this box, I declare that all the information "
+            + "provided is true and documents provided are genuine");
+        UUID draft = createDraft(answers);
+        pay(draft, "stand-in-0010");
+
+        String reference = JsonPath.read(submit(draft, 201), "$.reference");
+
+        assertThat(reference).startsWith("KBDP");
+        assertThat(cases()).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("a second submit of the same draft answers 200 with the same reference and creates nothing")
     void replay() throws Exception {
         UUID draft = createDraft(completeAnswers());
