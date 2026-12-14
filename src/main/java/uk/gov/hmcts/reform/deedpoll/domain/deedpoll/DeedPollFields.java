@@ -39,7 +39,9 @@ import java.util.function.Function;
  * reference's "strips unknown keys" test asserts about the schema. The audit columns are unwritable
  * for the same reason, and the
  * public-journey fields ({@code placeOfBirth} and the parent block) are absent because the reference's
- * schema does not accept them either: they belong to the citizen journey, not to this API.
+ * schema does not accept them either: they belong to the citizen journey, not to this API. Three of the parent
+ * block ({@code parentRelationship}, {@code secondParentName}, {@code secondParentRelationship}) have writers and
+ * no reader: citizen submit stores what a parent answered, and no write body can name them.
  *
  * <p>Every writer coerces. A patch may have come from the JSON schema (dates as ISO text, multiselects
  * as lists) or from a form body, and a column will not take one shape spelled as the other. Coercing at
@@ -361,6 +363,12 @@ public final class DeedPollFields {
         writers.put("ageOfMinorMonths", (e, v) -> e.setAgeOfMinorMonths(integer(v)));
         writers.put("minorDateOfBirth", (e, v) -> e.setMinorDateOfBirth(dateTime(v)));
         writers.put("parents", (e, v) -> e.setParents(str(v)));
+        // Citizen submit's alone (plan 20261214-citizen-minor-journey, decision 6): no write body names them, because
+        // DeedPollSchemas has no rule for them and strips them, and they are not readable until admin shows them, so
+        // only CitizenApplicationMapper sets them on the patch it parses.
+        writers.put("parentRelationship", (e, v) -> e.setParentRelationship(str(v)));
+        writers.put("secondParentName", (e, v) -> e.setSecondParentName(str(v)));
+        writers.put("secondParentRelationship", (e, v) -> e.setSecondParentRelationship(str(v)));
 
         // --- Nationality ---
         writers.put("nationality", (e, v) -> e.setNationality(enumOf(Nationality.class, v)));

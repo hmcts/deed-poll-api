@@ -276,7 +276,7 @@ git diff --check
   tests in that database clear the document types; `SdkMigrationOrderTest` now expects V1 to V67.
 
 ### Task 2: Map the minor journey
-- [ ] `CitizenAnswerMapping`: an entry for each of the 21 minor fields (`parentsdetails_text_5`, `_text_6`, `_text_4`,
+- [x] `CitizenAnswerMapping`: an entry for each of the 21 minor fields (`parentsdetails_text_5`, `_text_6`, `_text_4`,
   `_text_2`, `parentsdetails_address_1`, `parentsdetails_radios_1`, `additionalparentdetails_text_1..4`,
   `minorsnewname_text_1..3`, `minorsoldname_text_1..3`, `minorsmaritalstatus_radios_1`,
   `minorsdateofbirthandstatus_date_1`, `minorsconsentletter_multiupload_1`, `onbehalfofminordeclaration_checkboxes_1`),
@@ -284,10 +284,10 @@ git diff --check
   `ajyourself_radios_1` and the adult-only rows (refused on the minor route, decision 9), and `dateofbirth_date_1`
   (the adult's; refused on the minor route). Place the minor rows after the adult-only rows and before
   `ajnationality_radios_1`, with `onbehalfofminordeclaration_checkboxes_1` after the citizenship inputs.
-- [ ] `citizen-journey-fields.json`: the 21 names; extend `source` to say they come from web's minor journey plan
+- [x] `citizen-journey-fields.json`: the 21 names; extend `source` to say they come from web's minor journey plan
   (give its path as it stands at implementation time), not yet on web master. Keep `2022503831c4` in it. Do not
   regenerate from web.
-- [ ] `CitizenApplicationMapper`:
+- [x] `CitizenApplicationMapper`:
   - `journeyType` accepts `Minor` (decision 8) and `toPatch` branches on the route.
   - Adult route: as today, plus the minor-only refusals (decision 9).
   - Minor route: no `whoseName` (`ajyourself_radios_1` is refused), the minor's names (decision 10), the parent and
@@ -299,7 +299,7 @@ git diff --check
   - The minor `JOURNEY_FIELD` overrides and `journeyField(column, type)` (decision 13); update the one caller in
     `CitizenApplicationCheck`, and the `DeedPollSchemas.parseCreate` refusal mapping inside `toPatch`, to pass the
     type.
-- [ ] `CitizenApplicationMapperTest` (names in prose, never values):
+- [x] `CitizenApplicationMapperTest` (names in prose, never values):
   - a complete minor draft maps to `type = Minor`, the minor's names, `parents`, the applicant address and contact
     columns, `maritalStatus = Single`, `minorDateOfBirth`, `ageOfMinor`, `ageOfMinorMonths`, `inPerson = false`,
     `postCounter = Online`, the parent as representative (name and address), the relationships and second parent stored, never `MinorTransgender`; and passes
@@ -323,6 +323,19 @@ git diff --check
   - a minor's column refusal is reported under its minor journey field (decision 13);
   - `noValueReachesARefusal` extended with minor values (a distinctive name, relationship and date that must not
     appear in any refusal).
+  Done as: the plan says 21 minor fields but its own list names 20, and the 20 are what web's plan names, so 20 are
+  pinned (44 journey fields in all). The doc's 20 rows and reworded route rows are written here, because the pinned
+  test reads the doc; Task 5 still adds the branch-only paragraph, the source line and "For decision".
+  `parentRelationship`, `secondParentName` and `secondParentRelationship` have writers in `DeedPollFields` and no
+  reader and no `DeedPollSchemas` rule, so no write body (staff or OpenAPI) can name them and no read model changes;
+  the mapper sets them on the patch after `parseCreate`. `DeedPollColumnsTest` holds them as their own exemption
+  (writable, unreadable, absent from every write body). Because they are unreadable, `CASE_CREATED`'s audit value
+  rows do not carry them (the audit diffs `readAll`); that closes when admin shows them. The parent's full name fills
+  `representativeName` and the four representative address columns phase 1 writes (no `representativeBuildingNoName`,
+  `representativeEmail` or `representativeCompany`). With no known route only the shared answers are checked.
+  `CitizenApplicationMapper.minorAge(answers, received)` is public, for Task 3's test base. Web's plan is at the
+  workspace's `.context/deed-poll-plans/web-20261214-citizen-minor-journey.md` (not in web's `docs/plans/` yet); its
+  field names and declaration sentence agree with these.
 
 ### Task 3: Required evidence and the shared check
 - [ ] `CitizenApplicationCheck`: `requiredEvidence(JsonNode answers, DeedPollPatch patch)`: supporting documents

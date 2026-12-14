@@ -6,11 +6,13 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.NullNode;
 import uk.gov.hmcts.reform.deedpoll.domain.FieldError;
 import uk.gov.hmcts.reform.deedpoll.domain.InvalidInputError;
+import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollFields;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollPatch;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollValidation;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.ValidationInput;
 import uk.gov.hmcts.reform.deedpoll.domain.staging.EvidenceField;
 import uk.gov.hmcts.reform.deedpoll.entity.DeedPoll;
+import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository.Draft;
 
 import java.time.LocalDate;
@@ -54,8 +56,9 @@ final class CitizenApplicationCheck {
         DeedPollPatch patch = CitizenApplicationMapper.toPatch(answers, citizenship, LocalDate.now(LONDON));
         DeedPoll candidate = new DeedPoll();
         patch.copy().coerceDates().applyTo(candidate);
+        DeedPollType type = DeedPollFields.asType(DeedPollType.class, patch.get("type"));
         List<FieldError> missing = new ArrayList<>(DeedPollValidation.validate(ValidationInput.from(candidate)).stream()
-            .map(error -> new FieldError(CitizenApplicationMapper.journeyField(error.field()), error.message()))
+            .map(error -> new FieldError(CitizenApplicationMapper.journeyField(error.field(), type), error.message()))
             .distinct().toList());
         missing.addAll(missingEvidence(answers, held));
         if (!missing.isEmpty()) {
