@@ -34,8 +34,9 @@ public class CaseworkerCitizenEvidenceController {
 
     @Operation(operationId = "retryCitizenEvidence", summary = "Retry attaching a citizen's file that needs attention",
         description = "Moves a NeedsAttention row back to Waiting, its attempts reset, only when its upload reached "
-            + "the document store and only the attach is missing, or it was never promoted. The attachment job then "
-            + "sends the attach event alone, or the file's first upload; it never sends a file a third time. "
+            + "the document store and only the attach is missing, it was never promoted, or it is attached and only "
+            + "its read-back ran out of tries. The attachment job then sends the attach event alone, the file's first "
+            + "upload, or reads the file back again; it never sends a file a third time. "
             + "Requires REPAIR_CCD.")
     @ApiResponse(responseCode = "200", description = "The row as it now stands: Waiting.")
     @ApiResponse(responseCode = "404", description = "No such row, or its case is being deleted.",

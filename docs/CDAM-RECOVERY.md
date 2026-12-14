@@ -115,7 +115,8 @@ document row, as the table in `docs/CITIZEN-DOCUMENTS.md` shows. Investigating `
 
 - `ATTEMPTS_EXHAUSTED` with the document row `Uploaded`/`AttachUncertain` or `UploadPending` with no upload counted,
   or with the stage still `Queued`: once the outage is over, `POST /caseworker/citizen-evidence/{id}/retry` (`REPAIR_CCD`) sends the attach alone, or the first
-  upload. These are the only retryable cases.
+  upload. `ATTEMPTS_EXHAUSTED` with the document row `Attached` and the stage `Promoting` (the read-back kept failing)
+  is retryable too: the job only reads the stored bytes back again and sends nothing. These are the only retryable cases.
 - `STORAGE_FAILED` (`Failed`), `UPLOAD_UNCERTAIN` (`UploadUncertain`, or `UploadPending` with a send counted) and
   `READ_BACK_MISMATCH` (`Attached` with other bytes) are refused by the retry with `NEEDS_INVESTIGATION`. Treat them as
   this page's prepared-promotion rules say: never a third send, a `Failed` row may still have a remote binary, and

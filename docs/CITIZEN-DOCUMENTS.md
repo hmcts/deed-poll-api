@@ -143,6 +143,9 @@ and is audited as `CITIZEN_EVIDENCE_RETRIED` (`fromState`, `toState`, `outcome`;
 - its stage is still `Queued`, because it was never promoted; or
 - its document row is `UploadPending` with no upload counted (`storageUploadAttempts` 0): it was promoted, but a
   failure before the upload claim (a database error, say) used up its tries, and nothing can have reached CDAM.
+- its document row is `Attached`, its stage `Promoting` and its outcome `ATTEMPTS_EXHAUSTED`: the file is on the case
+  but its read-back kept failing, so the job reads it back again and sends nothing (a `READ_BACK_MISMATCH` stays
+  refused).
 
 The single conditional statement repeats those conditions, so a stale read cannot get past them, and two members of
 staff retrying at once make only one move. The answer is 200 `{id, caseId, state, attempts, outcome}`. Anything else

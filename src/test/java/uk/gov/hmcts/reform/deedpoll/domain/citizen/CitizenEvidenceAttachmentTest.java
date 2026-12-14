@@ -584,6 +584,29 @@ class CitizenEvidenceAttachmentTest extends AbstractPostgresContainerTest {
     }
 
     @Test
+    @DisplayName("staff retry: an attached file whose read-back ran out of tries is read back again, never resent")
+    void retryExhaustedReadBack() throws Exception {
+        final String stage = queued(linkedCase());
+        uploadAnswers();
+        CDAM.stubFor(get(urlPathMatching("/cases/documents/.+/binary")).willReturn(aResponse().withStatus(503)));
+        job.run();
+        assertThat(documentState(stage)).isEqualTo("Attached");
+        assertThat(stageState(stage)).isEqualTo("Promoting");
+        jdbc.update("UPDATE deedpoll_citizen_evidence SET state = 'NeedsAttention', outcome = 'ATTEMPTS_EXHAUSTED', "
+            + "lease_owner = NULL, lease_expires_at = NULL WHERE stage_id = ?", stage);
+
+        asStaff("caseworker-deedpoll-team-leader");
+        retry(row(stage).get("id").toString()).andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("Waiting"));
+
+        binaryAnswers(BYTES);
+        assertThat(job.run()).isEqualTo(1);
+        assertThat(stageState(stage)).isEqualTo("Consumed");
+        CDAM.verify(1, postRequestedFor(urlPathEqualTo("/cases/documents")));
+        DATA_STORE.verify(1, postRequestedFor(urlPathMatching("/cases/[0-9]+/events")));
+    }
+
+    @Test
     @DisplayName("staff retry: a refused upload or a read-back mismatch needs investigation, and nothing moves")
     void retryRefusedWhenUnsafe() throws Exception {
         String refused = queued(linkedCase());

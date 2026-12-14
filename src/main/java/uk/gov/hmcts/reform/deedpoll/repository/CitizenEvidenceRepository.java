@@ -151,12 +151,16 @@ public class CitizenEvidenceRepository {
                              DocumentStorageState documentState, int documentUploadAttempts) {
         /**
          * The retry's one rule: the attach alone again, a stage never promoted, or a promoted stage whose upload was
-         * never claimed ({@code UploadPending} with no send counted, so nothing can have reached CDAM).
+         * never claimed ({@code UploadPending} with no send counted, so nothing can have reached CDAM), or an attached
+         * file whose read-back ran out of tries ({@code Attached}, stage {@code Promoting}, {@code ATTEMPTS_EXHAUSTED}:
+         * the job only reads it back again and sends nothing; a {@code READ_BACK_MISMATCH} stays refused).
          */
         public boolean safeToRetry() {
             return stageState.equals("Queued") || documentState == DocumentStorageState.Uploaded
                 || documentState == DocumentStorageState.AttachUncertain
-                || documentState == DocumentStorageState.UploadPending && documentUploadAttempts == 0;
+                || documentState == DocumentStorageState.UploadPending && documentUploadAttempts == 0
+                || documentState == DocumentStorageState.Attached && stageState.equals("Promoting")
+                    && "ATTEMPTS_EXHAUSTED".equals(outcome);
         }
     }
 
@@ -193,7 +197,9 @@ public class CitizenEvidenceRepository {
                                 WHERE doc.id = s."documentId" AND doc."deedPollId" = q.case_id
                                   AND (doc."storageState" IN ('Uploaded', 'AttachUncertain')
                                        OR doc."storageState" = 'UploadPending'
-                                          AND doc."storageUploadAttempts" = 0)))
+                                          AND doc."storageUploadAttempts" = 0
+                                       OR doc."storageState" = 'Attached' AND s.state = 'Promoting'
+                                          AND q.outcome = 'ATTEMPTS_EXHAUSTED')))
                AND\s""" + DeletionFenceSql.UNFENCED_CASE, id) == 1;
     }
 }
