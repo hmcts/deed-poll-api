@@ -22,6 +22,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * How long each K2 step usually takes, for the citizen's dashboard (plan 20261214-citizen-4a, decisions 1 to 3): the
@@ -54,7 +55,8 @@ public class StageTimings {
     private final int minIntervals;
     private final Clock clock;
 
-    private volatile Cached cached;
+    // An AtomicReference rather than a volatile field (Sonar S3077); Cached is immutable either way.
+    private final AtomicReference<Cached> cached = new AtomicReference<>();
     private final AtomicBoolean recomputing = new AtomicBoolean();
 
     @Autowired
@@ -91,7 +93,7 @@ public class StageTimings {
 
     private Map<StageInterval, Double> medians() {
         Instant now = clock.instant();
-        Cached current = cached;
+        Cached current = cached.get();
         if (current != null && now.isBefore(current.expiresAt())) {
             return current.medians();
         }
@@ -109,7 +111,7 @@ public class StageTimings {
     }
 
     private Map<StageInterval, Double> store(Cached computed) {
-        cached = computed;
+        cached.set(computed);
         return computed.medians();
     }
 
