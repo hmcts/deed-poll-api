@@ -96,13 +96,34 @@ For a prepared deed or owned promotion, the ordinary upload advice to create a n
 - Material deed-input changes cause a refusal, not regeneration. Harmless edits cannot rewrite frozen bytes.
 
 V29's owned stages bind RECORD or DRAFT owner ID and authenticated subject to an operation UUID. The trusted
-adapter must establish that authority before calling `OwnedStaging`; no citizen HTTP adapter exists yet.
-`Staged` may become `Promoting`, `Removed` or `Expired`; `Promoting` can only become `Consumed`. Promotion binds
+adapter must establish that authority before calling `OwnedStaging`. The citizen adapter now exists
+(`CitizenDocumentService`, plan 20261214-citizen-5a, `docs/CITIZEN-DOCUMENTS.md`): the citizen's own live draft,
+by `uid`, under `citizenFilterChain`. V66 adds `Queued` for a submitted draft's file: `Staged` may become `Queued`,
+`Promoting`, `Removed` or `Expired`; `Queued` (bound to its case and type, with no document row) can only become
+`Promoting`; `Promoting` can only become `Consumed`. Promotion binds
 one case/type/document, requires its existing CCD link and never links it. It returns the local document ID
 only after verified attachment. Removal/expiry discard only Staged payloads and retain operation tombstones.
 Retries retain original expiry; an expired receipt does not grant a fresh admission under the same operation.
 Admission and promotion lock the case before quota/stage locks. Case deletion refuses retained RECORD uploads
 and retained draft promotions targeting that case; remove unpromoted uploads or resolve storage first.
+
+### Citizen evidence queue (V66)
+
+Each `Queued` stage has one `deedpoll_citizen_evidence` row: `Waiting` (due at `next_attempt_at`), `Attaching` (claimed
+under a lease), `Attached`, or `NeedsAttention` with a fixed `outcome`. `CitizenEvidenceAttachment` settles a row from its
+document row, as the table in `docs/CITIZEN-DOCUMENTS.md` shows. Investigating `NeedsAttention`:
+
+- `ATTEMPTS_EXHAUSTED` with the document row `Uploaded`/`AttachUncertain`, or with the stage still `Queued`: once the
+  outage is over, `POST /caseworker/citizen-evidence/{id}/retry` (`REPAIR_CCD`) sends the attach alone, or the first
+  upload. These are the only retryable cases.
+- `STORAGE_FAILED` (`Failed`), `UPLOAD_UNCERTAIN` (`UploadUncertain`, or `UploadPending` with a send counted) and
+  `READ_BACK_MISMATCH` (`Attached` with other bytes) are refused by the retry with `NEEDS_INVESTIGATION`. Treat them as
+  this page's prepared-promotion rules say: never a third send, a `Failed` row may still have a remote binary, and
+  the stage's payload is the evidence, so never clear it to unstick the row. Reconcile the document row with CDAM and
+  the CCD case's documents before any reviewed SQL.
+- `UNEXPECTED_STATE`: read the stage and document row together; nothing automatic touches it again.
+
+Until every row is `Attached` or resolved, the case refuses application deletion (`CITIZEN_EVIDENCE_UNRESOLVED`).
 
 Only expired Staged rows are selected by the independent bounded cleanup scheduler. Promoting rows and all
 generated preparations remain retained, including failed or uncertain storage work. Review stage and document
@@ -211,6 +232,10 @@ and deferred service-reader access across restart. Record a resumable per-item l
 cutover/rollback reconciliation before deleting any source. Quiesce conflicting writes/drains during the agreed
 cutover; classify uncertain existing email sends before resuming. 03b supplies neither this migration nor mixed
 filesystem/CDAM fallback. Missing originals, old deeds, pending emails and Local rows remain cutover blockers.
+
+The citizen half below is built for the api (plan 20261214-citizen-5a): draft ownership by `uid`, the submission row as
+the verified draft-to-case mapping, `Queued` at submit and the attachment job as the one-time promotion; web's byte
+journey is phase 5b, and activation still waits on it passing end to end. The original requirements follow.
 
 Fees & Pay/citizen work must supply durable authenticated draft ownership and a verified draft-to-case mapping,
 then call the [owned-stage domain contract](CDAM-CALLERS.md#task-6-implementation--owned-staging-2026-10-02).

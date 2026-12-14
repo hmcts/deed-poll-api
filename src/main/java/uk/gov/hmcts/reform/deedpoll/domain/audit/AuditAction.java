@@ -99,6 +99,12 @@ public enum AuditAction {
      * count only ({@code fileCount}), on the draft and owned by the case; the actor is the citizen's {@code uid}.
      */
     CITIZEN_EVIDENCE_QUEUED,
+    /**
+     * A member of staff sent a citizen's evidence that needed attention back to be attached again (plan
+     * 20261214-citizen-5a, decision 8): the queue row, owned by its case, with {@code fromState}, {@code toState} and
+     * the {@code outcome} code it had. Never a file name.
+     */
+    CITIZEN_EVIDENCE_RETRIED,
     CASE_VIEWED(true),
     DOCUMENT_DOWNLOADED(true),
     DOCUMENT_PREVIEWED(true);

@@ -29,6 +29,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.UpstreamFailureError;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenDocumentError;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenDocumentRefusal;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenDraftConflictError;
+import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenEvidenceRetryError;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenPaymentUnavailableError;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenSubmitUnavailableError;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.PaymentGateUnavailableException;
@@ -207,6 +208,16 @@ public class DomainErrorHandler {
     public ResponseEntity<DraftError> draftConflict(CitizenDraftConflictError error) {
         return ResponseEntity.status(HttpStatus.CONFLICT).cacheControl(CacheControl.noStore())
             .body(DraftError.from(error));
+    }
+
+    /**
+     * A refused staff retry of a citizen's evidence (plan 20261214-citizen-5a): 409 with the code and fixed words. More
+     * specific than {@link ConflictError}, so Spring picks this one.
+     */
+    @ExceptionHandler(CitizenEvidenceRetryError.class)
+    public ResponseEntity<CitizenEvidenceError> citizenEvidence(CitizenEvidenceRetryError error) {
+        return ResponseEntity.status(HttpStatus.CONFLICT).contentType(MediaType.APPLICATION_JSON)
+            .body(CitizenEvidenceError.from(error));
     }
 
     /**

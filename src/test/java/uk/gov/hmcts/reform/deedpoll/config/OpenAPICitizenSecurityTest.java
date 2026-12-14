@@ -83,6 +83,43 @@ class OpenAPICitizenSecurityTest extends AbstractPostgresContainerTest {
     }
 
     @Test
+    @DisplayName("the document routes publish every refusal, create TOO_MANY_DRAFTS, and the retry is staff")
+    void evidenceContractIsPublished() throws Exception {
+        JsonNode paths = document().path("paths");
+        JsonNode documents = paths.path("/citizen/applications/{id}/documents");
+        for (String code : List.of("200", "201", "400", "404", "409", "503")) {
+            assertThat(documents.path("post").path("responses").has(code)).as("upload publishes " + code).isTrue();
+        }
+        String upload = documents.path("post").toString();
+        for (String refusal : List.of("DOCUMENT_TYPE", "DOCUMENT_TOO_LARGE", "DOCUMENT_CONTENT", "DOCUMENT_EMPTY",
+            "DOCUMENT_LIMIT_FIELD", "DOCUMENT_LIMIT_DRAFT", "DOCUMENT_LIMIT_CITIZEN", "DOCUMENT_CAPACITY",
+            "OPERATION_REUSED", "DOCUMENT_UPLOAD_UNAVAILABLE")) {
+            assertThat(upload).as("upload names " + refusal).contains(refusal);
+        }
+        for (String code : List.of("200", "404", "503")) {
+            assertThat(documents.path("get").path("responses").has(code)).as("list publishes " + code).isTrue();
+        }
+        JsonNode remove = paths.path("/citizen/applications/{id}/documents/{documentId}").path("delete");
+        for (String code : List.of("204", "404", "503")) {
+            assertThat(remove.path("responses").has(code)).as("remove publishes " + code).isTrue();
+        }
+
+        JsonNode create = paths.path("/citizen/applications").path("post").path("responses");
+        assertThat(create.has("201")).isTrue();
+        assertThat(create.path("409").path("description").asText()).contains("TOO_MANY_DRAFTS");
+
+        JsonNode retry = paths.path("/caseworker/citizen-evidence/{id}/retry").path("post");
+        assertThat(retry.isMissingNode()).as("the staff retry is published").isFalse();
+        assertThat(retry.path("security").toString()).doesNotContain("CitizenAuthorization");
+        for (String code : List.of("200", "403", "404", "409")) {
+            assertThat(retry.path("responses").has(code)).as("retry publishes " + code).isTrue();
+        }
+        assertThat(retry.path("responses").path("409").path("description").asText())
+            .contains("NEEDS_INVESTIGATION").contains("NOT_NEEDING_ATTENTION");
+        assertThat(retry.has("requestBody")).as("retry takes no body").isFalse();
+    }
+
+    @Test
     @DisplayName("the list publishes include, its 400 and the dashboard's properties; delete publishes HOLDS_PAYMENT")
     void dashboardContractIsPublished() throws Exception {
         JsonNode document = document();

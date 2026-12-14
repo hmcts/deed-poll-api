@@ -279,14 +279,30 @@ git diff --check
   Tests: `CitizenEvidenceAttachmentTest` (14, including an unsubmitted attach kept and an unreadable read-back).
 
 ### Task 5: Staff retry, deletion and the published contract
-- [ ] The retry operation and its 409 (decision 8); application deletion's refusal (decision 12).
-- [ ] OpenAPI: the three routes under `CitizenAuthorization`, every response named in decisions 1 to 4, `TOO_MANY_DRAFTS`
+- [x] The retry operation and its 409 (decision 8); application deletion's refusal (decision 12).
+- [x] OpenAPI: the three routes under `CitizenAuthorization`, every response named in decisions 1 to 4, `TOO_MANY_DRAFTS`
   on create, and the staff retry under the caseworker area. Admin's and web's copied specs need a refresh after this.
-- [ ] Docs: a new `docs/CITIZEN-DOCUMENTS.md` (routes, limits, the queue and job, outcomes, alerting on the WARN, the
+- [x] Docs: a new `docs/CITIZEN-DOCUMENTS.md` (routes, limits, the queue and job, outcomes, alerting on the WARN, the
   retry, demo's limitation, the open ADR-0008 sign-off); `docs/CDAM-RECOVERY.md` (the citizen adapter now exists, and
   the queue's states); `docs/DEPLOYMENT.md` and `docs/RATE-LIMITS.md` (every new setting and the bucket); `CLAUDE.md`
   (rewrite "There are no draft documents" and "Owned staging is … not a citizen upload API" to say what is true now,
   the layout table, the citizen section).
+  Done as: `domain/citizen/CitizenEvidenceRepairs` behind `CaseworkerCitizenEvidenceController`
+  (`POST /caseworker/citizen-evidence/{id}/retry`, `REPAIR_CCD` before any read, `@AuditedAs(CITIZEN_EVIDENCE_RETRIED)`,
+  new entity type `CitizenEvidence`). One conditional statement (`CitizenEvidenceRepository.retry`) repeats the rule:
+  `NeedsAttention` and either the stage still `Queued` or the document `Uploaded`/`AttachUncertain`, on a live unfenced
+  case. It resets the attempts, clears the outcome and is due now, in one transaction with the audit event
+  (`fromState`, `toState`, `outcome`). Refusals are 409 `CitizenEvidenceError {error, code}`: `NOT_NEEDING_ATTENTION`
+  (also the lost race) or `NEEDS_INVESTIGATION` (pointing to `docs/CDAM-RECOVERY.md`). An unknown id, a non-UUID or a
+  fenced case is 404. Application deletion asks `DeletionAdmissionRepository.hasUnattachedCitizenEvidence` before the
+  retained-bytes guard and refuses `CITIZEN_EVIDENCE_UNRESOLVED`. OpenAPI: create publishes 201/400/409
+  `TOO_MANY_DRAFTS` (the document routes' responses were published in Task 2), the retry publishes 200/403/404/409, and
+  `OpenAPICitizenSecurityTest.evidenceContractIsPublished` pins both. `WriteEndpointAuditCoverageTest` now counts 41/37.
+  Tests: four retry tests in `CitizenEvidenceAttachmentTest` over MockMvc (an exhausted attach retried and attached
+  with one upload, a never-promoted stage, refused and mismatched files refused, the gate), plus three refusals and
+  one admission in `ApplicationDeletionServiceTest`. Docs: `docs/CITIZEN-DOCUMENTS.md` (new; it states the 1 h 45 min
+  that the defaults give, and `PT5M` for 8.5 hours, as a choice to make before switching staging on),
+  `CDAM-RECOVERY.md`, `DEPLOYMENT.md`, `RATE-LIMITS.md`, `APPLICATION-DELETION.md` and `CLAUDE.md`.
 
 ## Success criteria
 

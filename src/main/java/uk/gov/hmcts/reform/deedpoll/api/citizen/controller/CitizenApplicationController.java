@@ -47,6 +47,14 @@ public class CitizenApplicationController {
     @Operation(operationId = "createCitizenApplication", summary = "Start a draft application with its first page",
         description = "At most 3 open drafts per citizen: a fourth is 409 TOO_MANY_DRAFTS. Submitted applications "
             + "do not count.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "The draft was started.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+            description = "The first page's answers are not valid.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+            description = "TOO_MANY_DRAFTS: the citizen already has 3 open drafts. Submit or delete one first.",
+            content = @io.swagger.v3.oas.annotations.media.Content(
+                schema = @io.swagger.v3.oas.annotations.media.Schema(
+                    implementation = uk.gov.hmcts.reform.deedpoll.api.citizen.dto.DraftError.class)))
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ApplicationResponse create(@RequestBody CreateApplicationRequest request) {

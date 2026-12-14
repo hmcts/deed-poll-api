@@ -19,6 +19,12 @@ public enum DeletionRefusal {
     /** A deed preparation's bytes are still retained as recovery evidence. */
     RETAINED_DEED_PAYLOAD("This application has a deed whose storage is not yet settled. "
         + "Resolve its document storage outcome before deleting the application."),
+    /**
+     * Evidence the applicant uploaded online is queued for the case or being attached, or needs attention (plan
+     * 20261214-citizen-5a, decision 12). No file is named.
+     */
+    CITIZEN_EVIDENCE_UNRESOLVED("This application has evidence the applicant uploaded online that is not yet attached "
+        + "to it. Wait for it to be attached, or resolve it if it needs attention, before deleting the application."),
     /** An owned staged upload still holds its bytes. */
     RETAINED_STAGED_UPLOADS("This application has staged uploads that are not yet settled. "
         + "Remove unpromoted uploads or resolve their storage outcome before deleting the application."),

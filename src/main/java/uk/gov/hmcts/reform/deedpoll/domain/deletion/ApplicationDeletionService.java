@@ -324,6 +324,10 @@ public class ApplicationDeletionService {
         if (deedPolls.hasRetainedDeedPayload(id)) {
             throw new DeletionConflictError(DeletionRefusal.RETAINED_DEED_PAYLOAD);
         }
+        // Before the retained-bytes check, which a queued file would also meet, so the refusal names the evidence.
+        if (admission.hasUnattachedCitizenEvidence(id)) {
+            throw new DeletionConflictError(DeletionRefusal.CITIZEN_EVIDENCE_UNRESOLVED);
+        }
         if (deedPolls.hasRetainedStagePayload(id)) {
             throw new DeletionConflictError(DeletionRefusal.RETAINED_STAGED_UPLOADS);
         }

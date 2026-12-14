@@ -19,8 +19,9 @@ it. It is proven against WireMock and a local cftlib stack on placeholder identi
 onboarded**, and `docs/CCD-SMOKE.md` is the AAT procedure that waits on it. Plan 03a adds CDAM uploads behind
 `deedpoll.documents.store` (the filesystem stays the default), attached to the case by its document event.
 Plan 03b adds durable deed preparation, service-authorised correspondence reads, per-row notification claims,
-and owned staging with bounded scheduled expiry. The citizen adapter is absent; existing Local rows still
-require 03c. Local proof is not onboarding or rollout approval. See
+and owned staging with bounded scheduled expiry. Plan 20261214-citizen-5a adds the citizen adapter: draft uploads,
+queued at submit and attached by a job once the case is linked (`docs/CITIZEN-DOCUMENTS.md`), behind staging, which
+the chart keeps off. Existing Local rows still require 03c. Local proof is not onboarding or rollout approval. See
 `docs/RESUME.md` and `docs/plans/`.
 
 ## Layout
@@ -28,6 +29,7 @@ require 03c. Local proof is not onboarding or rollout approval. See
 ```
 api/caseworker/{controller,dto}   the caseworker HTTP surface — 35 operations across 22 paths, plus the REPAIR_CCD-protected
                                   /caseworker/ccd-attempts (3 operations, counted apart as CCD_ATTEMPT_PATHS)
+                                  and POST /caseworker/citizen-evidence/{id}/retry (REPAIR_CCD; counted apart)
                                   and /caseworker/gazette-notices (1 history GET, counted apart)
                                   and /caseworker/gazette-settings (ACCESS_GAZETTE and MANAGE_PROCESS_CONFIG GET/PUT: Delivery Manager only)
                                   and /caseworker/process-settings (MANAGE_PROCESS_CONFIG GET/PUT, counted apart)
@@ -49,10 +51,10 @@ api/caseworker/{controller,dto}   the caseworker HTTP surface — 35 operations 
                                   route; counted apart as DOCUMENT_DELETION_PATHS)
 api/judicial/{controller,dto}     the judicial surface — 8 operations, keyed on the referral, never on the case,
                                   plus its own document preview (counted apart with the caseworker one)
-api/citizen/{controller,dto}      the citizen's draft applications (8 operations under /citizen/applications: five draft ones, submit, and
-                                  POST/GET …/{id}/payment), for
+api/citizen/{controller,dto}      the citizen's draft applications (11 operations under /citizen/applications: five draft ones, submit,
+                                  POST/GET …/{id}/payment, and POST/GET …/{id}/documents and DELETE …/{documentId}), for
                                   deed-poll-web only, behind citizenFilterChain (S2S plus the citizen's own bearer)
-domain/citizen                    CitizenCaller (the uid), the draft service and schemas, CitizenDraftExpiry, CitizenSubmitService, CitizenApplicationMapper, CitizenApplicationCheck (the mapping and completeness check submit and payment start share), the PaymentGate seam (PaymentGateChoice, GovUkPayPaymentGate), CitizenPaymentService, CitizenConfirmation* — NOT a port
+domain/citizen                    CitizenCaller (the uid), the draft service and schemas, CitizenDraftExpiry, CitizenSubmitService, CitizenApplicationMapper, CitizenApplicationCheck (the mapping and completeness check submit and payment start share), the PaymentGate seam (PaymentGateChoice, GovUkPayPaymentGate), CitizenPaymentService, CitizenConfirmation*, CitizenDocumentService (draft uploads), CitizenEvidenceAttachment (the job) and CitizenEvidenceRepairs (the staff retry) — NOT a port
 govukpay/                         the GOV.UK Pay public API client (create and get a payment): key, URL, return URL and bounded
                                   timeouts in GovUkPayProperties — NOT a port
 api/caller/{controller,dto}       GET /me, the caller's own areas and capabilities — outside both staff areas,
@@ -210,8 +212,26 @@ alone or a bearer for another client is 401; another service is 403. No role is 
   `owner_uid` and `expires_at > now()`; another citizen's id, an expired draft and an unknown id are the same 404.
   `expires_at` is stored at each save (the `draft_retention_days` setting then, capped at 90 days from creation);
   `CitizenDraftExpiry` deletes the expired, on by default (`CITIZEN_DRAFT_EXPIRY_ENABLED`). Application deletion
-  clears `deed_poll_id`. There are no draft documents: no citizen staging budget is agreed, so Task 4 of
-  `docs/plans/20261202-citizen-2a-api-drafts.md` was skipped.
+  clears `deed_poll_id`. **At most 3 open drafts per citizen**: a fourth create is 409 `TOO_MANY_DRAFTS`, counted under
+  a lock on the caller; submitted applications do not count.
+- **A draft holds the citizen's evidence as owned stages** (plan 20261214-citizen-5a; `docs/CITIZEN-DOCUMENTS.md`).
+  `POST`/`GET /citizen/applications/{id}/documents` and `DELETE …/{documentId}`, on the caller's own live draft only,
+  503 `DOCUMENT_UPLOAD_UNAVAILABLE` while `DOCUMENT_STAGING_ENABLED` is false (the chart's value everywhere). `field` is
+  one of exactly two names, and `EvidenceField` is the one field-to-type mapping. Content is checked before anything is
+  stored (the five staff types, 7 MB), the limits (10 per field, 20 and 140 MB per draft, 210 MB per citizen, 2 GiB
+  for all citizens, outside `DOCUMENT_STAGING_MAX_TOTAL_BYTES` so a deed can always be prepared) are checked under the
+  quota lock, and a file expires with its draft's 90-day cap and is discarded with the draft. The `Idempotency-Key`
+  is the stage's operation id. Never publish a checksum, operation id, expiry, subject, stage state or case id, and
+  never log or audit a file name. Payment start and submit refuse an application missing its required evidence
+  (`CitizenApplicationCheck`); submit moves the files to `Queued` with one `deedpoll_citizen_evidence` row each (V66)
+  in the case's own transaction. **`CitizenEvidenceAttachment`** attaches them on every pod's timer once the case is
+  linked, deciding each outcome from the document row, never the exception; it stops a run at the first temporary
+  outcome, never sends a file a third time, and a `NeedsAttention` row is one WARN (`Citizen evidence <id> needs
+  attention: <OUTCOME>`, the line to alert on) and one case note per case per run. **The staff retry**
+  (`POST /caseworker/citizen-evidence/{id}/retry`, `REPAIR_CCD`) reopens only a row whose document is `Uploaded`/
+  `AttachUncertain` or whose stage is still `Queued`; anything else is 409 `NEEDS_INVESTIGATION`. Application deletion
+  refuses an unattached file (`CITIZEN_EVIDENCE_UNRESOLVED`). Demo cannot enable staging (no CDAM), and ADR-0008's
+  retention sign-off is still open.
 - **The list is the dashboard, and its default never changes** (plan 20261214; `docs/CITIZEN-DASHBOARD.md`). Without
   `include`, `GET /citizen/applications` answers exactly the unsubmitted, unexpired drafts it always did (today's web
   resume opens the newest); `?include=submitted` adds the caller's V62 submissions joined to the **live, unfenced** case
@@ -331,9 +351,11 @@ No CFT Fees & Pay and no webhook. `POST /citizen/applications/{id}/payment` star
   and input fingerprint per case before remote work. Retain its payload until Attached read-back verifies it;
   a failed final enqueue never authorises regeneration. The shared `DOCUMENT_STAGING_MAX_TOTAL_BYTES` cap
   also applies when owned staging is disabled. Zero refuses new preparations.
-- **Owned staging is a trusted domain seam, not a citizen upload API.** V29 binds owner kind/ID, authenticated
-  subject, operation UUID and original expiry. Only Staged rows expire; Promoting and generated preparations
-  retain their bytes. Admission, promotion and cleanup use short commits and preserve ambiguous outcomes.
+- **Owned staging is a trusted domain seam, and the citizen document routes are its one HTTP adapter.** V29 binds owner
+  kind/ID, authenticated subject, operation UUID and original expiry; `CitizenDocumentService` establishes the citizen's
+  draft ownership before calling it, and no other route may admit a stage. V66 adds `Queued` (`Staged` to `Queued` to
+  `Promoting` only, its case and type never rewritten). Only Staged rows expire; Queued, Promoting and generated
+  preparations retain their bytes. Admission, promotion and cleanup use short commits and preserve ambiguous outcomes.
   All production quotas, durations and cleanup budgets need release agreement. No retry extends expiry.
   Before disabling staging, quiesce its adapters/promoters and account for the stopped cleanup scheduler.
   Recovery, monitoring queries, rollout boundaries and 03c inputs are in `docs/CDAM-RECOVERY.md`.

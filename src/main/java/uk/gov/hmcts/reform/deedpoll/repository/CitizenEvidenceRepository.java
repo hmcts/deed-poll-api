@@ -144,4 +144,50 @@ public class CitizenEvidenceRepository {
             """, (row, index) -> new DocumentRow(DocumentStorageState.valueOf(row.getString(1)), row.getInt(2)),
             documentId, caseId).stream().findFirst();
     }
+
+    /**
+     * A queue row as the staff retry sees it (decision 8): its state and outcome, the case, the stage's state and,
+     * once promoted, its document row's storage state. Ids and fixed codes only.
+     */
+    public record Repairable(UUID id, String caseId, String state, int attempts, String outcome, String stageState,
+                             DocumentStorageState documentState) {
+        /** The retry's one rule: the attach alone again, or a stage never promoted. */
+        public boolean safeToRetry() {
+            return stageState.equals("Queued") || documentState == DocumentStorageState.Uploaded
+                || documentState == DocumentStorageState.AttachUncertain;
+        }
+    }
+
+    /** The row with that id on a live, unfenced case, or empty. */
+    public Optional<Repairable> findRepairable(UUID id) {
+        return jdbc.query("""
+            SELECT q.id, q.case_id, q.state, q.attempts, q.outcome, s.state, doc."storageState"
+              FROM deedpoll_citizen_evidence q
+              JOIN deedpoll_ownedstage s ON s.id = q.stage_id
+              JOIN deedpoll_deedpoll d ON d.id = q.case_id
+              LEFT JOIN deedpoll_supportingdocument doc ON doc.id = s."documentId" AND doc."deedPollId" = q.case_id
+             WHERE q.id = ? AND\s""" + DeletionFenceSql.UNFENCED_CASE, (row, index) -> new Repairable(
+                row.getObject(1, UUID.class), row.getString(2), row.getString(3), row.getInt(4), row.getString(5),
+                row.getString(6), row.getString(7) == null ? null : DocumentStorageState.valueOf(row.getString(7))),
+            id).stream().findFirst();
+    }
+
+    /**
+     * The staff retry's one statement: {@code NeedsAttention} back to {@code Waiting}, due now, its attempts reset and
+     * its outcome cleared, only while the retry's rule ({@link Repairable#safeToRetry}) still holds and the case is
+     * live and unfenced. Repeats every condition, so a stale read cannot slip past it; answers whether it moved.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public boolean retry(UUID id) {
+        return jdbc.update("""
+            UPDATE deedpoll_citizen_evidence q
+               SET state = 'Waiting', attempts = 0, outcome = NULL, next_attempt_at = now(), updated_at = now()
+              FROM deedpoll_ownedstage s, deedpoll_deedpoll d
+             WHERE q.id = ? AND q.state = 'NeedsAttention' AND s.id = q.stage_id AND d.id = q.case_id
+               AND (s.state = 'Queued'
+                    OR EXISTS (SELECT 1 FROM deedpoll_supportingdocument doc
+                                WHERE doc.id = s."documentId" AND doc."deedPollId" = q.case_id
+                                  AND doc."storageState" IN ('Uploaded', 'AttachUncertain')))
+               AND\s""" + DeletionFenceSql.UNFENCED_CASE, id) == 1;
+    }
 }

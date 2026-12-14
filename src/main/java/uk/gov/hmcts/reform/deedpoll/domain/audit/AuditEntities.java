@@ -22,6 +22,10 @@ public final class AuditEntities {
     public static final String PROCESS_SETTINGS = "ProcessSettings";
     public static final String MASTER = "Master";
     public static final String BANK_HOLIDAY = "BankHoliday";
+    /**
+     * A row of {@code deedpoll_citizen_evidence}, the queue of a submitted application's uploaded files.
+     */
+    public static final String CITIZEN_EVIDENCE = "CitizenEvidence";
 
     private AuditEntities() {
     }

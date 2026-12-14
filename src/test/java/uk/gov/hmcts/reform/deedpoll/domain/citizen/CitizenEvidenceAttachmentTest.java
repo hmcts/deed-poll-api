@@ -14,11 +14,14 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.transaction.support.TransactionTemplate;
 import uk.gov.hmcts.reform.deedpoll.auth.StubIdam;
 import uk.gov.hmcts.reform.deedpoll.auth.StubS2s;
@@ -59,13 +62,16 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathMatching;
 import static com.github.tomakehurst.wiremock.core.WireMockConfiguration.options;
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 /**
  * Plan 20261214-citizen-5a, Task 4: the attachment job against WireMock for CDAM and CCD data-store and a real
  * database for the queue, the stages and the document rows. Each test calls {@link CitizenEvidenceAttachment#run}
- * itself; the timer's first run is pushed beyond the test.
+ * itself; the timer's first run is pushed beyond the test. Task 5's staff retry is driven over HTTP here too, because
+ * its safe and unsafe cases are the job's own outcomes, and one context serves both.
  */
-@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
+@SpringBootTest(properties = {
     "deedpoll.documents.store=cdam",
     "deedpoll.documents.staging.enabled=true",
     "deedpoll.documents.staging.max-total-bytes=26214400",
@@ -82,6 +88,7 @@ import static org.assertj.core.api.Assertions.assertThat;
     "deedpoll.citizen.evidence.retry-after=PT1M",
     "deedpoll.citizen.evidence.max-retry-after=PT2M"
 })
+@AutoConfigureMockMvc
 @ActiveProfiles("test")
 class CitizenEvidenceAttachmentTest extends AbstractPostgresContainerTest {
 
@@ -132,6 +139,8 @@ class CitizenEvidenceAttachmentTest extends AbstractPostgresContainerTest {
             () -> String.valueOf(READ_TIMEOUT_MS));
     }
 
+    @Autowired
+    private MockMvc mvc;
     @Autowired
     private CitizenEvidenceAttachment job;
     @Autowired
@@ -489,6 +498,109 @@ class CitizenEvidenceAttachmentTest extends AbstractPostgresContainerTest {
         assertThat(stageState(stage)).isEqualTo("Consumed");
         CDAM.verify(1, postRequestedFor(urlPathEqualTo("/cases/documents")));
         DATA_STORE.verify(1, postRequestedFor(urlPathMatching("/cases/[0-9]+/events")));
+    }
+
+    @Test
+    @DisplayName("staff retry: an exhausted attach goes back to Waiting, audited, and attaches without a second upload")
+    void retryAfterExhaustedAttach() throws Exception {
+        final String caseId = linkedCase();
+        final String stage = queued(caseId);
+        uploadAnswers();
+        DATA_STORE.stubFor(post(urlPathMatching("/cases/[0-9]+/events")).willReturn(aResponse().withStatus(500)));
+        for (int run = 0; run < 4; run++) {
+            makeDue(stage);
+            job.run();
+        }
+        assertThat(row(stage)).containsEntry("state", "NeedsAttention")
+            .containsEntry("outcome", Outcome.ATTEMPTS_EXHAUSTED.name());
+        assertThat(documentState(stage)).isEqualTo("AttachUncertain");
+        String id = row(stage).get("id").toString();
+
+        asStaff("caseworker-deedpoll-team-leader");
+        retry(id).andExpect(status().isOk())
+            .andExpect(jsonPath("$.id").value(id))
+            .andExpect(jsonPath("$.caseId").value(caseId))
+            .andExpect(jsonPath("$.state").value("Waiting"))
+            .andExpect(jsonPath("$.attempts").value(0))
+            .andExpect(jsonPath("$.outcome").doesNotExist());
+        assertThat(jdbc.queryForMap("""
+            SELECT entity_type, case_id, actor_id FROM deedpoll_audit_event
+             WHERE action = 'CITIZEN_EVIDENCE_RETRIED' AND entity_id = ?
+            """, id)).containsEntry("entity_type", "CitizenEvidence").containsEntry("case_id", caseId)
+            .containsEntry("actor_id", StubIdam.SUBJECT);
+        retry(id).andExpect(status().isConflict()).andExpect(jsonPath("$.code").value("NOT_NEEDING_ATTENTION"));
+
+        DATA_STORE.stubFor(post(urlPathMatching("/cases/[0-9]+/events")).willReturn(okJson("{}")));
+        IDAM.stubDefaults();
+        assertThat(job.run()).isEqualTo(1);
+        assertThat(stageState(stage)).isEqualTo("Consumed");
+        CDAM.verify(1, postRequestedFor(urlPathEqualTo("/cases/documents")));
+    }
+
+    @Test
+    @DisplayName("staff retry: a stage never promoted may be retried")
+    void retryNeverPromoted() throws Exception {
+        String stage = queued(newCase());
+        jdbc.update("UPDATE deedpoll_citizen_evidence SET state = 'NeedsAttention', outcome = 'UNEXPECTED_STATE' "
+            + "WHERE stage_id = ?", stage);
+
+        asStaff("caseworker-deedpoll-team-leader");
+        retry(row(stage).get("id").toString()).andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("Waiting"));
+        assertThat(stageState(stage)).isEqualTo("Queued");
+    }
+
+    @Test
+    @DisplayName("staff retry: a refused upload or a read-back mismatch needs investigation, and nothing moves")
+    void retryRefusedWhenUnsafe() throws Exception {
+        String refused = queued(linkedCase());
+        CDAM.stubFor(post(urlPathEqualTo("/cases/documents")).willReturn(aResponse().withStatus(400)));
+        job.run();
+        assertThat(documentState(refused)).isEqualTo("Failed");
+
+        CDAM.resetAll();
+        final String mismatch = queued(linkedCase());
+        uploadAnswers();
+        binaryAnswers("%PDF-1.4 something else".getBytes(StandardCharsets.US_ASCII));
+        job.run();
+        assertThat(row(mismatch)).containsEntry("outcome", Outcome.READ_BACK_MISMATCH.name());
+
+        asStaff("caseworker-deedpoll-team-leader");
+        for (String stage : List.of(refused, mismatch)) {
+            Map<String, Object> before = row(stage);
+            retry(before.get("id").toString()).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("NEEDS_INVESTIGATION"))
+                .andExpect(jsonPath("$.error").value(org.hamcrest.Matchers.containsString("CDAM-RECOVERY")));
+            assertThat(row(stage)).isEqualTo(before);
+        }
+    }
+
+    @Test
+    @DisplayName("staff retry: REPAIR_CCD only, a token required, and an unknown id is 404")
+    void retryGate() throws Exception {
+        String stage = queued(newCase());
+        jdbc.update("UPDATE deedpoll_citizen_evidence SET state = 'NeedsAttention' WHERE stage_id = ?", stage);
+        String id = row(stage).get("id").toString();
+
+        mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+            .post("/caseworker/citizen-evidence/" + id + "/retry")).andExpect(status().isUnauthorized());
+        asStaff("caseworker-deedpoll");
+        retry(id).andExpect(status().isForbidden());
+        assertThat(row(stage)).containsEntry("state", "NeedsAttention");
+
+        asStaff("caseworker-deedpoll-team-leader");
+        retry(UUID.randomUUID().toString()).andExpect(status().isNotFound());
+        retry("not-an-id").andExpect(status().isNotFound());
+    }
+
+    private void asStaff(String role) {
+        IDAM.stubUserInfo(StubIdam.SUBJECT, "A Team Leader", List.of(role));
+    }
+
+    private ResultActions retry(String id) throws Exception {
+        return mvc.perform(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+            .post("/caseworker/citizen-evidence/" + id + "/retry")
+            .header("Authorization", "Bearer " + IDAM.accessToken(claims -> claims.subject(StubIdam.SUBJECT))));
     }
 
     // --- fixtures ------------------------------------------------------------------------------------------------
