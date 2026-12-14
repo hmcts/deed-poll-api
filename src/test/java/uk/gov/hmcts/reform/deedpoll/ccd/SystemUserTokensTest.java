@@ -42,7 +42,8 @@ class SystemUserTokensTest {
     @DisplayName("refuses unset credentials before IDAM is asked")
     void refusesUnsetCredentials() {
         for (String[] credentials : new String[][] {{"", ""}, {"user", ""}, {"", "password"}, {" ", "password"}}) {
-            assertThatThrownBy(() -> tokens(credentials[0], credentials[1], MAX_AGE).accessToken())
+            SystemUserTokens tokens = tokens(credentials[0], credentials[1], MAX_AGE);
+            assertThatThrownBy(tokens::accessToken)
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessage("The CCD system user's IDAM credentials are not configured");
         }
@@ -52,7 +53,8 @@ class SystemUserTokensTest {
     @Test
     @DisplayName("refuses a negative or missing maximum age")
     void refusesUnsafeMaxAge() {
-        assertThatThrownBy(() -> tokens("system", "password", Duration.ofSeconds(-1)))
+        Duration negativeAge = Duration.ofSeconds(-1);
+        assertThatThrownBy(() -> tokens("system", "password", negativeAge))
             .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> tokens("system", "password", null))
             .isInstanceOf(IllegalArgumentException.class);
@@ -184,7 +186,8 @@ class SystemUserTokensTest {
             .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new CcdLinkingProperties("w", Duration.ZERO, minute, 1, minute, hour))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new CcdLinkingProperties("w", minute, minute.negated(), 1, minute, hour))
+        Duration negativeMinute = minute.negated();
+        assertThatThrownBy(() -> new CcdLinkingProperties("w", minute, negativeMinute, 1, minute, hour))
             .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new CcdLinkingProperties("w", minute, null, 1, minute, hour))
             .isInstanceOf(IllegalArgumentException.class);
@@ -204,7 +207,8 @@ class SystemUserTokensTest {
             .hasMessageContaining("max-retry-after");
         assertThat(new CcdLinkingProperties("w", minute, minute, 1, minute, minute).maxRetryAfter()).isEqualTo(minute);
         // A claimant is the name, a separator and a UUID, and has to fit V22's 200-character "claimedBy".
-        assertThatThrownBy(() -> new CcdLinkingProperties("w".repeat(164), minute, minute, 1, minute, hour))
+        String oversizedWorker = "w".repeat(164);
+        assertThatThrownBy(() -> new CcdLinkingProperties(oversizedWorker, minute, minute, 1, minute, hour))
             .isInstanceOf(IllegalArgumentException.class);
         assertThat(CcdLinkingService.claimant(
             new CcdLinkingProperties("w".repeat(163), minute, minute, 1, minute, hour).worker())).hasSize(200);
@@ -221,7 +225,8 @@ class SystemUserTokensTest {
             .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> new CcdLinkingTimerProperties(minute, null))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new CcdLinkingTimerProperties(minute, minute.negated()))
+        Duration negativeDelay = minute.negated();
+        assertThatThrownBy(() -> new CcdLinkingTimerProperties(minute, negativeDelay))
             .isInstanceOf(IllegalArgumentException.class);
         assertThat(new CcdLinkingTimerProperties(minute, Duration.ZERO).initialDelay()).isZero();
     }

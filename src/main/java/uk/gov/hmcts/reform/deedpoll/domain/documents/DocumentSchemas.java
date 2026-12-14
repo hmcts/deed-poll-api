@@ -44,6 +44,12 @@ import java.util.regex.Pattern;
  */
 public final class DocumentSchemas {
 
+    private static final String DOCUMENT_TYPE_ID = "documentTypeId";
+    private static final String STORAGE_KEY = "storageKey";
+    private static final String ORIGINAL_NAME = "originalName";
+    private static final String MIME_TYPE = "mimeType";
+    private static final String DIRECTION = "direction";
+
     /**
      * The 100-character cap on a document's and a type's {@code name}, from the {@code NVarChar(100)} both
      * columns declare in {@code reference/deed-poll.prisma}.
@@ -82,11 +88,11 @@ public final class DocumentSchemas {
 
         DocumentDirection direction = requiredDirection(raw, errors);
         String name = requiredName(raw, "name", errors);
-        String documentTypeId = requiredUuid(raw, "documentTypeId", errors);
+        String documentTypeId = requiredUuid(raw, DOCUMENT_TYPE_ID, errors);
         // Absent and null both mean an empty column here, so the two collapse -- see CreateDocumentInput.
-        String storageKey = optionalText(raw, "storageKey", errors);
-        String originalName = optionalText(raw, "originalName", errors);
-        String mimeType = optionalText(raw, "mimeType", errors);
+        String storageKey = optionalText(raw, STORAGE_KEY, errors);
+        String originalName = optionalText(raw, ORIGINAL_NAME, errors);
+        String mimeType = optionalText(raw, MIME_TYPE, errors);
 
         reject(errors, "Document payload is not valid");
         return new CreateDocumentInput(direction, name, documentTypeId, storageKey, originalName, mimeType);
@@ -101,18 +107,18 @@ public final class DocumentSchemas {
     public static UpdateDocumentInput parseUpdateDocument(Map<String, Object> raw) {
         List<FieldError> errors = new ArrayList<>();
 
-        PatchField<DocumentDirection> direction = patched(raw, "direction", errors, false,
-            value -> direction(value, "direction", errors));
+        PatchField<DocumentDirection> direction = patched(raw, DIRECTION, errors, false,
+            value -> direction(value, DIRECTION, errors));
         PatchField<String> name = patched(raw, "name", errors, false,
             value -> boundedText(value, "name", errors));
-        PatchField<String> documentTypeId = patched(raw, "documentTypeId", errors, false,
-            value -> uuid(value, "documentTypeId", errors));
-        PatchField<String> storageKey = patched(raw, "storageKey", errors, true,
-            value -> text(value, "storageKey", errors));
-        PatchField<String> originalName = patched(raw, "originalName", errors, true,
-            value -> text(value, "originalName", errors));
-        PatchField<String> mimeType = patched(raw, "mimeType", errors, true,
-            value -> text(value, "mimeType", errors));
+        PatchField<String> documentTypeId = patched(raw, DOCUMENT_TYPE_ID, errors, false,
+            value -> uuid(value, DOCUMENT_TYPE_ID, errors));
+        PatchField<String> storageKey = patched(raw, STORAGE_KEY, errors, true,
+            value -> text(value, STORAGE_KEY, errors));
+        PatchField<String> originalName = patched(raw, ORIGINAL_NAME, errors, true,
+            value -> text(value, ORIGINAL_NAME, errors));
+        PatchField<String> mimeType = patched(raw, MIME_TYPE, errors, true,
+            value -> text(value, MIME_TYPE, errors));
 
         reject(errors, "Document payload is not valid");
         return new UpdateDocumentInput(direction, name, documentTypeId, storageKey, originalName, mimeType);
@@ -130,12 +136,12 @@ public final class DocumentSchemas {
     public static UploadFormInput parseUploadForm(Map<String, Object> raw) {
         List<FieldError> errors = new ArrayList<>();
 
-        String documentTypeId = requiredUuid(raw, "documentTypeId", errors);
+        String documentTypeId = requiredUuid(raw, DOCUMENT_TYPE_ID, errors);
         Optional<String> name = present(raw, "name")
             ? Optional.ofNullable(boundedText(raw.get("name"), "name", errors))
             : Optional.empty();
-        Optional<DocumentDirection> direction = present(raw, "direction")
-            ? Optional.ofNullable(direction(raw.get("direction"), "direction", errors))
+        Optional<DocumentDirection> direction = present(raw, DIRECTION)
+            ? Optional.ofNullable(direction(raw.get(DIRECTION), DIRECTION, errors))
             : Optional.empty();
 
         reject(errors, "Upload is not valid");
@@ -186,14 +192,14 @@ public final class DocumentSchemas {
     // --- required fields, for the create schemas ---
 
     private static DocumentDirection requiredDirection(Map<String, Object> raw, List<FieldError> errors) {
-        Object value = raw.get("direction");
+        Object value = raw.get(DIRECTION);
         if (value == null) {
             // Absent and explicitly null take the same message: what the caller has to do about it is
             // identical, and the column can hold neither.
-            errors.add(new FieldError("direction", "direction is required"));
+            errors.add(new FieldError(DIRECTION, "direction is required"));
             return null;
         }
-        return direction(value, "direction", errors);
+        return direction(value, DIRECTION, errors);
     }
 
     private static String requiredName(Map<String, Object> raw, String field, List<FieldError> errors) {

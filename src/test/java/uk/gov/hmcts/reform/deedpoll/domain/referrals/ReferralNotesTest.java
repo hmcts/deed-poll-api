@@ -216,18 +216,32 @@ class ReferralNotesTest {
     @Test
     @DisplayName("a direction reports either decision and either Gazette answer, spelled out")
     void directionReportsEitherDecisionAndEitherGazetteAnswer() {
-        // Both answers in both fields, because the two are independent: a rejection can still be gazetted and
-        // an approval can be withheld, so neither may be inferred from the other.
-        for (MasterDecision decision : MasterDecision.values()) {
-            for (boolean gazette : new boolean[] {true, false}) {
-                String text = ReferralNotes.directionRecorded(decided(
-                    List.of("Minor"), LocalDateTime.parse("2026-09-01T09:30:00"), decision, gazette));
+        // An approval's answer either way. A rejection takes no Gazette answer (Steve, 2026-12-02), so its note
+        // is covered separately and says nothing about it.
+        MasterDecision decision = MasterDecision.Approved;
+        for (boolean gazette : new boolean[] {true, false}) {
+            String text = ReferralNotes.directionRecorded(decided(
+                List.of("Minor"), LocalDateTime.parse("2026-09-01T09:30:00"), decision, gazette));
 
-                assertThat(text)
-                    .as("%s, gazette %s", decision, gazette)
-                    .contains("Decision: " + decision.name() + ".")
-                    .contains("Changes to standard publication in the Gazette: " + (gazette ? "Yes" : "No") + ".");
-            }
+            assertThat(text)
+                .as("%s, gazette %s", decision, gazette)
+                .contains("Decision: " + decision.name() + ".")
+                .contains("Changes to standard publication in the Gazette: " + (gazette ? "Yes" : "No") + ".");
+        }
+    }
+
+    @Test
+    @DisplayName("a rejection's notes name no Gazette answer, neither Yes, No nor not recorded")
+    void rejectionNotesNameNoGazetteAnswer() {
+        Referral rejected = decided(
+            List.of("Minor"), LocalDateTime.parse("2026-09-01T09:30:00"), MasterDecision.Rejected, false);
+        rejected.setChangesToStandardPublication(null);
+
+        for (String text : List.of(
+            ReferralNotes.directionRecorded(rejected),
+            ReferralNotes.directionRevised(rejected),
+            ReferralNotes.directionWithdrawn(rejected))) {
+            assertThat(text).contains("Rejected").doesNotContain("Gazette").doesNotContain("publication");
         }
     }
 
@@ -269,11 +283,11 @@ class ReferralNotesTest {
     void revisedDirectionRecordsTheNewDecision() {
         String text = ReferralNotes.directionRevised(decided(
             List.of("Minor", "Other"), LocalDateTime.parse("2026-09-01T09:30:00"),
-            MasterDecision.Rejected, true));
+            MasterDecision.Approved, true));
 
         assertThat(text)
             .isEqualTo("Master’s direction revised for referral raised on 1 September 2026,"
-                + " reasons: Applicant is a minor; Other. Decision: Rejected."
+                + " reasons: Applicant is a minor; Other. Decision: Approved."
                 + " Changes to standard publication in the Gazette: Yes. See the referral for the full direction.");
     }
 

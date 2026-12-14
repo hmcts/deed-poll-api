@@ -189,19 +189,22 @@ class DocumentDeletionServiceTest extends AbstractPostgresContainerTest {
         String caseId = fixture();
         String documentId = document(caseId, "Local", null, null, 0);
         CurrentUser judge = CurrentUser.currentUser(List.of(Role.JUDICIAL), "Master Judge", "judge-subject");
-        assertThatThrownBy(() -> deletions.request(judge, caseId, documentId, command(UUID.randomUUID())))
+        DocumentDeletionCommand judgeCommand = command(UUID.randomUUID());
+        assertThatThrownBy(() -> deletions.request(judge, caseId, documentId, judgeCommand))
             .isInstanceOf(ForbiddenError.class);
-        assertThatThrownBy(() -> deletions.request(CurrentUser.ANONYMOUS, caseId, documentId,
-                                                   command(UUID.randomUUID())))
+        DocumentDeletionCommand anonymousCommand = command(UUID.randomUUID());
+        assertThatThrownBy(() -> deletions.request(CurrentUser.ANONYMOUS, caseId, documentId, anonymousCommand))
             .isInstanceOf(ForbiddenError.class);
         // Refused before the body is read: no reason is a 403, not a 400.
-        assertThatThrownBy(() -> deletions.request(judge, caseId, documentId,
-                                                   new DocumentDeletionCommand(null, null, null)))
+        DocumentDeletionCommand noBody = new DocumentDeletionCommand(null, null, null);
+        assertThatThrownBy(() -> deletions.request(judge, caseId, documentId, noBody))
             .isInstanceOf(ForbiddenError.class);
         CurrentUser noSubject = CurrentUser.currentUser(List.of(Role.CASEWORKER), "No Subject", null);
-        assertThatThrownBy(() -> deletions.request(noSubject, caseId, documentId, command(UUID.randomUUID())))
+        DocumentDeletionCommand noSubjectCommand = command(UUID.randomUUID());
+        assertThatThrownBy(() -> deletions.request(noSubject, caseId, documentId, noSubjectCommand))
             .isInstanceOf(UnauthorizedError.class);
-        assertThatThrownBy(() -> deletions.read(judge, caseId, UUID.randomUUID())).isInstanceOf(ForbiddenError.class);
+        UUID requestId = UUID.randomUUID();
+        assertThatThrownBy(() -> deletions.read(judge, caseId, requestId)).isInstanceOf(ForbiddenError.class);
         assertThat(requestCount(caseId)).isZero();
     }
 
@@ -222,11 +225,11 @@ class DocumentDeletionServiceTest extends AbstractPostgresContainerTest {
                 assertThat(refused.errors()).extracting(FieldError::message)
                     .noneMatch(message -> message.contains("Uploaded"));
             });
-        assertThatThrownBy(() -> deletions.request(CASEWORKER, caseId, documentId,
-                                                   new DocumentDeletionCommand(UUID.randomUUID(), "  ", 1L)))
+        DocumentDeletionCommand blankReason = new DocumentDeletionCommand(UUID.randomUUID(), "  ", 1L);
+        assertThatThrownBy(() -> deletions.request(CASEWORKER, caseId, documentId, blankReason))
             .isInstanceOf(InvalidInputError.class);
-        assertThatThrownBy(() -> deletions.request(CASEWORKER, caseId, documentId,
-                                                   new DocumentDeletionCommand(UUID.randomUUID(), REASON, 0L)))
+        DocumentDeletionCommand invalidVersion = new DocumentDeletionCommand(UUID.randomUUID(), REASON, 0L);
+        assertThatThrownBy(() -> deletions.request(CASEWORKER, caseId, documentId, invalidVersion))
             .isInstanceOf(InvalidInputError.class);
         assertThat(requestCount(caseId)).isZero();
     }
@@ -239,14 +242,19 @@ class DocumentDeletionServiceTest extends AbstractPostgresContainerTest {
         String documentId = document(caseId, "Local", null, null, 0);
         String othersDocument = document(other, "Local", null, null, 0);
 
-        assertThatThrownBy(() -> admit("no-such-case", documentId, UUID.randomUUID()))
+        UUID missingCaseKey = UUID.randomUUID();
+        assertThatThrownBy(() -> admit("no-such-case", documentId, missingCaseKey))
             .isInstanceOf(NotFoundError.class);
-        assertThatThrownBy(() -> admit(caseId, othersDocument, UUID.randomUUID()))
+        UUID otherCaseDocumentKey = UUID.randomUUID();
+        assertThatThrownBy(() -> admit(caseId, othersDocument, otherCaseDocumentKey))
             .isInstanceOf(NotFoundError.class).hasMessage("Document " + othersDocument + " not found");
-        assertThatThrownBy(() -> admit(caseId, UUID.randomUUID().toString(), UUID.randomUUID()))
+        String unknownDocumentId = UUID.randomUUID().toString();
+        UUID unknownDocumentKey = UUID.randomUUID();
+        assertThatThrownBy(() -> admit(caseId, unknownDocumentId, unknownDocumentKey))
             .isInstanceOf(NotFoundError.class);
         applicationDeletionRequest(caseId);
-        assertThatThrownBy(() -> admit(caseId, documentId, UUID.randomUUID())).isInstanceOf(NotFoundError.class)
+        UUID fencedCaseKey = UUID.randomUUID();
+        assertThatThrownBy(() -> admit(caseId, documentId, fencedCaseKey)).isInstanceOf(NotFoundError.class)
             .hasMessage("DeedPoll not found");
         assertThat(requestCount(caseId)).isZero();
         assertThat(requestCount(other)).isZero();
@@ -412,8 +420,8 @@ class DocumentDeletionServiceTest extends AbstractPostgresContainerTest {
         assertThat(otherTab.request().id()).isEqualTo(first.id());
         assertThat(otherTab.request().requestedBySubject()).isEqualTo(SUBJECT);
         // Another key and another reason meets a document that has gone, for everyone else.
-        assertThatThrownBy(() -> deletions.request(second, caseId, documentId,
-                                                   new DocumentDeletionCommand(UUID.randomUUID(), "Duplicate", 1L)))
+        DocumentDeletionCommand differentReason = new DocumentDeletionCommand(UUID.randomUUID(), "Duplicate", 1L);
+        assertThatThrownBy(() -> deletions.request(second, caseId, documentId, differentReason))
             .isInstanceOf(NotFoundError.class);
 
         // The replay answers after the document row is gone.
@@ -424,7 +432,8 @@ class DocumentDeletionServiceTest extends AbstractPostgresContainerTest {
         assertThat(requestedEvents(caseId)).hasSize(1);
         assertThat(deletions.read(CASEWORKER, caseId, first.id()).id()).isEqualTo(first.id());
         String other = fixture();
-        assertThatThrownBy(() -> deletions.read(CASEWORKER, other, first.id())).isInstanceOf(NotFoundError.class);
+        UUID requestId = first.id();
+        assertThatThrownBy(() -> deletions.read(CASEWORKER, other, requestId)).isInstanceOf(NotFoundError.class);
     }
 
     @Test
@@ -445,7 +454,8 @@ class DocumentDeletionServiceTest extends AbstractPostgresContainerTest {
         jdbc.execute("CREATE TRIGGER document_deletion_test_audit_failure BEFORE INSERT ON deedpoll_audit_event "
                          + "FOR EACH ROW EXECUTE FUNCTION document_deletion_test_audit_failure()");
 
-        assertThatThrownBy(() -> admit(caseId, documentId, UUID.randomUUID())).isInstanceOf(RuntimeException.class);
+        UUID key = UUID.randomUUID();
+        assertThatThrownBy(() -> admit(caseId, documentId, key)).isInstanceOf(RuntimeException.class);
 
         assertThat(requestCount(caseId)).isZero();
         assertThat(count("SELECT count(*) FROM deedpoll_document_deletion_step")).isZero();
@@ -469,7 +479,8 @@ class DocumentDeletionServiceTest extends AbstractPostgresContainerTest {
             .isInstanceOf(NotFoundError.class);
         assertThatThrownBy(() -> documentService.downloadDocument(caseId, documentId, CASEWORKER))
             .isInstanceOf(NotFoundError.class);
-        assertThatThrownBy(() -> documentService.updateDocument(caseId, documentId, rename("Changed")))
+        UpdateDocumentInput patch = rename("Changed");
+        assertThatThrownBy(() -> documentService.updateDocument(caseId, documentId, patch))
             .isInstanceOf(NotFoundError.class);
         assertThatThrownBy(() -> documentService.removeDocument(caseId, documentId)).isInstanceOf(NotFoundError.class);
         assertThat(documentService.findDocuments(caseId)).extracting("id").containsExactly(sibling);

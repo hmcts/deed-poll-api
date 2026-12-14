@@ -32,8 +32,8 @@ endpoint (http://localhost:4550/prometheus). Those are the only actuator endpoin
 ## The API surface
 
 Thirty-five caseworker operations across twenty-two paths, plus eight judicial ones on a namespace of their
-own (below), three privileged CCD-attempt ones (see [Repairing attempts](#repairing-attempts)), eight
-Delivery Manager-only Gazette operations (see [Gazette publication foundation](#gazette-publication-foundation)),
+own (below), three privileged CCD-attempt ones (see [Repairing attempts](#repairing-attempts)), twelve
+Gazette operations (Team leader or Delivery Manager, the resend included) (see [Gazette publication foundation](#gazette-publication-foundation)),
 two Delivery Manager-only process-settings operations, three Masters-list and three bank-holiday operations whose
 reads any staff role may call and whose writes need `MANAGE_PROCESS_CONFIG` (see [Process settings](#process-settings)),
 two referral-queue operations that need `ALLOCATE_REFERRALS` (see [The referral queue](#the-referral-queue)),
@@ -54,10 +54,10 @@ documented paths outside the counted surfaces; `documentsNoUnlistedPath` allowli
 | GET | `/me` | The caller's own access: `staff` and `judicial` (does each area admit their roles) plus `capabilities` in `Capability` order. Any authenticated caller, `no-store`, no identity; a caller with no deed-poll role gets `false`, `false`, `[]` rather than 403 |
 | GET | `/caseworker/cases` | The case list — a `filter` key (one of seven tabs), `where` conditions, a `q` search term, `sort`, `page` and `size`. The default order is newest first except `awaitingConfirmation` (longest wait first) and `readyForPublication` (oldest enrolment first) |
 | GET | `/caseworker/cases/field-rules` | Show / hide / mandate rules for a `type`, `migrated` and `publishToGazette` |
-| GET | `/caseworker/cases/{id}` | One case **with** its notes, witnesses and documents — one call, not four |
+| GET | `/caseworker/cases/{id}` | One case **with** its notes, witnesses and documents — one call, not four; its required `readOnlyFields` is `["feeReference"]` on an online application, else `[]` |
 | GET | `/caseworker/document-types` | Every supporting-document type, with its applicability arrays |
 | POST | `/caseworker/cases` | Create a case, allocating its reference number; `returnReason`, `referralNotes` and `masterDirections` are capped at 2,000 characters, a CRLF or CR counting as one |
-| PATCH | `/caseworker/cases/{id}` | Apply a patch — PATCH, not PUT, because the forms save one tab at a time; the same 2,000-character cap applies to a narrative field the patch carries |
+| PATCH | `/caseworker/cases/{id}` | Apply a patch — PATCH, not PUT, because the forms save one tab at a time; the same 2,000-character cap applies to a narrative field the patch carries. On an online application a different `feeReference`, null included, is a 400 on `feeReference`; its stored value is no change (ADR-0015) |
 | GET | `/caseworker/cases/{id}/notes` | A case's notes |
 | POST | `/caseworker/cases/{id}/notes` | Add a note |
 | GET | `/caseworker/cases/{id}/notes/{noteId}` | One note |
@@ -333,6 +333,7 @@ so provisioning it later sends no backlog.
 | `MASTER_REMINDER_INTERVAL_CHECK` | `PT15M` | How often the reminder job looks for reminders due |
 | `MASTER_EMAIL_DRAIN_INTERVAL` | `PT1M` | How often the ledger's pending rows are sent |
 | `NOTIFY_TEMPLATE_MASTER_REFERRAL_SENT` | `DEED_POLL_PLACEHOLDER` | The sent email's Notify template id |
+| `NOTIFY_TEMPLATE_CITIZEN_CONFIRMATION` | `DEED_POLL_PLACEHOLDER` | The citizen submit confirmation's Notify template id; unprovisioned, the confirmation is skipped |
 | `NOTIFY_TEMPLATE_MASTER_REFERRAL_REMINDER` | `DEED_POLL_PLACEHOLDER` | The reminder's Notify template id |
 | `ADMIN_BASE_URL` | empty | The admin host the emails' My referrals link points at |
 
@@ -354,7 +355,7 @@ cannot be reused for the judiciary by accident. An ArchUnit rule asserts the sep
 | GET | `/judicial/referrals/{referralId}/documents/{documentId}/file` | Download one of the application's readable documents — the judge the referral is visible to may; nobody may for an `Open` one. Records `DOCUMENT_DOWNLOADED` and is served with the caseworker download's headers |
 | GET | `/judicial/referrals/{referralId}/documents/{documentId}/preview` | A read-only PDF rendition of it, to whoever may download it — counted apart; see [Document previews](#document-previews) |
 | POST | `/judicial/referrals/{referralId}/claim` | **Deprecated** for one release: there is no pool to claim from, because the office sends referrals |
-| POST | `/judicial/referrals/{referralId}/direction` | Record a direction — `decision`, `changesToStandardPublication`, and `directionsText` (required when there are changes) |
+| POST | `/judicial/referrals/{referralId}/direction` | Record a direction — `decision`, `changesToStandardPublication` (required when `Approved`; ignored and stored as null when `Rejected`), and `directionsText` (required when there are changes) |
 | PUT | `/judicial/referrals/{referralId}/direction` | Revise the judge's own direction (the `POST`'s body) while the referral is `Decided` and not yet closed |
 | POST | `/judicial/referrals/{referralId}/direction/withdraw` | Withdraw the judge's own direction, no body — the referral returns to `Claimed` by the same judge, who may direct again |
 
@@ -434,10 +435,43 @@ Team leader, Delivery Manager and the temporary legacy admin each grant that cap
 Every failure answers the same envelope — `{"error": "...", "errors": [{"field": "...", "message": "..."}]}`
 (`api/ApiError.java`), so a form can render a message against the input it belongs to.
 
-`/citizen/**` exists, is **empty**, and has its own controller and DTO packages. It is reserved for
-`deed-poll-web` and already sits behind an S2S-only gate (below); its first endpoint still needs its own rate
-limiting and OpenAPI security scheme. An ArchUnit rule (`NamespaceSeparationSecurityTest`) is what stops a later plan
+`/citizen/**` has its own controller and DTO packages and is called only by `deed-poll-web`, for a signed-in citizen
+(both credentials, below). Its five operations are the citizen's draft applications (`/citizen/applications`, owned by
+the citizen's IDAM `uid`, kept for the Delivery Manager's draft retention setting and then deleted). They are published
+under the `CitizenAuthorization` and `ServiceAuthorization` security schemes, rate limited per `uid`
+(`docs/RATE-LIMITS.md`) and audited as `CITIZEN_DRAFT_CREATED`, `_DELETED` and `_EXPIRED`, field names only. A
+fourth open draft is refused with 409 `TOO_MANY_DRAFTS`; submitted applications do not count. An ArchUnit rule (`NamespaceSeparationSecurityTest`) is what stops a later plan
 sharing a caseworker DTO into it.
+
+`GET /citizen/applications` is also the citizen's dashboard. Without `include` it answers the unsubmitted, unexpired
+drafts, as it always has; `?include=submitted` adds the caller's submitted applications (at most 100, and a case being
+deleted or deleted is absent), each with a citizen `status` (`CitizenApplicationStatus`, never the office's case state),
+an `action`, the `deletable`/`paid` hints and `next_step`: null, or `{usual_days, longer_than_usual}` for a `RECEIVED`
+(state `Received`) or `BEING_ENROLLED` application, how long that step usually takes from the staff figures' 90-day
+median, never a count or a date. Any other `include` is 400. See
+[docs/CITIZEN-DASHBOARD.md](docs/CITIZEN-DASHBOARD.md).
+
+A sixth operation, `POST /citizen/applications/{id}/submit`, turns a paid draft into a case and queues one confirmation
+email on its own ledger. Payment is a fail-closed seam (`PaymentGate`); prod
+stays off. Adult applications only: the applicant's own name, a legal representative's, or one made on behalf of an
+adult who cannot complete the form, whose "Your details" answers fill the case's `representative*` columns. The case's Fee reference is the verified GOV.UK Pay payment ID (not the `DP-` merchant reference), and
+staff cannot change it on that case. See [docs/CITIZEN-SUBMIT.md](docs/CITIZEN-SUBMIT.md) and
+[docs/CITIZEN-ANSWER-MAPPING.md](docs/CITIZEN-ANSWER-MAPPING.md).
+
+Two more, `POST` and `GET /citizen/applications/{id}/payment`, start and read the draft's GOV.UK Pay payment directly
+(no CFT Fees & Pay, no webhook), for the fee the Delivery Manager sets (`feeAmountPence`), frozen onto each payment.
+With a GOV.UK Pay key the submit's gate is `GovUkPayPaymentGate`, which asks GOV.UK Pay itself; with no key every start
+and submit is refused 503. Start refuses with submit's 400 (journey field names only) a draft submit would refuse,
+before any payment is created, and the claim requires the revision it checked, so a citizen is not charged for answers that cannot become a case as they stand at start (the draft stays editable afterwards; `docs/CITIZEN-PAYMENT.md`). Starting a payment is audited as `CITIZEN_PAYMENT_STARTED`, the amount in pence only. A
+draft whose payment may have taken money is never deleted by expiry. See
+[docs/CITIZEN-PAYMENT.md](docs/CITIZEN-PAYMENT.md).
+
+Three more hold the citizen's evidence on the draft (plan 20261214-citizen-5a): `POST` and
+`GET /citizen/applications/{id}/documents` and `DELETE …/{documentId}`, owned stages under the staging limits, audited as
+`CITIZEN_DOCUMENT_UPLOADED` and `_REMOVED` (the field name only). They answer 503 `DOCUMENT_UPLOAD_UNAVAILABLE` while
+`DOCUMENT_STAGING_ENABLED` is false, the chart's value everywhere. Payment start and submit both refuse a draft missing
+its required evidence (a 400 on the field); submit queues the files for the new case, and a job attaches them once it
+is linked to CCD. See [docs/CITIZEN-DOCUMENTS.md](docs/CITIZEN-DOCUMENTS.md).
 
 ## Authentication
 
@@ -474,7 +508,7 @@ to any other authenticated caller, a judge included, before any capability check
 since OWASP plan 01 Task 12 (2026-11-17), which removed report mode and `STAFF_GATE_MODE`.
 Domain capability gates then enforce independently.
 
-All eight Gazette HTTP operations and `GET /caseworker/cases?filter=readyForPublication`, including
+All twelve Gazette HTTP operations and `GET /caseworker/cases?filter=readyForPublication`, including
 its count and saved-query links, require `caseworker-deedpoll-delivery-manager`. Other authenticated
 roles receive 403 before reads, outbox drain or CCD sweep; unauthenticated callers receive 401.
 Ordinary case fields, conditions and visibility are unchanged. Background delivery uses durable
@@ -500,7 +534,8 @@ Enabling it also needs the outbound S2S settings (`IDAM_S2S_AUTH_URL`, `DEED_POL
 admitting `deed_poll_api`. See `CLAUDE.md` for the activation order.
 
 `/citizen/**` is the second exception, also with a chain of its own: it admits only a verified `deed_poll_web` S2S
-token and never reads an IDAM bearer (a bearer alone is 401; another service's S2S token is 403).
+token **and** the citizen's own IDAM bearer for the `deed-poll-web` client (either alone is 401; another service's S2S
+token is 403).
 
 `/ccd-persistence/**` is the first exception, with a chain of its own: it is where CCD's data-store calls this
 service back, so it admits an S2S token verified as `ccd_data` and nobody else, plus an IDAM user whose role
@@ -530,6 +565,15 @@ An outage leaves records `Pending` and retrying for about 8.5 hours before `Need
 | `IDAM_CLIENT_ID`, `IDAM_CLIENT_SECRET`, `IDAM_CLIENT_REDIRECT_URI` | empty | the OAuth client for that grant |
 | `DEED_POLL_SYSTEM_USERNAME`, `DEED_POLL_SYSTEM_PASSWORD` | empty | the system user; an empty one is refused |
 | `CASE_CREATION_ENABLED` | `true` (the chart sets `false` in prod) | whether `POST /caseworker/cases` creates a case and allocates its reference; off answers 409 and writes nothing. Off in prod (the Power App allocates from 00001 each year, and this service's counter started there too). Re-enabling it waits on `REFERENCE_SERIAL_FLOOR` being deployed to prod and checked against the Power App's current maximum serial for this year and last. Deploy enabled API before enabling the matching Admin button/form switch |
+| `CITIZEN_PAYMENT_STAND_IN` | `false` (the chart sets it `false` everywhere) | selects the citizen payment stand-in, for tests and local runs only; it beats a GOV.UK Pay key |
+| `GOVUK_PAY_API_KEY` | empty (the chart mounts `govuk-pay-api-key` from the vault in aat, demo and ithc; none in prod) | the GOV.UK Pay key; the key chooses the account (sandbox or live). Set, it selects `GovUkPayPaymentGate`; empty, every payment start and submit is refused 503. Never logged |
+| `GOVUK_PAY_URL` | `https://publicapi.payments.service.gov.uk` | GOV.UK Pay's public API, the same for sandbox and live |
+| `CITIZEN_PAYMENT_RETURN_URL` | empty (the chart sets deed-poll-web's `/payment-return` outside prod) | where GOV.UK Pay sends the citizen back, with `/{draftId}` appended; empty refuses every start |
+| `GOVUK_PAY_CONNECT_TIMEOUT` / `GOVUK_PAY_READ_TIMEOUT` | `PT5S` / `PT10S` | bounded at start-up to 1–10 s and 1–30 s |
+| `CITIZEN_TIMING_MIN_INTERVALS` | `20` | the fewest intervals that must have ended in the last 90 days before the citizen dashboard shows a step's usual length (`next_step`); 1 to 10000, or start-up fails |
+| `CITIZEN_CONFIRMATION_DRAIN_ENABLED` / `CITIZEN_CONFIRMATION_DRAIN_INTERVAL` | `true` / `PT1M` | the timer that sends the citizen submit confirmations (off in the Jenkins preview) |
+| `CITIZEN_EVIDENCE_ATTACH_INTERVAL` / `CITIZEN_EVIDENCE_ATTACH_INITIAL_DELAY` / `CITIZEN_EVIDENCE_ATTACH_BATCH` | `PT1M` / `PT1M` / `25` | the timer that attaches queued citizen evidence, on every pod, only while `DOCUMENT_STAGING_ENABLED` is true, and the most rows a run takes |
+| `CITIZEN_EVIDENCE_RETRY_AFTER`, `CITIZEN_EVIDENCE_MAX_RETRY_AFTER`, `CITIZEN_EVIDENCE_MAX_ATTEMPTS`, `CITIZEN_EVIDENCE_LEASE` | `PT1M`, `PT1H`, `15`, `PT10M` | a temporary outcome's wait (times the attempts so far) and its cap, the attempt that makes a row `NeedsAttention` (about 1 h 45 min with these defaults), and a claim's lease ([docs/CITIZEN-DOCUMENTS.md](docs/CITIZEN-DOCUMENTS.md)) |
 | `REFERENCE_SERIAL_FLOOR` | `50001` (the chart sets `50001` everywhere) | the first serial of each year this service allocates, and the lowest it ever allocates, so its references never duplicate the Power App's, which start at 00001. 1 to 99999, or the service refuses to start. Allocation is one upsert, `GREATEST(lastSerial + 1, floor)`, so an existing year's row below the floor moves straight to it; a serial past 99999 is refused with 409 and nothing written |
 | `DEED_POLL_SYSTEM_TOKEN_MAX_AGE` | `PT30M` | the longest the system user's token is reused (it is refreshed a minute before IDAM's `expires_in` anyway); `PT0S` asks IDAM on every call |
 | `IDAM_S2S_AUTH_URL`, `DEED_POLL_API_S2S_SECRET`, `S2S_SERVICE_NAME` | `http://localhost:4502`, empty, `deed_poll_api` | outbound S2S, for calls to data-store |
@@ -557,6 +601,11 @@ binding: the next case-list sweep does the rest.
 | POST | `/caseworker/ccd-attempts/{attemptId}/retry` | Try again from scratch: `NeedsRepair -> Pending`, its tries reset — a 409 unless `canRetryFromScratch`, because an attempt that may have reached CCD could create a second case |
 
 An unknown id is a 404, and an attempt that is not `NeedsRepair` a 409.
+
+`POST /caseworker/citizen-evidence/{id}/retry` (REPAIR_CCD, counted apart, no body) sends a citizen's queued file that
+needs attention back to `Waiting` for the attachment job, only when its document is `Uploaded`/`AttachUncertain` or
+its stage is still `Queued`; anything else is 409 `NEEDS_INVESTIGATION` (or `NOT_NEEDING_ATTENTION`). Audited as
+`CITIZEN_EVIDENCE_RETRIED`. See [docs/CITIZEN-DOCUMENTS.md](docs/CITIZEN-DOCUMENTS.md#staff-retry).
 
 ### Deleting an application
 
@@ -652,8 +701,10 @@ admin readiness and upload/download round trips; local tests and chart rendering
 
 `DOCUMENT_STAGING_MAX_TOTAL_BYTES` is required for new CDAM deed preparations even with staging disabled.
 It caps all retained payloads together; failed/uncertain work consumes capacity until safely resolved.
-The default zero refuses admission. Owned staging is an internal domain API only: enabling it does not
-add a citizen route or transfer browser uploads. See [the adapter contract](docs/CDAM-CALLERS.md#task-6-implementation--owned-staging-2026-10-02).
+The default zero refuses admission. Citizen draft payloads do not count against it: they count against
+`DOCUMENT_STAGING_DRAFT_MAX_TOTAL_BYTES` instead, so citizens cannot stop a deed being prepared. The citizen document
+routes are owned staging's one HTTP adapter; enabling staging opens them ([docs/CITIZEN-DOCUMENTS.md](docs/CITIZEN-DOCUMENTS.md)).
+See [the adapter contract](docs/CDAM-CALLERS.md#task-6-implementation--owned-staging-2026-10-02).
 
 | Environment variable | Default | Activation requirement |
 |---|---|---|
@@ -661,17 +712,19 @@ add a citizen route or transfer browser uploads. See [the adapter contract](docs
 | `DOCUMENT_STAGING_ENABLED` | `false` | Requires `DOCUMENT_STORE=cdam` and every setting below |
 | `DOCUMENT_STAGING_RECORD_MAX_FILES` | `0` | Positive staged-file count per existing record |
 | `DOCUMENT_STAGING_RECORD_MAX_BYTES` | `0` | Positive retained-byte budget per record |
-| `DOCUMENT_STAGING_DRAFT_MAX_BYTES` | `0` | Positive retained-byte budget per citizen draft |
+| `DOCUMENT_STAGING_DRAFT_MAX_BYTES` | `146800640` | Positive retained-byte budget per citizen draft |
+| `DOCUMENT_STAGING_CITIZEN_MAX_BYTES` | `220200960` | Positive retained-byte budget per citizen across all their drafts; at most the all-citizen total |
+| `DOCUMENT_STAGING_DRAFT_MAX_TOTAL_BYTES` | `2147483648` | Positive retained-byte budget for every citizen's draft files together, outside `DOCUMENT_STAGING_MAX_TOTAL_BYTES` |
 | `DOCUMENT_STAGING_RECORD_EXPIRY` | `0s` | Positive duration from first record admission |
-| `DOCUMENT_STAGING_DRAFT_EXPIRY` | `0s` | Positive duration from first draft admission |
 | `DOCUMENT_STAGING_CLEANUP_INTERVAL_MS` | `0` | Positive fixed delay and initial delay, in milliseconds |
 | `DOCUMENT_STAGING_CLEANUP_ROWS` | `0` | Positive maximum rows per scheduled run |
 | `DOCUMENT_STAGING_CLEANUP_BYTES` | `0` | Per-run byte budget, at least 26,214,400 bytes |
 | `DOCUMENT_STAGING_CLEANUP_TIME` | `0s` | Positive elapsed-time budget for starting cleanup work |
 
 Durations accept Spring duration syntax such as `PT1H`; examples are syntax only, not production values.
-Missing/invalid settings prevent staging startup. Citizen staging preserves 10 files/draft and 7,340,032
-bytes/file; records preserve 26,214,400 bytes/file. Owner budgets count retained expired/promoting bytes.
+Missing/invalid settings prevent staging startup. Citizen staging preserves 10 files per field, 20 per draft
+and 7,340,032 bytes/file (`StagingPolicy`); records preserve 26,214,400 bytes/file. Owner budgets count every
+retained payload: Queued, Promoting and expired ones included.
 Cleanup runs independently of visits, across replicas, and deletes only expired Staged payloads, preserving
 tombstones. It never expires generated preparations or uncertain promotions. Expiry differs from the unpaid
 payment deadline, CDAM upload TTL and Notify link retention. Disabling staging also stops cleanup.
@@ -977,7 +1030,7 @@ upload and the Gazette routes. `RATE_LIMIT_MODE` (`off`/`observe`/`enforce`, def
 those budgets. Three limits enforce whatever the mode (as does the conversion permit under Document previews,
 above): the per-pod in-flight upload cap (`RATE_LIMIT_UPLOAD_IN_FLIGHT`), the daily per-case, per-template
 email cap (`EMAIL_MAX_PER_CASE_PER_TEMPLATE_PER_DAY`, default 3; a fourth distinct-key send is a `409`, a replayed key is still `200`) and the case list statement
-timeout (`LIST_STATEMENT_TIMEOUT`), and management information's (`MI_STATEMENT_TIMEOUT`, 10 s). See [docs/RATE-LIMITS.md](docs/RATE-LIMITS.md).
+timeout (`LIST_STATEMENT_TIMEOUT`), and management information's (`MI_STATEMENT_TIMEOUT`, 10 s, which also bounds the citizen dashboard's internal step-timing query). See [docs/RATE-LIMITS.md](docs/RATE-LIMITS.md).
 
 ### The audit trail
 
@@ -1158,18 +1211,21 @@ key to work around uncertainty. Subjects, request keys, owner claims and provide
 receipts are not published. Sent means accepted by Notify, not delivered or published.
 
 `GAZETTE_ENABLED` defaults false; provisioned previews also need the configured
-recipient, the required `NOTIFY_TEMPLATE_GAZETTE_ADULT`/`MINOR`/`MIXED` variant and
+recipient, the single `NOTIFY_TEMPLATE_GAZETTE` template and
 existing Notify key/reply-to/retention settings. Disabled or incomplete configuration
 returns 503 `GAZETTE_UNAVAILABLE` before admitting a new request. Existing requests
 remain readable and repeatable while delivery is disabled.
 
 The originating POST generates all required files, commits send authority, then sends
-one email with download links. Known refusals (400/403/429) end `NotSent`; ambiguous
+one email with up to four plain spreadsheet download links (adult/minor by referred/not referred, one per non-empty group); the files carry no password, as Notify's link, confirmation and expiry protect them (ADR-0014). Known refusals (400/403/429) end `NotSent`; ambiguous
 responses or failed local acceptance settlement stop as `Uncertain`. No request is
 automatically sent again. Recovery runs independently every minute, settling at most
 25 expired requests per pass without calling Notify. It releases expired preparation
-reservations and retains every possible-send reservation. File bytes and upload values
-stay in memory; only file metadata/checksums and provider receipt evidence are stored.
+reservations and retains every possible-send reservation. The prepared workbooks are stored
+(`deedpoll_gazette_request_file_content`) for `GAZETTE_FILE_RETENTION_DAYS` (default 90, 1 to 365) after the send,
+then deleted by a sweep (`GAZETTE_FILE_EXPIRY_*`); `POST /caseworker/gazette-notices/{batchId}/resends` re-sends a
+`Sent` batch's stored files with fresh links to the current recipient, once at a time, never retried after an
+unknown outcome. The files are stored as sent, expire together and are reused unchanged by a resend; a batch sent before V60 cannot be resent (`FILES_UNAVAILABLE`). Upload values stay in memory.
 
 Gazette uses a dedicated HTTP transport with connection retries and redirects disabled,
 a non-replayable body, 5-second connect, 30-second read/write and 60-second call timeouts.
@@ -1193,7 +1249,7 @@ and renamed it `windowCap`. The [referral queue](#the-referral-queue) and its se
 | Method | Path | Access and response |
 |---|---|---|
 | GET | `/caseworker/process-settings` (`getProcessSettings`) | `MANAGE_PROCESS_CONFIG` (Delivery Manager only): every value below, `revision` and the last change's attribution |
-| PUT | `/caseworker/process-settings` (`updateProcessSettings`) | The same capability; requires `referralClaimExpiryMinutes` and `revision`, and takes the six V42 keys and `deletionGraceDays` optionally |
+| PUT | `/caseworker/process-settings` (`updateProcessSettings`) | The same capability; requires `referralClaimExpiryMinutes` and `revision`, and takes the six V42 keys and `deletionGraceDays` and `draftRetentionDays` optionally |
 | GET | `/caseworker/process-settings/bank-holidays` (`listBankHolidays`) | Any staff role: `date` and `name`, ordered by date |
 | POST | `/caseworker/process-settings/bank-holidays` (`addBankHoliday`) | `MANAGE_PROCESS_CONFIG`; `{date, name}`, 409 on a listed date |
 | DELETE | `/caseworker/process-settings/bank-holidays/{date}` (`removeBankHoliday`) | `MANAGE_PROCESS_CONFIG`; 204, or 404 on an unlisted date |
@@ -1209,10 +1265,17 @@ and renamed it `windowCap`. The [referral queue](#the-referral-queue) and its se
 | Morning window | `morningWindowStart`, `morningWindowEnd` | `HH:mm` on the quarter hour, `Europe/London` | 07:00–10:30 |
 | Afternoon window | `afternoonWindowStart`, `afternoonWindowEnd` | the same | 14:00–14:30 |
 | Application deletion grace period | `deletionGraceDays` | 1–90 days | 14 |
+| Citizen draft retention | `draftRetentionDays` | 1–90 days | 30 |
+| Citizen application fee | `feeAmountPence` | 1–100,000 pence | none (NULL until set) |
 
 Each window's start must be before its end, and the morning end before the afternoon start. V50's
 `deletionGraceDays` is read at each [application deletion](#deleting-an-application)'s admission and frozen onto the
-request, so a change applies only to deletions confirmed after it; it is optional on the PUT. The six V42 keys are
+request, so a change applies only to deletions confirmed after it; it is optional on the PUT. V58's
+`draftRetentionDays` is read at each citizen draft save, which stores the draft's `expires_at` (never past 90 days from
+creation), so a change applies only to drafts saved after it; it is also optional on the PUT. V64's `feeAmountPence` is NULL
+until a Delivery Manager sets it, and while it is NULL no citizen payment can be started. It is frozen onto each
+payment at its start, so a change applies only to payments started after it ([docs/CITIZEN-PAYMENT.md](docs/CITIZEN-PAYMENT.md));
+it is optional on the PUT too. The six V42 keys are
 optional for one release, so an admin that sends only the window and `revision` keeps working; an absent key leaves
 its value alone. V42 re-seeded the window to 7 days only where the row was still at revision 0; a value a Delivery
 Manager had chosen below a day was raised to 1,440 minutes with a history row attributed to the service account, and

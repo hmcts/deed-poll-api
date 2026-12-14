@@ -57,6 +57,10 @@ public class DocumentTypeService {
      */
     @Transactional(readOnly = true)
     public DeedPollSupportingDocumentType findDocumentType(String id) {
+        return requireDocumentType(id);
+    }
+
+    private DeedPollSupportingDocumentType requireDocumentType(String id) {
         return types.findById(id)
             .orElseThrow(() -> new NotFoundError("Document type " + id + " not found"));
     }
@@ -68,7 +72,7 @@ public class DocumentTypeService {
      */
     @Transactional
     public DeedPollSupportingDocumentType updateDocumentType(String id, UpdateDocumentTypeInput dto) {
-        DeedPollSupportingDocumentType type = findDocumentType(id);
+        DeedPollSupportingDocumentType type = requireDocumentType(id);
         dto.name().ifPresent(type::setName);
         dto.applicableMaritalStatuses().ifPresent(values -> type.setApplicableMaritalStatuses(toArray(values)));
         dto.applicableTypes().ifPresent(values -> type.setApplicableTypes(toArray(values)));
@@ -98,7 +102,7 @@ public class DocumentTypeService {
      */
     @Transactional
     public void removeDocumentType(String id) {
-        DeedPollSupportingDocumentType type = findDocumentType(id);
+        DeedPollSupportingDocumentType type = requireDocumentType(id);
 
         long inUse = documents.countByDocumentTypeId(id);
         if (inUse > 0) {

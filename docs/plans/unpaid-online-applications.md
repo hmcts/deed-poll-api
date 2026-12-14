@@ -1,5 +1,9 @@
 # Unpaid online applications — reminder, recovery and expiry
 
+> **Superseded for the online route (2026-12-07).** A citizen now pays before submitting and a case is never created
+> unpaid, so the withheld-from-queue state, day-three reminder and seven-day expiry below do not apply to it. See
+> [CITIZEN-SUBMIT.md](../CITIZEN-SUBMIT.md). Task 2's recovery-grant design is untouched and may be dropped later.
+
 Status: draft for review, 2026-09-26. Depends on the amended
 [payment plan](fees-and-pay-1-ways-to-pay-card.md), [CCD foundation](completed/deed-poll-api-02-ccd-foundation.md)
 and Notify provisioning. Disposal depends on [retain and dispose](retain-and-dispose.md).

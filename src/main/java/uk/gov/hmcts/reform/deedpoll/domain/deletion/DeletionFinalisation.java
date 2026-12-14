@@ -105,6 +105,7 @@ public class DeletionFinalisation {
             throw new Refused(DeletionFailure.UNLISTED_OWNED_STAGE);
         }
 
+        finalisation.clearDraftLinks(caseId);
         finalisation.deleteCase(caseId);
         finalisation.disposeAuditValues(caseId);
         audit.record(AuditEntry.of(AuditAction.CASE_DELETED,
