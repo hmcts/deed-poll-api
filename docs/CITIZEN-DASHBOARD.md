@@ -31,6 +31,7 @@ Each item:
 | `submitted_at`, `reference` | null | the submission's |
 | `deletable` | not `HOLDS_MONEY` on the stored payment statuses | false |
 | `paid` | the latest payment's stored status is `success` | false |
+| `next_step` | null | null or `{usual_days, longer_than_usual}`; see "How long the next step usually takes" |
 
 `deletable` and `paid` come from stored statuses only. The list never calls GOV.UK Pay, so both are display hints and
 never evidence. Nothing else reaches the citizen: no case id, CCD reference, note, referral, Master or caseworker name,
@@ -58,6 +59,48 @@ There is no date comparison. A further-documents request after Ready for Master 
 reads `BEING_CONSIDERED` after the Master's decision until a signature is requested. The `switch` is exhaustive with no
 `default`, so a new `DeedPollState` fails to compile until somebody chooses its citizen status. Never rename a member.
 
+## How long the next step usually takes
+
+Plan `docs/plans/20261214-citizen-4a-api-next-step-timing.md` (Steve, 2026-12-14). `next_step` is null or
+`{ "usual_days": N, "longer_than_usual": bool }`. It carries no count, no percentile other than the median, and no date.
+
+**The figure** is the median the staff management information dashboard already computes for K2 (`StageInterval`,
+`percentile_cont(0.5)`). `domain/mi/StageTimings` reads it per interval, over intervals that **ended in the last 90 days**
+(end date in `[today - 90, today]`, `Europe/London`). Its query shares the `spans` SQL with the staff stage durations in
+`ManagementInformationRepository`, so the two cannot drift. Fenced cases and negative intervals are left out, as K2
+leaves them out. Migrated cases are included. It is an internal aggregate with no endpoint, and **its count is never
+published**, because that is the court's throughput.
+
+**The rule**, stated once in `CitizenNextSteps.intervalFor`. A step has a usual length only where a K2 interval ends
+where the citizen's step ends:
+
+| Citizen status, with the case's stored state | Interval | The step started on |
+|---|---|---|
+| `RECEIVED` while the state is `Received` (not `ReadyForMaster`) | `RECEIVED_TO_READY_FOR_MASTER` | `dateReceived` |
+| `BEING_ENROLLED` | `SIGNATURE_RECEIVED_TO_ENROLED` | `signaturerecieveddate` |
+| everything else, every draft | none | — |
+
+Both switches are exhaustive, so a new status or interval does not compile until somebody classifies it.
+`CitizenNextStepsTest` walks every `DeedPollState`.
+
+- `usual_days` is the median in whole calendar days, **rounded up**, and at least 1 (4.5 is 5, and 0 is 1).
+- `longer_than_usual` is true when the calendar days since the step started (today in `Europe/London` minus the start
+  date) **exceed** `usual_days`. Equal is false.
+- `next_step` is null when the rule gives no interval, the start date is null, the step's figure has fewer than the
+  threshold's intervals or a null median, or the aggregate failed.
+
+**The threshold** is `deedpoll.citizen.timing.min-intervals` (`CITIZEN_TIMING_MIN_INTERVALS`, default 20, 1 to 10000).
+Start-up fails outside that range. The chart does not set it.
+
+**The cache** holds the figures for an hour per pod, with no lock, so concurrent first readers may each compute once.
+The query runs in its own read-only repeatable-read transaction, with `MiStatementTimeout` applied first. **A failure
+never fails the dashboard**: the list answers with every `next_step` null, one WARN names only the exception class, and
+the failure is cached for a minute, after which the next request tries again. A list with no line that could carry a
+figure never runs the query.
+
+**What web (phase 4b) shows**: when `longer_than_usual` is false, how long the step usually takes, from `usual_days`.
+When it is true, "This is taking longer than usual." with no number. When `next_step` is null, nothing.
+
 ## Delete
 
 `DELETE /citizen/applications/{id}` never removes a draft that may hold money. A draft whose payment was taken, may
@@ -74,7 +117,7 @@ before. The full order is in `docs/CITIZEN-PAYMENT.md` ("Money taken never loses
 - Offer Delete only when `deletable` is true, and still handle 409 `HOLDS_PAYMENT`, since the stored status may be
   stale. Show `paid` as a hint only.
 - Treat every nullable property as nullable: `kind`, `title`, `started_at`, `updated_at`, `expires_at`,
-  `submitted_at`, `reference`.
+  `submitted_at`, `reference`, `next_step`.
 - Refresh its copy of the api's OpenAPI spec.
 
 ## Deploy order

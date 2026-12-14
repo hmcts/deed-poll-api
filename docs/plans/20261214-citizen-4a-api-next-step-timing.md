@@ -115,8 +115,8 @@ git diff --check
   of the boundary (equal is false), a null start date, the aggregate failing, and that no count appears in the JSON.
 
 ### Task 3: Spec and docs
-- [ ] OpenAPI: `next_step` nullable, its two properties described, no count.
-- [ ] `docs/CITIZEN-DASHBOARD.md` (the timing rule, the threshold, the cache, the copy web shows), `CLAUDE.md` (the MI section:
+- [x] OpenAPI: `next_step` nullable, its two properties described, no count.
+- [x] `docs/CITIZEN-DASHBOARD.md` (the timing rule, the threshold, the cache, the copy web shows), `CLAUDE.md` (the MI section:
   the internal aggregate and that it publishes no count), `docs/DEPLOYMENT.md` (`CITIZEN_TIMING_MIN_INTERVALS`).
 
 ## Success criteria
