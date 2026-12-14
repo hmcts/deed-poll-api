@@ -342,9 +342,22 @@ class DraftStagingTest extends AbstractPostgresContainerTest {
             assertThat(field(receipt.id())).isEqualTo(each.wireName());
         }
         var stage = admit(staging, draft, SUPPORTING);
-        assertRefusedUpdate("UPDATE deedpoll_ownedstage SET field = 'minorsconsentletter_multiupload_2' WHERE id = ?",
-            stage.id());
-        assertThat(field(stage.id())).isEqualTo(SUPPORTING.wireName());
+        // A copy of an admitted Staged row, differing only in its id, operation id and field, so the CHECK is the one
+        // thing it can fail. (An UPDATE of field would meet V66's trigger first, which refuses any change of field.)
+        String copy = UUID.randomUUID().toString();
+        assertThatThrownBy(() -> jdbc.update("""
+            INSERT INTO deedpoll_ownedstage
+            SELECT (jsonb_populate_record(NULL::deedpoll_ownedstage, to_jsonb(s) || jsonb_build_object(
+                'id', ?, 'operationId', ?, 'field', 'minorsconsentletter_multiupload_2'))).*
+              FROM deedpoll_ownedstage s WHERE id = ?""", copy, UUID.randomUUID().toString(), stage.id()))
+            .satisfies(refusal -> {
+                var cause = org.springframework.core.NestedExceptionUtils.getMostSpecificCause(refusal);
+                assertThat(cause).isInstanceOf(java.sql.SQLException.class)
+                    .hasMessageContaining("\"deedpoll_ownedstage_field_check\"");
+                assertThat(((java.sql.SQLException) cause).getSQLState()).isEqualTo("23514");
+            });
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_ownedstage WHERE id = ?", Integer.class, copy))
+            .isZero();
     }
 
     @Test

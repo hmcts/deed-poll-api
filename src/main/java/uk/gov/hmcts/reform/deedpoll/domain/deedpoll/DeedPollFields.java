@@ -130,6 +130,22 @@ public final class DeedPollFields {
     }
 
     /**
+     * {@link #readAll}, plus the fields citizen submit writes that no staff read shows yet, for the case audit only.
+     *
+     * <p>The audit records a value for every field a write set, read back from the saved case. The three parent-block
+     * fields have writers and no reader (plan 20261214-citizen-minor-journey, decision 6), so without this their
+     * values would be stored and never audited. They stay out of {@link #READERS}, which also feeds the detail page
+     * and the queryable fields, until admin shows them.
+     */
+    public static Map<String, Object> auditValues(DeedPoll record) {
+        Map<String, Object> values = readAll(record);
+        values.put("parentRelationship", record.getParentRelationship());
+        values.put("secondParentName", record.getSecondParentName());
+        values.put("secondParentRelationship", record.getSecondParentRelationship());
+        return values;
+    }
+
+    /**
      * Every field the detail and edit pages render: the stored ones, the derived day counts and the
      * three child collections.
      *
