@@ -5,6 +5,8 @@ import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -110,6 +112,36 @@ class CitizenSubmitControllerTest extends CitizenSubmitTestBase {
         mvc.perform(as(get(PATH))).andExpect(jsonPath("$.length()").value(0));
         assertThat(jdbc.queryForObject("SELECT deed_poll_id IS NOT NULL AND submitted_at IS NOT NULL "
             + "FROM deedpoll_citizen_application WHERE id = ?", Boolean.class, draft)).isTrue();
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"No, I am a legal representative changing a client's name",
+        "No, I am completing this form on behalf of someone else, who is unable to complete the form"})
+    @DisplayName("a represented paid draft becomes a case holding the representative's details")
+    void represented(String branch) throws Exception {
+        ObjectNode answers = completeAnswers();
+        answers.put("ajyourself_radios_1", branch);
+        answers.put("legalrepresentative_text_1", "Priya Shah");
+        answers.put("legalrepresentative_email_1", "p.shah@example.com");
+        ObjectNode address = answers.putObject("legalrepresentative_address_1");
+        address.put("address_line_one", "1 Chambers Lane");
+        address.put("address_line_two", "Temple");
+        address.put("city", "London");
+        address.put("postcode", "EC4A 1AA");
+        address.put("country", "England");
+        UUID draft = createDraft(answers);
+        pay(draft, "stand-in-0011");
+
+        submit(draft, 201);
+
+        assertThat(cases()).isEqualTo(1);
+        assertThat(jdbc.queryForMap("SELECT \"representativeName\" AS name, \"representativeEmail\" AS email, "
+            + "\"representativeAddress1\" AS a1, \"representativeAddress2\" AS a2, "
+            + "\"representativeTownCity\" AS town, \"representativePostcode\" AS postcode, "
+            + "\"applicantEmail\" AS applicant FROM deedpoll_deedpoll"))
+            .containsEntry("name", "Priya Shah").containsEntry("email", "p.shah@example.com")
+            .containsEntry("a1", "1 Chambers Lane").containsEntry("a2", "Temple").containsEntry("town", "London")
+            .containsEntry("postcode", "EC4A 1AA").containsEntry("applicant", "a.okonkwo@example.com");
     }
 
     @Test

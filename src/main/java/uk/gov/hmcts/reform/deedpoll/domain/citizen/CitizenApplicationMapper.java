@@ -34,16 +34,24 @@ public final class CitizenApplicationMapper {
     private static final String UNKNOWN = "Unknown";
     private static final String ADDRESS_FIELD = "applicantsaddress_address_1";
     private static final String EMAIL_FIELD = "submittersemailaddress_email_1";
+    private static final String REP_NAME_FIELD = "legalrepresentative_text_1";
+    private static final String REP_EMAIL_FIELD = "legalrepresentative_email_1";
+    private static final String REP_ADDRESS_FIELD = "legalrepresentative_address_1";
+    private static final List<String> REP_FIELDS = List.of(REP_NAME_FIELD, REP_EMAIL_FIELD, REP_ADDRESS_FIELD);
     private static final String REQUIRED = "This answer is required";
 
     static final String DECLARATION = "By ticking this box, I declare that all the information provided is true and "
         + "documents provided are genuine";
     static final String OWN_NAME = "Yes, I am changing my own name";
+    static final String LEGAL_REPRESENTATIVE = "No, I am a legal representative changing a client's name";
+    static final String ON_BEHALF = "No, I am completing this form on behalf of someone else, who is unable to "
+        + "complete the form";
 
     // Nothing but the @ separates the two sides, so the match is linear; hasDottedDomain checks the domain.
     private static final Pattern EMAIL = Pattern.compile("^[^\\s@,;<>()\\[\\]\"]+@([^\\s@,;<>()\\[\\]\"]+)$");
     private static final int EMAIL_MAX = 256;
     private static final int TELEPHONE_MAX = 50;
+    private static final int REP_NAME_MAX = 100;
     private static final int ADDRESS_PART_MAX = 100;
     private static final int POSTCODE_MAX = 10;
     private static final Set<String> HOME_NATIONS = Set.of(
@@ -75,6 +83,12 @@ public final class CitizenApplicationMapper {
         Map.entry("applicantPostcode", ADDRESS_FIELD),
         Map.entry("applicantEmail", EMAIL_FIELD),
         Map.entry("applicantTelephone", "contacttelephonenumber_number_1"),
+        Map.entry("representativeName", REP_NAME_FIELD),
+        Map.entry("representativeEmail", REP_EMAIL_FIELD),
+        Map.entry("representativeAddress1", REP_ADDRESS_FIELD),
+        Map.entry("representativeAddress2", REP_ADDRESS_FIELD),
+        Map.entry("representativeTownCity", REP_ADDRESS_FIELD),
+        Map.entry("representativePostcode", REP_ADDRESS_FIELD),
         Map.entry("maritalStatus", "ajcurrentstatus_radios_1"), Map.entry("nationality", "ajnationality_radios_1"),
         Map.entry("type", "journeytype_radios_1"));
 
@@ -104,18 +118,18 @@ public final class CitizenApplicationMapper {
         });
 
         journeyType(given, fields, problems);
-        ownName(given, problems);
+        whoseName(given, fields, problems);
         text(given, "ajnewname_text_1", "newForename", true, fields, problems);
         text(given, "ajnewname_text_2", "newMiddleName", false, fields, problems);
         text(given, "ajnewname_text_3", "newSurname", true, fields, problems);
         text(given, "ajoldname_text_1", "oldForename", true, fields, problems);
         text(given, "ajoldname_text_2", "oldMiddleName", false, fields, problems);
         text(given, "ajoldname_text_3", "oldSurname", true, fields, problems);
-        address(given.get(ADDRESS_FIELD), fields, problems);
+        address(given, ADDRESS_FIELD, "applicant", fields, problems);
         choice(given, "ajcurrentstatus_radios_1", "maritalStatus", MARITAL, fields, problems);
         choice(given, "ajnationality_radios_1", "nationality", NATIONALITY, fields, problems);
         declaration(given.get("ajconsent_checkboxes_1"), problems);
-        email(given, fields, problems);
+        email(given, EMAIL_FIELD, "applicantEmail", fields, problems);
         bounded(given, "contacttelephonenumber_number_1", "applicantTelephone", TELEPHONE_MAX, fields, problems);
         fields.put("nationalitySection", section(citizenship, problems));
 
@@ -145,7 +159,11 @@ public final class CitizenApplicationMapper {
         if (answers == null || !answers.isObject()) {
             return Optional.empty();
         }
-        JsonNode value = answers.get(EMAIL_FIELD);
+        return emailAt(answers, EMAIL_FIELD);
+    }
+
+    private static Optional<String> emailAt(JsonNode answers, String field) {
+        JsonNode value = answers.get(field);
         if (value == null || !value.isTextual()) {
             return Optional.empty();
         }
@@ -166,13 +184,25 @@ public final class CitizenApplicationMapper {
         }
     }
 
-    private static void ownName(JsonNode answers, Collector problems) {
+    /**
+     * Whose name is changing. Changing one's own name takes no "Your details" answers, and refuses them, so a stale
+     * representative is never filed on an own-name case; a legal representative and someone completing the form on
+     * another's behalf both give their name, email and address, which fill the case's representative columns.
+     */
+    private static void whoseName(JsonNode answers, Map<String, Object> fields, Collector problems) {
         String field = "ajyourself_radios_1";
         String value = scalar(answers, field);
         if (value == null) {
             problems.add(field, REQUIRED);
-        } else if (!OWN_NAME.equals(value)) {
-            problems.add(field, "Only an application for your own name can be submitted online");
+        } else if (OWN_NAME.equals(value)) {
+            REP_FIELDS.stream().filter(answers::has)
+                .forEach(rep -> problems.add(rep, "This answer is not part of this application"));
+        } else if (LEGAL_REPRESENTATIVE.equals(value) || ON_BEHALF.equals(value)) {
+            bounded(answers, REP_NAME_FIELD, "representativeName", REP_NAME_MAX, fields, problems);
+            email(answers, REP_EMAIL_FIELD, "representativeEmail", fields, problems);
+            address(answers, REP_ADDRESS_FIELD, "representative", fields, problems);
+        } else {
+            problems.add(field, "This answer is not one of the choices");
         }
     }
 
@@ -202,14 +232,15 @@ public final class CitizenApplicationMapper {
         }
     }
 
-    private static void email(JsonNode answers, Map<String, Object> fields, Collector problems) {
-        String field = EMAIL_FIELD;
+    private static void email(JsonNode answers, String field, String column, Map<String, Object> fields,
+                              Collector problems) {
+        Optional<String> address = emailAt(answers, field);
         if (scalar(answers, field) == null || scalar(answers, field).isBlank()) {
             problems.add(field, REQUIRED);
-        } else if (correspondenceEmail(answers).isEmpty()) {
+        } else if (address.isEmpty()) {
             problems.add(field, "Enter an email address in the correct format");
         } else {
-            fields.put("applicantEmail", correspondenceEmail(answers).orElseThrow());
+            fields.put(column, address.orElseThrow());
         }
     }
 
@@ -243,8 +274,13 @@ public final class CitizenApplicationMapper {
         }
     }
 
-    private static void address(JsonNode value, Map<String, Object> fields, Collector problems) {
-        String field = ADDRESS_FIELD;
+    /**
+     * One journey address answer onto the four columns named {@code prefix} + Address1, Address2, TownCity and
+     * Postcode.
+     */
+    private static void address(JsonNode answers, String field, String prefix, Map<String, Object> fields,
+                                Collector problems) {
+        JsonNode value = answers.get(field);
         if (value == null || !value.isObject()) {
             problems.add(field, REQUIRED);
             return;
@@ -271,12 +307,12 @@ public final class CitizenApplicationMapper {
         if (!HOME_NATIONS.contains(country.toLowerCase(Locale.ROOT))) {
             second.add(country);
         }
-        fields.put("applicantAddress1", line1);
+        fields.put(prefix + "Address1", line1);
         if (!second.isEmpty()) {
-            fields.put("applicantAddress2", String.join(", ", second));
+            fields.put(prefix + "Address2", String.join(", ", second));
         }
-        fields.put("applicantTownCity", city);
-        fields.put("applicantPostcode", postcode);
+        fields.put(prefix + "TownCity", city);
+        fields.put(prefix + "Postcode", postcode);
     }
 
     private static String section(JsonNode citizenship, Collector problems) {

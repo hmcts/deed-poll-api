@@ -8,7 +8,7 @@ There is no webhook: the api asks GOV.UK Pay itself whenever it needs to know.
 ## The flow
 
 1. The citizen completes their draft. Web should apply the submit completeness check before sending them to pay
-   (`docs/CITIZEN-SUBMIT.md`).
+   (`docs/CITIZEN-SUBMIT.md`). The api now enforces it too: see *A draft submit would refuse is refused at start*.
 2. Web calls `POST /citizen/applications/{id}/payment` with no body. The api reads the Delivery Manager's fee, freezes
    it onto a new `deedpoll_citizen_payment` row (V65), creates the payment at GOV.UK Pay and answers `201` with
    `nextUrl`. Web redirects the citizen there.
@@ -52,11 +52,30 @@ under way is either seen by that re-check or finds its draft already gone.
 The reference sent to GOV.UK Pay is `DP-` followed by 20 random hex digits. It contains nothing of the citizen, the
 draft or the case. The description is the fixed `Deed poll application fee`. No email is sent to GOV.UK Pay.
 
+### A draft submit would refuse is refused at start
+
+Plan `docs/plans/20261213-citizen-representative-branches.md`, decision 6. Before this, a citizen could pay for a draft
+that submit then refused with 400, leaving money taken and no case (an operator refund). Now, on the one path that would
+create a payment (no payment yet, or the newest one ended unpaid), start runs submit's own check
+(`CitizenApplicationCheck`: the answer mapping and the completeness rules, received today in London) first. A refusal is
+submit's `400` body (`{error, errors:[{field,message}]}`, journey field names only, never a value), after the draft is
+found and owned and GOV.UK Pay is known to be the chosen gate (otherwise start is `503` first), and before any claim
+row for this draft, fee read or GOV.UK Pay call, so nothing is created for it and nothing audited. (The routine
+abandonment of stale claims, any draft's, still runs ahead of the check.) A draft
+whose payment is in progress or already `success` is answered as the table above says whatever its answers now say, so
+its return page can still submit; submit reports any problem itself.
+
+The claim requires the draft's revision to be the one the check read, under the claim's share lock, so a save that
+commits between the check and the claim refuses the start (503; the citizen starts again and the new answers are
+checked). The draft stays editable after a payment starts (a save checks only the owner and the revision), so a save
+made on the payment page or after paying can still leave a paid draft that submit refuses; preventing that would need
+drafts frozen once a payment exists, which no plan has decided.
+
 ### Responses
 
 | Route | Answers |
 |---|---|
-| `POST …/payment` | `201` created, `200` existing (in progress or paid), `401`/`403` as every citizen route, `404` another citizen's, expired, submitted or unknown draft, `503` no fee set, no key, no return URL, GOV.UK Pay unreachable, or another start in flight |
+| `POST …/payment` | `201` created, `200` existing (in progress or paid), `400` a draft submit would refuse, before anything is created (fields only, as submit's), `401`/`403` as every citizen route, `404` another citizen's, expired, submitted or unknown draft, `503` no fee set, no key, no return URL, GOV.UK Pay unreachable, or another start in flight |
 | `GET …/payment` | `200`, `401`/`403`, `404` as above, `503` no key or GOV.UK Pay unreachable |
 | `POST …/submit` | as `docs/CITIZEN-SUBMIT.md`. Every gate refusal is `402` with fixed words (no payment, still in progress, not successful, wrong amount, another payment). GOV.UK Pay unreachable, a non-2xx (a `404` included, because it means the key changed, not that nobody paid) or an unreadable body is `503` |
 
@@ -173,7 +192,8 @@ tool, and this service has no refund path.
 
 ## What web must build
 
-- Start a payment with `POST /citizen/applications/{id}/payment` after its own completeness check, and redirect to
+- Start a payment with `POST /citizen/applications/{id}/payment` after its own completeness check, handle its `400` by
+  showing the named fields' pages (nothing was charged), and redirect to
   `nextUrl` on `201`, or on `200` when `nextUrl` is present. A `200` with `state: success` means go straight to submit.
 - A return page at `/payment-return/{draftId}`, the path the chart's return URL names (web's own `PAYMENT_RETURN_PATH`, Steve 2026-12-10). It calls
   `GET …/payment` and then either submits (`success`), offers to pay again (`failed`, `cancelled`, `error`) or waits

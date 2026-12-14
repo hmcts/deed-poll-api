@@ -3,8 +3,11 @@
 For Steve's review in the PR (plan `docs/plans/20261207-citizen-submit-and-confirmation.md`, decision 8). The code is
 `domain/citizen/CitizenAnswerMapping` (this table) and `CitizenApplicationMapper` (the conversion). A test holds this
 page to the table, and the table to `src/test/resources/citizen-journey/citizen-journey-fields.json`, taken from
-deed-poll-web `origin/master` at `2022503831c4a4a931a59db9931eadcde199dd30` (2026-12-07). A field added to the
-journey fails the api build until it is mapped or declared unstored here.
+deed-poll-web `origin/master` at `2022503831c4a4a931a59db9931eadcde199dd30` (2026-12-07), plus
+`legalrepresentative_text_1`, `legalrepresentative_email_1`, `legalrepresentative_address_1` and
+`consentlettertolodgeonbehalfofanadult_multiupload_1` from deed-poll-web's plan
+`docs/plans/20261213-representative-branches.md`, not yet on web master (regenerate from web master once it merges).
+A field added to the journey fails the api build until it is mapped or declared unstored here.
 
 A draft that does not map is refused `400`, naming journey fields (and `citizenship.section`) only, never a value. An
 answer key outside this table is refused too (`answers.<name>`), so the api must be deployed before a web change adds
@@ -13,7 +16,11 @@ a page. The draft's `progress` is navigation state and is not read.
 | Journey field | Case column | Rule |
 |---|---|---|
 | `journeytype_radios_1` | `type` | `Adult` becomes Adult. `Minor` is refused: the minor journey is not built. |
-| `ajyourself_radios_1` | not stored | Only "Yes, I am changing my own name" is accepted; the legal-representative and on-behalf branches have no pages yet and are refused. |
+| `ajyourself_radios_1` | not stored | Required: "Yes, I am changing my own name", "No, I am a legal representative changing a client's name" or "No, I am completing this form on behalf of someone else, who is unable to complete the form", by exact text; anything else is refused. The two latter branches require the three "Your details" answers below, and changing one's own name refuses them. No column records the branch. |
+| `consentlettertolodgeonbehalfofanadult_multiupload_1` | not stored | The on-behalf branch's consent letter. Drafts hold no documents; the list is never read and is not required. |
+| `legalrepresentative_text_1` | `representativeName` | Required on the legal-representative and on-behalf branches, trimmed, at most 100 characters; refused on changing one's own name. |
+| `legalrepresentative_email_1` | `representativeEmail` | Required on the legal-representative and on-behalf branches, trimmed, at most 256 characters, one address (the same rule as `submittersemailaddress_email_1`); refused on changing one's own name. |
+| `legalrepresentative_address_1` | `representativeAddress1`, `representativeAddress2`, `representativeTownCity`, `representativePostcode` | Required on the legal-representative and on-behalf branches, by exactly the `applicantsaddress_address_1` rule onto the representative columns; refused on changing one's own name. |
 | `ajnewname_text_1` | `newForename` | Required, trimmed. |
 | `ajnewname_text_2` | `newMiddleName` | Optional, trimmed; blank is not stored. |
 | `ajnewname_text_3` | `newSurname` | Required, trimmed. |
