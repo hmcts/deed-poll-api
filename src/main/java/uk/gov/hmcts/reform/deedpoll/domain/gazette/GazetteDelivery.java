@@ -35,17 +35,25 @@ public class GazetteDelivery {
         GazetteRequest row = reservation.request();
         GazetteRequestLedger.Claim claim = reservation.claim();
         GazetteNotify.Prepared prepared;
+        List<GeneratedGazetteSpreadsheet> files;
         try {
-            prepared = notify.prepare(row, spreadsheets.generateInputs(reservation.inputs()));
+            // Plain .xlsx, as Notify accepts only that: the hash and the stored evidence are of these bytes.
+            files = spreadsheets.generateInputs(reservation.inputs());
+            prepared = notify.prepare(row, files, reservation.inputs().stream().collect(
+                java.util.stream.Collectors.toMap(input -> input.group().key(), input -> 1, Integer::sum)));
         } catch (RuntimeException failed) {
             settle(row.id(), () -> ledger.preparationFailed(claim));
             return;
         }
         try {
-            if (!ledger.startSend(claim, prepared.evidence())) {
+            if (!ledger.startSend(claim, files)) {
                 settle(row.id(), () -> ledger.expire(row.id()));
                 return;
             }
+        } catch (GazetteRequestLedger.FilesNotStored unstored) {
+            // Rolled back: nothing was committed, so nothing is sent and the batch is released.
+            settle(row.id(), () -> ledger.preparationFailed(claim));
+            return;
         } catch (RuntimeException unknownCommit) {
             // Commit acknowledgement could have been lost. Never call Notify or erase possible send authority.
             log.warn("Gazette batch {} send authority was not confirmed; recovery required", row.id());
@@ -55,6 +63,9 @@ public class GazetteDelivery {
         try {
             receipt = notify.send(row, prepared);
         } catch (GazetteNotify.Failure failed) {
+            // The number only, never Notify's body (it can echo personalisation): without it the ledger's
+            // PROVIDER_REFUSED covers 400, 403 and 429 alike and a refusal cannot be diagnosed.
+            log.warn("Gazette batch {} was not accepted by Notify: status {}", row.id(), failed.status());
             settle(row.id(), () -> {
                 if (NotificationFailure.classify(failed.status()) == NotificationFailure.TECHNICAL) {
                     ledger.uncertain(claim);

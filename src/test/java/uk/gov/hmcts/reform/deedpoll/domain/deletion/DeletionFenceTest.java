@@ -401,8 +401,9 @@ class DeletionFenceTest extends AbstractPostgresContainerTest {
               FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
              WHERE t.tgname = 'deedpoll_deletion_fence'
             """);
-        assertThat(triggers).as("V49's twelve, V50's removed-document tombstone and V51's document deletion request")
-            .hasSize(14);
+        assertThat(triggers).as("V49's twelve, V50's removed-document tombstone, V51's document deletion "
+                + "request and V66's citizen evidence queue")
+            .hasSize(15);
         for (Map<String, Object> trigger : triggers) {
             String table = (String) trigger.get("table");
             String column = ((String) trigger.get("args")).split("\\\\000", -1)[0];

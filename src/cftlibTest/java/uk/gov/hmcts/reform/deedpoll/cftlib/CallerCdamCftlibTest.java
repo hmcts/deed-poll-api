@@ -77,7 +77,6 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
     "deedpoll.documents.staging.record-max-bytes=52428800",
     "deedpoll.documents.staging.draft-max-bytes=52428800",
     "deedpoll.documents.staging.record-expiry=PT1H",
-    "deedpoll.documents.staging.draft-expiry=PT1H",
     "deedpoll.documents.staging.cleanup-interval-ms=3600000",
     "deedpoll.documents.staging.cleanup-rows=10",
     "deedpoll.documents.staging.cleanup-bytes=52428800",

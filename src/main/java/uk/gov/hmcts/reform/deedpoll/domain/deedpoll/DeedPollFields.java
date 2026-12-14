@@ -3,6 +3,7 @@ package uk.gov.hmcts.reform.deedpoll.domain.deedpoll;
 import uk.gov.hmcts.reform.deedpoll.entity.DeedPoll;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollState;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType;
+import uk.gov.hmcts.reform.deedpoll.entity.enums.GazettePublication;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.MaritalStatus;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.MasterDecision;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.Nationality;
@@ -17,6 +18,7 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -51,6 +53,11 @@ public final class DeedPollFields {
     /** Every writable field name, mapped to the setter that writes it, coercing on the way. */
     private static final Map<String, BiConsumer<DeedPoll, Object>> WRITERS = writers();
 
+    /**
+     * Readable fields no query or sort may name; see {@link #queryableFields}.
+     */
+    private static final Set<String> NOT_QUERYABLE = Set.of("gazettePublication", "gazetteDetails");
+
     private DeedPollFields() {
     }
 
@@ -73,6 +80,19 @@ public final class DeedPollFields {
      */
     public static Set<String> readableFields() {
         return READERS.keySet();
+    }
+
+    /**
+     * The fields a query or a sort may name: the stored ones, less the Gazette choice.
+     *
+     * <p>{@code gazettePublication} has no column to order or filter by, and {@code gazetteDetails} is a
+     * working list for the sheet; the plan makes neither queryable, and the ready list stays
+     * {@code publishToLondonGazette = true}, a column.
+     */
+    public static Set<String> queryableFields() {
+        Set<String> queryable = new LinkedHashSet<>(READERS.keySet());
+        queryable.removeAll(NOT_QUERYABLE);
+        return Collections.unmodifiableSet(queryable);
     }
 
     /** Whether a name is one a patch may set -- what "strips unknown keys" means here. */
@@ -253,6 +273,11 @@ public final class DeedPollFields {
         readers.put("dateDecisionDirectionsReceived", DeedPoll::getDateDecisionDirectionsReceived);
         readers.put("referralNotes", DeedPoll::getReferralNotes);
         readers.put("publishToLondonGazette", DeedPoll::isPublishToLondonGazette);
+        // Derived from two columns and written back to both. gazetteCustomised is deliberately not a field of its
+        // own: the choice is one fact, and a second name for half of it could be patched to disagree with it.
+        readers.put("gazettePublication", record -> GazettePublication.of(
+            record.isPublishToLondonGazette(), record.isGazetteCustomised()));
+        readers.put("gazetteDetails", DeedPoll::getGazetteDetails);
 
         // Readable but deliberately not writable, like state: it is a read-model of the referral table
         // maintained by the referral state machine, so a caller that could patch it could tell the case
@@ -266,6 +291,11 @@ public final class DeedPollFields {
         // and because CaseSort admits a name only if it is here -- it is the order the "awaiting confirmation"
         // tab is asked for. Not on a form tab and therefore not queryable: the tab is how it is asked about.
         readers.put("awaitingConfirmationSince", DeedPoll::getAwaitingConfirmationSince);
+
+        // The third read-model of the referral table, unwritable for the same reason: a caller who could patch it
+        // could tell the Gazette list a Master directed changes when none did. Readable because it is a stored
+        // column and the case responses publish it. Not on a form tab, so not queryable.
+        readers.put("publicationChangesDirected", DeedPoll::isPublicationChangesDirected);
 
         // --- Return / refund ---
         readers.put("returnReason", DeedPoll::getReturnReason);
@@ -364,6 +394,15 @@ public final class DeedPollFields {
         writers.put("dateDecisionDirectionsReceived", (e, v) -> e.setDateDecisionDirectionsReceived(dateTime(v)));
         writers.put("referralNotes", (e, v) -> e.setReferralNotes(str(v)));
         writers.put("publishToLondonGazette", (e, v) -> e.setPublishToLondonGazette(Boolean.TRUE.equals(bool(v))));
+        writers.put("gazettePublication", (e, v) -> {
+            GazettePublication choice = enumOf(GazettePublication.class, v);
+            // Null is refused by the schema (the choice always has a value); a null reaching here changes nothing.
+            if (choice != null) {
+                e.setPublishToLondonGazette(choice.publishes());
+                e.setGazetteCustomised(choice.customises());
+            }
+        });
+        writers.put("gazetteDetails", (e, v) -> e.setGazetteDetails(intArray(v)));
 
         // --- Return / refund ---
         writers.put("returnReason", (e, v) -> e.setReturnReason(str(v)));

@@ -228,6 +228,7 @@ refusals. Each refusal is a `DeletionConflictError` carrying a `DeletionRefusal`
 | `STALE_CONFIRMATION` | the case's `lastChangedOn`, to the millisecond, is not the one the Delivery Manager reviewed: the later of its `modifiedOn` and its newest audited write (a note, witness, document, referral or email; reads excluded), read in its own statement after the case lock (`repository/CaseLastChanged`). It is a time comparison, and two windows are left open on purpose (*The stale check's window*, below) |
 | `RETAINED_PERMANENTLY` | `retainPermanently` is set |
 | `GAZETTE_EVIDENCE` | Gazette notice batch membership or request evidence |
+| `CITIZEN_EVIDENCE_UNRESOLVED` | a citizen's uploaded file is queued for the case or being attached (a draft stage `Queued` or `Promoting`), or its queue row is not `Attached` (`docs/CITIZEN-DOCUMENTS.md`); asked before the retained-bytes guards, which a queued file would also meet |
 | `RETAINED_DEED_PAYLOAD`, `RETAINED_STAGED_UPLOADS` | the existing retained-bytes guards |
 | `DOCUMENT_STORAGE_UNRESOLVED` | a document `UploadPending`, `Uploaded`, `AttachUncertain`, or `UploadUncertain` with a send left |
 | `DOCUMENT_DELETION_UNRESOLVED` | a member of staff's permanent document deletion (V51, `docs/DOCUMENT-DELETION.md`) is `InProgress` or `NeedsAttention` (*Permanently deleted documents*, below) |

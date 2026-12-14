@@ -207,6 +207,32 @@ class DeletionFinalisationTest extends AbstractPostgresContainerTest {
     }
 
     @Test
+    @DisplayName("finalisation clears a citizen draft's link to the case and leaves the draft")
+    void clearsDraftLink() {
+        String id = populated(false);
+        UUID draft = UUID.randomUUID();
+        UUID other = UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO deedpoll_citizen_application (id, owner_uid, expires_at, deed_poll_id)
+            VALUES (?, 'finalisation-citizen', now() + interval '1 day', ?::uuid),
+                   (?, 'finalisation-citizen', now() + interval '1 day', ?::uuid)
+            """, draft, id, other, UUID.randomUUID());
+        try {
+            admit(id, "DUPLICATE");
+
+            assertThat(process()).hasValueSatisfying(
+                made -> assertThat(made.status()).isEqualTo(DeletionStatus.Completed));
+
+            assertThat(jdbc.queryForObject("SELECT deed_poll_id FROM deedpoll_citizen_application WHERE id = ?",
+                                           UUID.class, draft)).isNull();
+            assertThat(jdbc.queryForObject("SELECT deed_poll_id FROM deedpoll_citizen_application WHERE id = ?",
+                                           UUID.class, other)).as("another case's link is kept").isNotNull();
+        } finally {
+            jdbc.update("DELETE FROM deedpoll_citizen_application WHERE owner_uid = 'finalisation-citizen'");
+        }
+    }
+
+    @Test
     @DisplayName("a linked case completes only after Retain and Dispose, with the SDK's copy gone")
     void linked() throws IOException {
         String id = populated(false);

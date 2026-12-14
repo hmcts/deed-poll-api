@@ -61,12 +61,12 @@ class WriteEndpointAuditCoverageTest {
     }
 
     @Test
-    @DisplayName("all 39 current write mappings are classified, 35 audited and 4 exempt")
+    @DisplayName("all 41 current write mappings are classified, 37 audited and 4 exempt")
     void theCurrentMappingsAreCounted() {
         Map<String, Write> writes = staffWrites();
 
-        assertThat(writes).hasSize(39);
-        assertThat(writes.values()).filteredOn(write -> write.action() != null).hasSize(35);
+        assertThat(writes).hasSize(41);
+        assertThat(writes.values()).filteredOn(write -> write.action() != null).hasSize(37);
         assertThat(writes.keySet()).containsAll(EXEMPT);
     }
 
