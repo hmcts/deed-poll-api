@@ -135,8 +135,19 @@ once GOV.UK Pay reports that payment ended unpaid. Without a key nothing is aske
 key is configured. Each run ends with one WARN giving how many expired, never-submitted drafts are kept because their
 payment succeeded. That WARN is the signal to run the query below. It is not an alert design.
 
-`deedpoll_citizen_payment` has no foreign key to the draft. A draft deleted by its citizen or by application deletion
-therefore leaves its payments behind. The row holds no answer content: the owner `uid`, the draft id, the random
+**The citizen's own delete honours the same rule** (plan 20261214, decision 5). `DELETE /citizen/applications/{id}`
+(`CitizenDraftService.delete`) runs outside any transaction and, after the owner-scoped 404 check, abandons stale claims
+and then, if the draft's latest payment has a GOV.UK Pay id and has not ended unpaid, asks GOV.UK Pay once for it. It
+records the answer only when `answeredBy` matches the stored id and reference, as `ExpiredDraftPayments` does. Then, in one
+short transaction, it locks the draft `FOR UPDATE` and deletes it `AND NOT HOLDS_MONEY`. That condition is asked again
+after the lock, because a payment claim holds the draft `FOR SHARE`, so a claim that commits while the delete waits is
+seen. A draft that still holds money is a 409 `HOLDS_PAYMENT` ("This application has a payment and cannot be deleted"),
+with nothing changed and nothing audited. A read that fails, a mismatched answer or no key configured all leave the
+stored status, and so they refuse: a delete never follows a failed read, and there is no 503. The list's `deletable` is
+the same `HOLDS_MONEY` expression on stored statuses only, so it is a hint and the delete can still refuse.
+
+`deedpoll_citizen_payment` has no foreign key to the draft. A draft deleted by its citizen (only once no payment holds
+money) or by application deletion therefore leaves its payments behind. The row holds no answer content: the owner `uid`, the draft id, the random
 reference, the GOV.UK Pay id, the frozen amount and the status last seen.
 
 **A payment does not extend its draft.** A draft whose payment succeeds after, or shortly before, its `expires_at` is
@@ -148,8 +159,9 @@ refund, or the application taken another way), not by the citizen.
 
 ```sql
 -- Payments GOV.UK Pay was last seen to report successful, for which no submission records the payment.
--- draft_deleted = true: the citizen deleted the draft, or (after a submit) a Delivery Manager deleted the case,
--- whose submission row went with it (V62, ON DELETE CASCADE).
+-- draft_deleted = true: the citizen deleted the draft (before plan 20261214 a paid draft could be deleted; since, only
+-- a draft whose payment had ended unpaid), or (after a submit) a Delivery Manager deleted the case, whose submission
+-- row went with it (V62, ON DELETE CASCADE).
 SELECT p.id,
        right(p.govuk_payment_id, 4) AS payment_last_four,
        p.reference,                  -- search GOV.UK Pay's admin tool by this

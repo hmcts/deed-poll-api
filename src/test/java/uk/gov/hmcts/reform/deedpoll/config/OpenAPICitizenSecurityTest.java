@@ -81,6 +81,72 @@ class OpenAPICitizenSecurityTest extends AbstractPostgresContainerTest {
     }
 
     @Test
+    @DisplayName("the list publishes include, its 400 and the dashboard's properties; delete publishes HOLDS_PAYMENT")
+    void dashboardContractIsPublished() throws Exception {
+        JsonNode document = document();
+        JsonNode list = document.path("paths").path("/citizen/applications").path("get");
+        JsonNode include = null;
+        for (JsonNode parameter : list.path("parameters")) {
+            if ("include".equals(parameter.path("name").asText())) {
+                include = parameter;
+            }
+        }
+        assertThat(include).as("include is published").isNotNull();
+        assertThat(include.path("in").asText()).isEqualTo("query");
+        assertThat(include.path("required").asBoolean(false)).isFalse();
+        assertThat(include.path("schema").path("enum").toString()).isEqualTo("[\"submitted\"]");
+        assertThat(list.path("responses").has("400")).isTrue();
+        assertThat(list.path("description").asText()).contains("at most 100");
+
+        JsonNode summary = document.path("components").path("schemas").path("ApplicationSummaryResponse");
+        List<String> properties = new ArrayList<>();
+        summary.path("properties").fieldNames().forEachRemaining(properties::add);
+        assertThat(properties).containsExactlyInAnyOrder("id", "kind", "title", "status", "action", "started_at",
+            "updated_at", "expires_at", "submitted_at", "reference", "deletable", "paid");
+        for (String nullable : List.of("kind", "title", "started_at", "updated_at", "expires_at", "submitted_at",
+            "reference")) {
+            assertThat(nullable(summary.path("properties").path(nullable))).as(nullable + " is nullable").isTrue();
+        }
+        for (String required : List.of("id", "status", "action", "deletable", "paid")) {
+            assertThat(nullable(summary.path("properties").path(required))).as(required + " is never null")
+                .isFalse();
+        }
+        List<String> statuses = new ArrayList<>();
+        summary.path("properties").path("status").path("enum").forEach(value -> statuses.add(value.asText()));
+        assertThat(statuses).containsExactly(java.util.Arrays.stream(
+            uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenApplicationStatus.values()).map(Enum::name)
+            .toArray(String[]::new));
+        assertThat(summary.path("properties").path("action").path("enum").toString())
+            .isEqualTo("[\"CONTINUE\",\"NONE\"]");
+
+        JsonNode delete = document.path("paths").path("/citizen/applications/{id}").path("delete");
+        for (String code : List.of("204", "404", "409")) {
+            assertThat(delete.path("responses").has(code)).as("delete publishes " + code).isTrue();
+        }
+        assertThat(delete.path("responses").has("503")).as("a failed GOV.UK Pay read is the 409").isFalse();
+        JsonNode conflict = delete.path("responses").path("409");
+        assertThat(conflict.path("description").asText()).contains("HOLDS_PAYMENT");
+        assertThat(conflict.toString()).contains("#/components/schemas/DraftError");
+        assertThat(document.path("components").path("schemas").path("DraftError").path("properties").path("code")
+            .path("enum").toString()).contains("HOLDS_PAYMENT");
+    }
+
+    /**
+     * OpenAPI 3.1 states null as a member of the type array; 3.0 as {@code nullable}.
+     */
+    private static boolean nullable(JsonNode schema) {
+        if (schema.path("nullable").asBoolean(false)) {
+            return true;
+        }
+        for (JsonNode type : schema.path("type")) {
+            if ("null".equals(type.asText())) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Test
     @DisplayName("no staff operation takes the citizen's credentials")
     void staffOperationsDoNot() throws Exception {
         for (Map.Entry<String, JsonNode> path : document().path("paths").properties()) {

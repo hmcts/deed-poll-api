@@ -177,8 +177,8 @@ git diff --check
 - [x] Postgres race test: a payment claim committed between the refresh and the delete makes the delete refuse.
 
 ### Task 4: Spec and docs
-- [ ] OpenAPI per decision 7; the citizen spec test (or the one that lists the published citizen paths) updated.
-- [ ] `CLAUDE.md` (`/citizen/**` section: the list's `include`, the status enum, the delete rule), `docs/CITIZEN-PAYMENT.md`
+- [x] OpenAPI per decision 7; the citizen spec test (or the one that lists the published citizen paths) updated.
+- [x] `CLAUDE.md` (`/citizen/**` section: the list's `include`, the status enum, the delete rule), `docs/CITIZEN-PAYMENT.md`
   ("Money taken never loses its draft" now covers the citizen's own delete), and a short `docs/CITIZEN-DASHBOARD.md`: the
   wire contract, the status table, what web (phase 3b) must do, and the deploy order (this api first; web's resume keeps
   working because the default list is unchanged).
