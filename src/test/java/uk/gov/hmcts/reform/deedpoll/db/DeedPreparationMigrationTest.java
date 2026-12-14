@@ -76,7 +76,8 @@ class DeedPreparationMigrationTest extends AbstractPostgresContainerTest {
 
     @Test
     void refusesWrongChecksumEvenWithCorrectSize() {
-        assertThatThrownBy(() -> payload("0".repeat(64))).isInstanceOf(DataAccessException.class);
+        String wrongChecksum = "0".repeat(64);
+        assertThatThrownBy(() -> payload(wrongChecksum)).isInstanceOf(DataAccessException.class);
     }
 
     private void reservation(String documentId, String template) {

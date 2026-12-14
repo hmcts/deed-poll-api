@@ -96,9 +96,9 @@ class DocumentStorageStatesTest {
             UploadedFile.of("%PDF".getBytes(StandardCharsets.UTF_8), "birth.pdf", "application/pdf"),
             Optional.empty(), Optional.empty());
 
-        assertThatThrownBy(() -> new DocumentStorageStates(deedPolls, documents,
-            null, uploadAudit, cases).claim(upload, AuditActor.system())).isInstanceOf(
-            NotFoundError.class);
+        var statesWithoutPayloads = new DocumentStorageStates(deedPolls, documents, null, uploadAudit, cases);
+        AuditActor actor = AuditActor.system();
+        assertThatThrownBy(() -> statesWithoutPayloads.claim(upload, actor)).isInstanceOf(NotFoundError.class);
 
         verifyNoInteractions(uploadAudit);
     }
@@ -170,7 +170,8 @@ class DocumentStorageStatesTest {
     @Test
     @DisplayName("a move whose case has gone is the document's 404, and the document is never locked")
     void moveOnAGoneCase() {
-        assertThatThrownBy(() -> states.attached(claim("document-1"))).isInstanceOf(NotFoundError.class);
+        var claimed = claim("document-1");
+        assertThatThrownBy(() -> states.attached(claimed)).isInstanceOf(NotFoundError.class);
         verify(documents, never())
             .findUnfencedByIdAndDeedPollIdForUpdate("document-1", RECORD);
     }

@@ -53,12 +53,14 @@ class StagingPolicyTest {
 
     @Test
     void everyActivationLimitIsRequired() {
+        Duration oneHour = Duration.ofHours(1);
+        Duration oneSecond = Duration.ofSeconds(1);
         for (int missing = 0; missing < 10; missing++) {
             int field = missing;
             assertThatThrownBy(() -> new StagingPolicy(true, field == 0 ? 0 : 100, field == 1 ? 0 : 2,
-                field == 2 ? 0 : 100, field == 3 ? 0 : 100, field == 4 ? null : Duration.ofHours(1),
-                field == 5 ? Duration.ZERO : Duration.ofHours(1), field == 6 ? 0 : 100,
-                field == 7 ? 0 : 2, field == 8 ? 0 : 26214400, field == 9 ? null : Duration.ofSeconds(1)))
+                field == 2 ? 0 : 100, field == 3 ? 0 : 100, field == 4 ? null : oneHour,
+                field == 5 ? Duration.ZERO : oneHour, field == 6 ? 0 : 100,
+                field == 7 ? 0 : 2, field == 8 ? 0 : 26214400, field == 9 ? null : oneSecond))
                 .isInstanceOf(IllegalArgumentException.class);
         }
     }
@@ -66,20 +68,20 @@ class StagingPolicyTest {
     @Test
     void ownerSpecificCeilingsAndMetadataValidation() {
         var draft = new StageOwner(StageOwner.Kind.DRAFT, "draft", "subject");
-        var record = new StageOwner(StageOwner.Kind.RECORD, "case", "subject");
+        var caseOwner = new StageOwner(StageOwner.Kind.RECORD, "case", "subject");
         var policy = policy(3, 30000000, 2);
         byte[] bytes = uk.gov.hmcts.reform.deedpoll.support.DocumentFixtures.paddedPdf(7340033);
-        assertThatThrownBy(() -> policy.validate(draft, UploadedFile.of(bytes, "file.pdf", "application/pdf")))
-            .isInstanceOf(ConflictError.class);
-        policy.validate(record, UploadedFile.of(bytes, "file.pdf", "application/pdf"));
+        UploadedFile upload = UploadedFile.of(bytes, "file.pdf", "application/pdf");
+        assertThatThrownBy(() -> policy.validate(draft, upload)).isInstanceOf(ConflictError.class);
+        policy.validate(caseOwner, upload);
         assertThat(policy.maxFiles(draft)).isEqualTo(10);
-        assertThat(policy.maxFiles(record)).isEqualTo(3);
+        assertThat(policy.maxFiles(caseOwner)).isEqualTo(3);
         assertThat(policy.expiry(draft)).isEqualTo(Duration.ofHours(2));
         for (UploadedFile invalid : new UploadedFile[]{UploadedFile.of(new byte[0], "a.pdf", "application/pdf"),
             new UploadedFile(new byte[1], "a.pdf", "application/pdf", 2),
             UploadedFile.of(new byte[1], "../a.pdf", "application/pdf"),
             UploadedFile.of(new byte[1], "a.pdf", "application/x-executable")}) {
-            assertThatThrownBy(() -> policy.validate(record, invalid)).isInstanceOf(ConflictError.class);
+            assertThatThrownBy(() -> policy.validate(caseOwner, invalid)).isInstanceOf(ConflictError.class);
         }
         assertThatThrownBy(() -> new StageOwner(StageOwner.Kind.DRAFT, "draft", ""))
             .isInstanceOf(IllegalArgumentException.class);

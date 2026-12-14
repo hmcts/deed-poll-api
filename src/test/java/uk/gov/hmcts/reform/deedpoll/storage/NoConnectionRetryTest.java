@@ -27,7 +27,9 @@ class NoConnectionRetryTest {
     @Test
     @DisplayName("any other transport fails startup rather than passing through")
     void refusesAnotherTransport() {
-        assertThatThrownBy(() -> new NoConnectionRetry().enrich((Client) new Client.Default(null, null)))
+        var retryConfiguration = new NoConnectionRetry();
+        Client unsupported = new Client.Default(null, null);
+        assertThatThrownBy(() -> retryConfiguration.enrich(unsupported))
             .isInstanceOf(IllegalStateException.class)
             .hasMessageContaining("OkHttp");
     }

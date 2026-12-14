@@ -29,7 +29,7 @@ class PreparedDeedTest {
     void diagnosticTextContainsNoIdentifierNameChecksumOrBytes() {
         var prepared = new PreparedDeed("private-id", DeedTemplate.ADULT, "private-name.docx",
             "application/private", 123, "private-checksum");
-        assertThat(prepared.toString()).isEqualTo("PreparedDeed[template=ADULT, sizeBytes=123]");
+        assertThat(prepared).hasToString("PreparedDeed[template=ADULT, sizeBytes=123]");
     }
 
     @Test
@@ -42,7 +42,8 @@ class PreparedDeedTest {
     @Test
     void unsetCapacityRefusesBeforeTouchingTheDatabase() {
         var jdbc = mock(org.springframework.jdbc.core.JdbcTemplate.class);
-        assertThatThrownBy(() -> new StagedPayloads(jdbc, 0).retain("id", new byte[]{1}))
+        var stagedPayloads = new StagedPayloads(jdbc, 0);
+        assertThatThrownBy(() -> stagedPayloads.retain("id", new byte[]{1}))
             .isInstanceOf(ConflictError.class);
         verifyNoInteractions(jdbc);
     }
