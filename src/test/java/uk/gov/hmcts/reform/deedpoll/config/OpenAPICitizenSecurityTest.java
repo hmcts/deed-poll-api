@@ -187,7 +187,7 @@ class OpenAPICitizenSecurityTest extends AbstractPostgresContainerTest {
     }
 
     @Test
-    @DisplayName("the citizen upload publishes its multipart body, the two field names and a required key")
+    @DisplayName("the citizen upload publishes its multipart body, the field names and a required key")
     void citizenUploadBodyIsPublished() throws Exception {
         JsonNode upload = document().path("paths").path("/citizen/applications/{id}/documents").path("post");
         JsonNode form = upload.path("requestBody").path("content").path("multipart/form-data").path("schema");

@@ -40,12 +40,16 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 
-/** A citizen's draft stages (plan 20261214-citizen-5a, Task 1): their limits, their expiry and V66's schema. */
+/**
+ * A citizen's draft stages (plan 20261214-citizen-5a, Task 1): their limits, their expiry and V66's schema, widened by
+ * V67 to the minor's consent letter (plan 20261214-citizen-minor-journey, Task 1).
+ */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties = "deedpoll.documents.staging.max-total-bytes=10485760")
 class DraftStagingTest extends AbstractPostgresContainerTest {
     private static final EvidenceField SUPPORTING = EvidenceField.SUPPORTING_DOCUMENTS;
     private static final EvidenceField CONSENT = EvidenceField.CONSENT_LETTER;
+    private static final EvidenceField MINOR = EvidenceField.MINOR_CONSENT_LETTER;
     private static final int SIZE = 3;
 
     @Autowired
@@ -327,6 +331,58 @@ class DraftStagingTest extends AbstractPostgresContainerTest {
         assertThat(EvidenceField.of("ajuploadsupporting_multiupload_1")).contains(SUPPORTING);
         assertThat(EvidenceField.of("consentlettertolodgeonbehalfofanadult_multiupload_1")).contains(CONSENT);
         assertThat(EvidenceField.of("ajuploadsupporting_multiupload_2")).isEmpty();
+    }
+
+    @Test
+    void theFieldCheckAdmitsEveryEvidenceFieldAndRefusesAnotherName() {
+        var staging = staging(policy(1000, 1000, 1000), 1000);
+        var draft = draft("citizen-every-field");
+        for (EvidenceField each : EvidenceField.values()) {
+            var receipt = admit(staging, draft, each);
+            assertThat(field(receipt.id())).isEqualTo(each.wireName());
+        }
+        var stage = admit(staging, draft, SUPPORTING);
+        assertRefusedUpdate("UPDATE deedpoll_ownedstage SET field = 'minorsconsentletter_multiupload_2' WHERE id = ?",
+            stage.id());
+        assertThat(field(stage.id())).isEqualTo(SUPPORTING.wireName());
+    }
+
+    @Test
+    void everyEvidenceFieldsTypeIsSeededByAMigration() throws Exception {
+        // Asserted against the migrations' text: other tests in this database clear the document types.
+        var resolver = new org.springframework.core.io.support.PathMatchingResourcePatternResolver();
+        StringBuilder seeds = new StringBuilder();
+        for (var resource : resolver.getResources("classpath:db/migration/V*.sql")) {
+            seeds.append(resource.getContentAsString(java.nio.charset.StandardCharsets.UTF_8));
+        }
+        for (EvidenceField each : EvidenceField.values()) {
+            assertThat(seeds.toString()).as(each.name()).contains("'" + each.documentTypeId() + "'");
+        }
+        assertThat(migration("V47__more_supporting_document_types.sql"))
+            .contains(MINOR.documentTypeId()).contains("Minors Consent Letter (16-17 years)");
+        assertThat(EvidenceField.of("minorsconsentletter_multiupload_1")).contains(MINOR);
+    }
+
+    @Test
+    void submitsQueueFilesEachFieldUnderItsOwnType() {
+        var staging = staging(policy(1000, 1000, 1000), 1000);
+        var draft = draft("citizen-queue-types");
+        String caseId = newCase();
+        Map<String, EvidenceField> byStage = new java.util.HashMap<>();
+        for (EvidenceField each : EvidenceField.values()) {
+            byStage.put(admit(staging, draft, each).id(), each);
+        }
+        var repository = new uk.gov.hmcts.reform.deedpoll.repository.CitizenEvidenceRepository(jdbc);
+        Integer queued = new TransactionTemplate(transactions).execute(status ->
+            repository.queue(UUID.fromString(draft.id()), draft.subject(), caseId));
+        assertThat(queued).isEqualTo(EvidenceField.values().length);
+        byStage.forEach((stageId, each) -> {
+            assertThat(state(stageId)).isEqualTo("Queued");
+            assertThat(jdbc.queryForObject("SELECT \"documentTypeId\" FROM deedpoll_ownedstage WHERE id = ?",
+                String.class, stageId)).as(each.name()).isEqualTo(each.documentTypeId());
+        });
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_citizen_evidence WHERE case_id = ?",
+            Long.class, caseId)).isEqualTo(EvidenceField.values().length);
     }
 
     private static String migration(String name) throws java.io.IOException {

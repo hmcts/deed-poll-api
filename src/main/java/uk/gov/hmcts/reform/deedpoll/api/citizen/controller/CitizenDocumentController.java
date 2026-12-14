@@ -52,7 +52,8 @@ public class CitizenDocumentController {
 
     @Operation(operationId = "uploadCitizenDocument", summary = "Upload one file to a draft",
         description = "Multipart: one file part (file) and one field part naming the upload question, "
-            + "ajuploadsupporting_multiupload_1 or consentlettertolodgeonbehalfofanadult_multiupload_1. The "
+            + "ajuploadsupporting_multiupload_1, consentlettertolodgeonbehalfofanadult_multiupload_1 or "
+            + "minorsconsentletter_multiupload_1. The "
             + "Idempotency-Key header (a UUID, one per file) makes a retry safe: the same key and the same file again "
             + "answers 200 with the same body and stores nothing; the same key with another file is 409 "
             + "OPERATION_REUSED. PDF, JPEG, PNG, TIFF and DOCX only, at most 7 MB, checked before anything is stored. "

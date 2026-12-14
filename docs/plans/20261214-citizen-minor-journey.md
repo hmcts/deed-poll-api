@@ -257,20 +257,23 @@ git diff --check
 ## Implementation Steps
 
 ### Task 1: The minor's consent letter as a third evidence field
-- [ ] The migration (decision 15): `V{next}__minor_consent_letter_field.sql` replaces
+- [x] The migration (decision 15): `V{next}__minor_consent_letter_field.sql` replaces
   `deedpoll_ownedstage_field_check` with the three names, with a header comment naming this plan and a rollback note.
-- [ ] `EvidenceField`: `MINOR_CONSENT_LETTER` (decision 7); its javadoc says three pages and names the new migration's
+- [x] `EvidenceField`: `MINOR_CONSENT_LETTER` (decision 7); its javadoc says three pages and names the new migration's
   CHECK instead of "V66's CHECK holds the same two names".
-- [ ] `CitizenEvidenceRepository.queue`: build the `CASE field WHEN … THEN …` from `EvidenceField.values()` (bind
+- [x] `CitizenEvidenceRepository.queue`: build the `CASE field WHEN … THEN …` from `EvidenceField.values()` (bind
   parameters, never concatenated values), so a field can never be queued with a null type (V66's shape CHECK would
   then fail the whole submit).
-- [ ] `CitizenDocumentController`'s upload description names the three fields.
-- [ ] Tests: `DraftStagingTest` (Postgres): the CHECK admits every `EvidenceField.wireName()` and refuses another
+- [x] `CitizenDocumentController`'s upload description names the three fields.
+- [x] Tests: `DraftStagingTest` (Postgres): the CHECK admits every `EvidenceField.wireName()` and refuses another
   name; every `EvidenceField.documentTypeId()` is a row of `deedpoll_supportingdocumenttype` after migration.
   `CitizenDocumentControllerTest`: a file uploaded under `minorsconsentletter_multiupload_1` is 201 and listed with
   that field. A queue test (in `CitizenSubmitEvidenceTest` or beside the repository) shows a minor letter's stage
   queued with type `84a9c547-…`. `OpenAPICitizenSecurityTest`'s enum assertion already follows `EvidenceField`;
   reword its DisplayName ("the field names").
+  Done as: V67 (the next free number); the queue test is `DraftStagingTest.submitsQueueFilesEachFieldUnderItsOwnType`,
+  calling `CitizenEvidenceRepository.queue` against Postgres; the type check reads the migrations' text, because other
+  tests in that database clear the document types; `SdkMigrationOrderTest` now expects V1 to V67.
 
 ### Task 2: Map the minor journey
 - [ ] `CitizenAnswerMapping`: an entry for each of the 21 minor fields (`parentsdetails_text_5`, `_text_6`, `_text_4`,
