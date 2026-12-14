@@ -42,6 +42,17 @@ import java.util.UUID;
 @Slf4j
 @Service
 public class OwnedStaging {
+
+    private static final String STAGED = "Staged";
+    private static final String CONSUMED = "Consumed";
+
+    private static final String INSERT_STAGE_SQL = """
+        INSERT INTO deedpoll_ownedstage
+            (id, "ownerKind", "ownerId", subject, "operationId", "originalName", "mimeType", "sizeBytes",
+             checksum, "createdOn", "expiresOn", state)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Staged')
+        """;
+
     private final JdbcTemplate jdbc;
     private final TransactionTemplate transaction;
     private final StagingPolicy policy;
@@ -136,15 +147,10 @@ public class OwnedStaging {
             String checksum = payloads.retain(id, file.content());
             Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
             Instant expiry = now.plus(policy.expiry(owner));
-            jdbc.update("""
-                INSERT INTO deedpoll_ownedstage
-                    (id, "ownerKind", "ownerId", subject, "operationId", "originalName", "mimeType", "sizeBytes",
-                     checksum, "createdOn", "expiresOn", state)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Staged')
-                """, id, owner.kind().name(), owner.id(), owner.subject(), operation,
+            jdbc.update(INSERT_STAGE_SQL, id, owner.kind().name(), owner.id(), owner.subject(), operation,
                 file.originalName(), file.mimeType(),
                 file.size(), checksum, Timestamp.from(now), Timestamp.from(expiry));
-            return new Receipt(id, expiry, "Staged");
+            return new Receipt(id, expiry, STAGED);
         });
     }
 
@@ -155,7 +161,7 @@ public class OwnedStaging {
             throw missing();
         }
         Stage stage = transaction.execute(status -> reserve(owner, stageId, caseId, typeId));
-        if (stage.state().equals("Consumed")) {
+        if (stage.state().equals(CONSUMED)) {
             return stage.documentId();
         }
         List<byte[]> retained = jdbc.query("SELECT content FROM deedpoll_stagedpayload WHERE id = ?",
@@ -163,7 +169,7 @@ public class OwnedStaging {
         if (retained.isEmpty()) {
             // Another replica may have completed read-back between reservation and this read.
             Stage current = transaction.execute(status -> lock(owner, stageId));
-            if (current.state().equals("Consumed")) {
+            if (current.state().equals(CONSUMED)) {
                 return current.documentId();
             }
             throw conflict();
@@ -180,8 +186,8 @@ public class OwnedStaging {
     private Stage reserve(StageOwner owner, String id, String caseId, String typeId) {
         cases.lockUnfencedForDeedPreparation(caseId).orElseThrow(OwnedStaging::missing);
         Stage stage = lock(owner, id);
-        if (!stage.state().equals("Staged")) {
-            if ((stage.state().equals("Promoting") || stage.state().equals("Consumed"))
+        if (!stage.state().equals(STAGED)) {
+            if ((stage.state().equals("Promoting") || stage.state().equals(CONSUMED))
                 && caseId.equals(stage.caseId()) && Objects.equals(typeId, stage.typeId())) {
                 return stage;
             }
@@ -241,7 +247,7 @@ public class OwnedStaging {
             if (stage.state().equals("Removed") || stage.state().equals("Expired")) {
                 return;
             }
-            if (!stage.state().equals("Staged")) {
+            if (!stage.state().equals(STAGED)) {
                 throw conflict();
             }
             discard(id, "Removed");
@@ -283,7 +289,7 @@ public class OwnedStaging {
                 }
                 log.warn("Staging expiry stopped after {} rows and {} bytes: {}",
                     rows, bytes, budgetReached.getClass().getSimpleName());
-                break;
+                return rows;
             }
             if (removed == null) {
                 break;
