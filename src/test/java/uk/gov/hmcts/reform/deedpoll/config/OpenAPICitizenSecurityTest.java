@@ -102,7 +102,7 @@ class OpenAPICitizenSecurityTest extends AbstractPostgresContainerTest {
         List<String> properties = new ArrayList<>();
         summary.path("properties").fieldNames().forEachRemaining(properties::add);
         assertThat(properties).containsExactlyInAnyOrder("id", "kind", "title", "status", "action", "started_at",
-            "updated_at", "expires_at", "submitted_at", "reference", "deletable", "paid");
+            "updated_at", "expires_at", "submitted_at", "reference", "deletable", "paid", "next_step");
         for (String nullable : List.of("kind", "title", "started_at", "updated_at", "expires_at", "submitted_at",
             "reference")) {
             assertThat(nullable(summary.path("properties").path(nullable))).as(nullable + " is nullable").isTrue();
@@ -111,6 +111,22 @@ class OpenAPICitizenSecurityTest extends AbstractPostgresContainerTest {
             assertThat(nullable(summary.path("properties").path(required))).as(required + " is never null")
                 .isFalse();
         }
+        JsonNode nextStep = summary.path("properties").path("next_step");
+        assertThat(nullable(nextStep) || nextStep.toString().contains("\"null\""))
+            .as("next_step is nullable: " + nextStep).isTrue();
+        assertThat(nextStep.toString()).contains("#/components/schemas/CitizenNextStep");
+        assertThat(summary.path("required").toString()).doesNotContain("next_step");
+        JsonNode step = document.path("components").path("schemas").path("CitizenNextStep");
+        List<String> stepProperties = new ArrayList<>();
+        step.path("properties").fieldNames().forEachRemaining(stepProperties::add);
+        assertThat(stepProperties).as("no count, percentile or date").containsExactlyInAnyOrder("usual_days",
+            "longer_than_usual");
+        assertThat(step.path("required").toString()).contains("usual_days").contains("longer_than_usual");
+        assertThat(step.path("properties").path("usual_days").path("description").asText()).contains("rounded up");
+        assertThat(step.path("properties").path("usual_days").path("minimum").asInt()).isEqualTo(1);
+        assertThat(step.path("properties").path("longer_than_usual").path("description").asText())
+            .contains("usual_days");
+        assertThat(step.toString().toLowerCase(Locale.ROOT)).doesNotContain("count");
         List<String> statuses = new ArrayList<>();
         summary.path("properties").path("status").path("enum").forEach(value -> statuses.add(value.asText()));
         assertThat(statuses).containsExactly(java.util.Arrays.stream(

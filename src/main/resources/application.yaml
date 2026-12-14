@@ -311,6 +311,11 @@ deedpoll:
   # Empty is local only when CLUSTER_NAME is absent. Deployed filesystem storage uses a strict allowlist.
   environment-name: ${ENVIRONMENT_NAME:}
   citizen:
+    # How long a citizen's next step usually takes (StageTimings, plan 20261214-citizen-4a): a step's 90-day median is
+    # shown only once at least this many intervals ended in the window. 1 to 10000; start-up fails outside that. Not
+    # set in the chart.
+    timing:
+      min-intervals: ${CITIZEN_TIMING_MIN_INTERVALS:20}
     # The payment gate a citizen's submit asks (PaymentGate; PaymentGateChoice, plan 20261208 decision 8). True selects
     # a NON-PRODUCTION stand-in: the chart sets it false everywhere, and DeploymentChartConformanceTest fails the
     # build if a values file changes that. Never set it in prod. Otherwise a GOV.UK Pay key (deedpoll.govuk-pay.api-key

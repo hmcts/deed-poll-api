@@ -12,18 +12,27 @@ import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import uk.gov.hmcts.reform.deedpoll.auth.StubIdam;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.StandInPaymentGate;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.StandInPayments;
+import uk.gov.hmcts.reform.deedpoll.domain.mi.StageInterval;
+import uk.gov.hmcts.reform.deedpoll.domain.mi.StageTimings;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -40,10 +49,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 class CitizenDashboardListTest extends CitizenSubmitTestBase {
 
     private static final String SUBMITTED = PATH + "?include=submitted";
+    private static final LocalDate TODAY = LocalDate.of(2026, 12, 14);
 
     /** Every property a dashboard line has, and nothing else. */
     private static final Set<String> LINE_KEYS = Set.of("id", "kind", "title", "status", "action", "started_at",
-        "updated_at", "expires_at", "submitted_at", "reference", "deletable", "paid");
+        "updated_at", "expires_at", "submitted_at", "reference", "deletable", "paid", "next_step");
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
@@ -56,6 +66,9 @@ class CitizenDashboardListTest extends CitizenSubmitTestBase {
 
     @Autowired
     private StandInPayments payments;
+
+    @MockitoSpyBean
+    private StageTimings timings;
 
     @BeforeEach
     void clean() {
@@ -361,6 +374,101 @@ class CitizenDashboardListTest extends CitizenSubmitTestBase {
         assertThat(line(body, started)).containsEntry("deletable", false).containsEntry("paid", false);
         assertThat(line(body, paid)).containsEntry("deletable", false).containsEntry("paid", true);
         assertThat(line(body, claiming)).containsEntry("deletable", false).containsEntry("paid", false);
+    }
+
+    // --- how long the next step usually takes (plan 20261214-citizen-4a) -------------------------------------------
+
+    private void stepDates(String caseId, LocalDate received, LocalDate signatureReceived) {
+        jdbc.update("UPDATE deedpoll_deedpoll SET \"dateReceived\" = ?, \"signaturerecieveddate\" = ? "
+                + "WHERE id = ?",
+            received == null ? null : Timestamp.valueOf(received.atTime(15, 30)),
+            signatureReceived == null ? null : Timestamp.valueOf(signatureReceived.atTime(9, 0)), caseId);
+    }
+
+    private void figures(double received, double enrolment) {
+        doReturn(TODAY).when(timings).today();
+        doReturn(Optional.of(received)).when(timings).medianDays(StageInterval.RECEIVED_TO_READY_FOR_MASTER);
+        doReturn(Optional.of(enrolment)).when(timings).medianDays(StageInterval.SIGNATURE_RECEIVED_TO_ENROLED);
+    }
+
+    @Test
+    @DisplayName("a received and a being-enrolled application carry next_step, its usual days rounded up")
+    void nextStepOnTheWire() throws Exception {
+        figures(4.5, 0.0);
+        UUID received = UUID.randomUUID();
+        UUID late = UUID.randomUUID();
+        UUID enrolling = UUID.randomUUID();
+        stepDates(submittedCase(received, uid, "Adult", "Received", "KBDP-T1", Instant.now()), TODAY.minusDays(5),
+            null);
+        stepDates(submittedCase(late, uid, "Adult", "Received", "KBDP-T2", Instant.now()), TODAY.minusDays(6), null);
+        stepDates(submittedCase(enrolling, uid, "Adult", "AwaitingEnrolment", "KBDP-T3", Instant.now()),
+            TODAY.minusDays(40), TODAY.minusDays(1));
+
+        String body = list(SUBMITTED);
+
+        assertThat(line(body, received)).containsEntry("next_step",
+            Map.of("usual_days", 5, "longer_than_usual", false));
+        assertThat(line(body, late)).containsEntry("next_step", Map.of("usual_days", 5, "longer_than_usual", true));
+        assertThat(line(body, enrolling)).containsEntry("next_step",
+            Map.of("usual_days", 1, "longer_than_usual", false));
+    }
+
+    @Test
+    @DisplayName("next_step is null for a draft, another step, a null start date and no figure")
+    void nextStepNull() throws Exception {
+        figures(4.5, 3.0);
+        final UUID draft = createDraft(JSON.createObjectNode());
+        UUID ready = UUID.randomUUID();
+        UUID signing = UUID.randomUUID();
+        UUID undated = UUID.randomUUID();
+        stepDates(submittedCase(ready, uid, "Adult", "ReadyForMaster", "KBDP-N1", Instant.now()), TODAY, null);
+        stepDates(submittedCase(signing, uid, "Adult", "AwaitingSignature", "KBDP-N2", Instant.now()), TODAY, null);
+        submittedCase(undated, uid, "Adult", "Received", "KBDP-N3", Instant.now());
+
+        String body = list(SUBMITTED);
+        assertThat(line(body, draft)).containsEntry("next_step", null);
+        assertThat(line(body, ready)).containsEntry("next_step", null);
+        assertThat(line(body, signing)).containsEntry("next_step", null);
+        assertThat(line(body, undated)).containsEntry("next_step", null);
+        assertThat(line(list(PATH), draft)).containsEntry("next_step", null);
+
+        doReturn(Optional.empty()).when(timings).medianDays(StageInterval.RECEIVED_TO_READY_FOR_MASTER);
+        UUID noFigure = UUID.randomUUID();
+        stepDates(submittedCase(noFigure, uid, "Adult", "Received", "KBDP-N4", Instant.now()), TODAY, null);
+        assertThat(line(list(SUBMITTED), noFigure)).containsEntry("next_step", null);
+    }
+
+    @Test
+    @DisplayName("the figures are asked for after the list's snapshot has ended, never inside a transaction")
+    void figuresOutsideTheSnapshot() throws Exception {
+        List<Boolean> inTransaction = new ArrayList<>();
+        doReturn(TODAY).when(timings).today();
+        doAnswer(invocation -> {
+            inTransaction.add(TransactionSynchronizationManager.isActualTransactionActive());
+            return Optional.of(4.5);
+        }).when(timings).medianDays(StageInterval.RECEIVED_TO_READY_FOR_MASTER);
+        UUID received = UUID.randomUUID();
+        stepDates(submittedCase(received, uid, "Adult", "Received", "KBDP-X1", Instant.now()), TODAY, null);
+
+        assertThat(line(list(SUBMITTED), received)).containsEntry("next_step",
+            Map.of("usual_days", 5, "longer_than_usual", false));
+        assertThat(inTransaction).isNotEmpty().containsOnly(false);
+    }
+
+    @Test
+    @DisplayName("next_step has exactly its two properties: no count, percentile or date")
+    void nextStepHasNoCount() throws Exception {
+        figures(4.5, 3.0);
+        UUID received = UUID.randomUUID();
+        stepDates(submittedCase(received, uid, "Adult", "Received", "KBDP-C1", Instant.now()), TODAY, null);
+
+        String body = list(SUBMITTED);
+
+        @SuppressWarnings("unchecked")
+        Map<String, Object> step = (Map<String, Object>) line(body, received).get("next_step");
+        assertThat(step.keySet()).containsExactlyInAnyOrder("usual_days", "longer_than_usual");
+        assertThat(step).containsEntry("usual_days", 5);
+        assertThat(body).doesNotContain("count", "median", "percentile", "interval");
     }
 
     // --- nothing internal reaches the citizen ----------------------------------------------------------------------

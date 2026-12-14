@@ -55,7 +55,7 @@ about 3× the observed per-subject p99, then switch to `enforce` in AAT before a
 or window for one environment, use the same file: `RATE_LIMIT_<BUCKET>_LIMIT` and `RATE_LIMIT_<BUCKET>_WINDOW`, where
 `<BUCKET>` is `SEARCH`, `EMAIL_PREVIEW`, `EMAIL_SEND`, `UPLOAD`, `CITIZEN_DRAFT_READ` or `CITIZEN_DRAFT_WRITE` (for example `RATE_LIMIT_SEARCH_WINDOW: 1m`). The
 other three settings are `RATE_LIMIT_UPLOAD_IN_FLIGHT`, `EMAIL_MAX_PER_CASE_PER_TEMPLATE_PER_DAY` and
-`LIST_STATEMENT_TIMEOUT`, plus `MI_STATEMENT_TIMEOUT` (default `10s`) for the four management information reports. A value the properties refuse stops the pod at start-up, so a bad override shows as a failed
+`LIST_STATEMENT_TIMEOUT`, plus `MI_STATEMENT_TIMEOUT` (default `10s`) for the four management information reports and the citizen dashboard's internal step-timing query (`StageTimings`). A value the properties refuse stops the pod at start-up, so a bad override shows as a failed
 rollout and never as a silently unlimited service.
 
 A mode change applies when the pod restarts. Counts survive the restart, because they live in Postgres, so a caller

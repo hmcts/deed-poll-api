@@ -85,7 +85,11 @@ public class ManagementInformationRepository {
     // referral not yet decided, so the case has no interval, rather than a negative one counted as a data problem.
     // Only a case with no decided referral at all falls back to its own masterDateOfDecision, which may still be
     // negative: then nothing explains it, and it is reported.
-    private static final String STAGE_DURATIONS = live(PARAMETERS + """
+    //
+    // The spans are shared by K2 (STAGE_DURATIONS) and the citizen's usual-step figure (STAGE_TIMINGS, plan
+    // 20261214-citizen-4a), so the two cannot drift: each binds its own p, with field, from_day, end_day and
+    // include_migrated.
+    private static final String SPANS = """
         , spans AS (
             SELECT v.name, date_trunc(p.field, v.end_at)::date AS period_start,
                    (p.include_migrated OR NOT d."migratedRecord") AS included,
@@ -110,6 +114,9 @@ public class ManagementInformationRepository {
              WHERE v.start_at IS NOT NULL
                AND v.end_at >= p.from_day AND v.end_at < p.end_day
         )
+        """;
+
+    private static final String STAGE_DURATIONS = live(PARAMETERS + SPANS + """
         SELECT name, period_start,
                count(*) FILTER (WHERE included AND days >= 0) AS counted,
                percentile_cont(0.5) WITHIN GROUP (ORDER BY days) FILTER (WHERE included AND days >= 0) AS median_days,
@@ -118,6 +125,19 @@ public class ManagementInformationRepository {
                count(*) FILTER (WHERE NOT included) AS migrated
           FROM spans
          GROUP BY name, period_start
+        """);
+
+    // One figure per interval over the intervals that ended in [from, to], with no period and migrated cases included
+    // (Steve, 2026-12-14). The field is unused but bound, because the shared spans compute a period_start.
+    private static final String STAGE_TIMINGS = live("""
+        WITH p AS (SELECT CAST('day' AS text) AS field, CAST(? AS date) AS from_day, CAST(? AS date) + 1 AS end_day,
+                          true AS include_migrated)
+        """ + SPANS + """
+        SELECT name,
+               count(*) FILTER (WHERE days >= 0) AS counted,
+               percentile_cont(0.5) WITHIN GROUP (ORDER BY days) FILTER (WHERE days >= 0) AS median_days
+          FROM spans
+         GROUP BY name
         """);
 
     private static final String DECISIONS = live(PARAMETERS + """
@@ -204,6 +224,13 @@ public class ManagementInformationRepository {
                            long migrated) {
     }
 
+    /**
+     * One interval's median over a window, and how many intervals it is the median of. The count is the court's
+     * throughput: it decides whether the median is shown and is never published.
+     */
+    public record StageTimingRow(StageInterval interval, long count, Double medianDays) {
+    }
+
     /** One period's decisions. */
     public record DecisionRow(LocalDate periodStart, long approved, long approvedUrgent, long rejected,
                               long rejectedUrgent, long noOutcome, long migrated) {
@@ -248,6 +275,16 @@ public class ManagementInformationRepository {
         return jdbc.query(STAGE_DURATIONS, (row, index) -> new StageRow(StageInterval.valueOf(row.getString("name")),
             row.getObject("period_start", LocalDate.class), figures(row), row.getLong("negative"),
             row.getLong("migrated")), parameters(request));
+    }
+
+    /**
+     * Each interval's median over the intervals that ended from {@code from} to {@code to}, both inclusive, leaving out
+     * fenced cases and negative intervals as {@link #stageDurations} does. An interval with none has no row.
+     */
+    public List<StageTimingRow> stageTimings(LocalDate from, LocalDate to) {
+        return jdbc.query(STAGE_TIMINGS, (row, index) -> new StageTimingRow(
+            StageInterval.valueOf(row.getString("name")), row.getLong("counted"),
+            row.getObject("median_days", Double.class)), from, to);
     }
 
     public List<DecisionRow> decisions(MiParameters request) {

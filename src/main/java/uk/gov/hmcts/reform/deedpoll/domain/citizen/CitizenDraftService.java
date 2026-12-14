@@ -8,7 +8,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.transaction.annotation.Isolation;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -17,6 +17,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditAction;
 import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditActor;
 import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditEntry;
 import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditTrail;
+import uk.gov.hmcts.reform.deedpoll.domain.mi.StageTimings;
 import uk.gov.hmcts.reform.deedpoll.domain.InvalidInputError;
 import uk.gov.hmcts.reform.deedpoll.domain.NotFoundError;
 import uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettingsService;
@@ -26,9 +27,11 @@ import uk.gov.hmcts.reform.deedpoll.govukpay.GovUkPayment;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository.DeleteOutcome;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository.Draft;
+import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository.Summary;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenPaymentRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenPaymentRepository.PaymentRow;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenSubmissionRepository;
+import uk.gov.hmcts.reform.deedpoll.repository.CitizenSubmissionRepository.Listed;
 
 import java.util.List;
 import java.util.Optional;
@@ -62,6 +65,8 @@ public class CitizenDraftService {
     private final CitizenPaymentRepository payments;
     private final GovUkPayClient pay;
     private final TransactionTemplate transaction;
+    private final TransactionTemplate snapshot;
+    private final StageTimings timings;
 
     /** The words of a delete refused because the draft holds money. */
     public static final String HOLDS_PAYMENT = "This application has a payment and cannot be deleted";
@@ -72,7 +77,12 @@ public class CitizenDraftService {
     public CitizenDraftService(CitizenApplicationRepository drafts, ObjectMapper json,
                                ProcessSettingsService settings, AuditTrail audit,
                                CitizenSubmissionRepository submissions, CitizenPaymentRepository payments,
-                               GovUkPayClient pay, PlatformTransactionManager transactions) {
+                               GovUkPayClient pay, PlatformTransactionManager transactions,
+                               StageTimings timings) {
+        this.timings = timings;
+        this.snapshot = new TransactionTemplate(transactions);
+        this.snapshot.setReadOnly(true);
+        this.snapshot.setIsolationLevel(TransactionDefinition.ISOLATION_REPEATABLE_READ);
         this.payments = payments;
         this.pay = pay;
         this.transaction = new TransactionTemplate(transactions);
@@ -112,12 +122,17 @@ public class CitizenDraftService {
      * The caller's dashboard, newest first: their unsubmitted drafts, and with {@code includeSubmitted} also their
      * submitted applications whose case is live and unfenced (at most
      * {@link CitizenSubmissionRepository#MAX_LISTED}). One query per kind, in one repeatable-read snapshot, so a
-     * submit committing between the two queries cannot list one application twice.
+     * submit committing between the two queries cannot list one application twice. The lines, and with them the
+     * usual-step figures ({@link StageTimings}, which may run its own query), are built after that snapshot has
+     * ended, so the figures' query never waits for a second connection while the list holds one.
      */
-    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<CitizenApplicationView> list(CitizenCaller caller, boolean includeSubmitted) {
-        return CitizenApplications.merge(drafts.list(caller.uid()),
-            includeSubmitted ? submissions.listed(caller.uid()) : List.of());
+        Listing listing = snapshot.execute(status -> new Listing(drafts.list(caller.uid()),
+            includeSubmitted ? submissions.listed(caller.uid()) : List.of()));
+        return CitizenApplications.merge(listing.drafts(), listing.submitted(), timings);
+    }
+
+    private record Listing(List<Summary> drafts, List<Listed> submitted) {
     }
 
     @Transactional(readOnly = true)

@@ -20,6 +20,7 @@ import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import uk.gov.hmcts.reform.deedpoll.auth.StubIdam;
 import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditTrail;
+import uk.gov.hmcts.reform.deedpoll.domain.mi.StageTimings;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenCaller;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenDraftConflictError;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenDraftRefusal;
@@ -81,6 +82,8 @@ class CitizenDraftDeleteTest extends CitizenSubmitTestBase {
     private ObjectMapper json;
     @Autowired
     private PlatformTransactionManager transactions;
+    @Autowired
+    private StageTimings timings;
     @Autowired
     private CitizenDraftService service;
 
@@ -438,6 +441,7 @@ class CitizenDraftDeleteTest extends CitizenSubmitTestBase {
     }
 
     private CitizenDraftService serviceWith(CitizenPaymentRepository payments, GovUkPayClient client) {
-        return new CitizenDraftService(drafts, json, settings, audit, submissions, payments, client, transactions);
+        return new CitizenDraftService(drafts, json, settings, audit, submissions, payments, client, transactions,
+            timings);
     }
 }

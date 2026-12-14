@@ -133,6 +133,14 @@ and it beats a GOV.UK Pay key, so AAT, the previews, demo and ithc all use the s
 `NOTIFY_TEMPLATE_CITIZEN_CONFIRMATION` is set outside prod from chart 0.0.45; prod stays `DEED_POLL_PLACEHOLDER` until its
 template exists, and its confirmations are skipped. `CITIZEN_CONFIRMATION_DRAIN_ENABLED` (default true, off in preview) and `CITIZEN_CONFIRMATION_DRAIN_INTERVAL` (`PT1M`) drive the confirmation timer. Migrations V62 and V63 add the submission and confirmation tables. See `docs/CITIZEN-SUBMIT.md`.
 
+### Citizen dashboard timing
+
+`CITIZEN_TIMING_MIN_INTERVALS` (`deedpoll.citizen.timing.min-intervals`, default 20, 1 to 10000) is the fewest intervals
+that must have ended in the last 90 days before the citizen dashboard shows a step's usual length
+(`docs/CITIZEN-DASHBOARD.md`). Start-up fails outside that range. The chart does not set it, so every environment uses
+the default. Set it per environment in flux only if the business asks for a different threshold. No migration and no
+secret.
+
 ### GOV.UK Pay settings
 
 The citizen's fee is taken through GOV.UK Pay directly (`docs/CITIZEN-PAYMENT.md`). **From chart 0.0.42 the chart

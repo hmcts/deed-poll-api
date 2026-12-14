@@ -47,11 +47,14 @@ public record ApplicationSummaryResponse(
     boolean deletable,
     @Schema(description = "Whether the draft's latest stored payment status is success. A display hint, never "
         + "evidence of payment; false when submitted.", requiredMode = Schema.RequiredMode.REQUIRED)
-    boolean paid) {
+    boolean paid,
+    @Schema(description = "How long the step this application is waiting at the court for usually takes; null for "
+        + "a draft, for a step with no usual length, and whenever the figure is not known.", nullable = true)
+    @JsonProperty("next_step") NextStepResponse nextStep) {
 
     public static ApplicationSummaryResponse from(CitizenApplicationView view) {
         return new ApplicationSummaryResponse(view.id(), view.kind(), view.title(), view.status(), view.action(),
             view.startedAt(), view.updatedAt(), view.expiresAt(), view.submittedAt(), view.reference(),
-            view.deletable(), view.paid());
+            view.deletable(), view.paid(), NextStepResponse.from(view.nextStep()));
     }
 }

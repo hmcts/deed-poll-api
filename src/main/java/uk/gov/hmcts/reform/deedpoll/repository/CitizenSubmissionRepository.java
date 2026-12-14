@@ -6,8 +6,10 @@ import uk.gov.hmcts.reform.deedpoll.entity.DeletionFenceSql;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollState;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType;
 
+import java.sql.Date;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.util.List;
 import java.util.Optional;
@@ -40,10 +42,13 @@ public class CitizenSubmissionRepository {
     /**
      * One of a citizen's submitted applications, with the few case fields its dashboard line is built from. Nothing
      * else of the case is read. {@code startedAt} is the draft's creation, null once the draft has expired.
+     * {@code dateReceived} and {@code signatureReceivedDate} are the case's step start dates, as calendar days (the
+     * day K2 counts from), for the usual-step timing (plan 20261214-citizen-4a, decision 4).
      */
     public record Listed(UUID draftId, String reference, Instant submittedAt, Instant startedAt, DeedPollState state,
                          LocalDateTime awaitingConfirmationSince, DeedPollType type, String newForename,
-                         String newMiddleName, String newSurname) {
+                         String newMiddleName, String newSurname, LocalDate dateReceived,
+                         LocalDate signatureReceivedDate) {
 
         @Override
         public String toString() {
@@ -60,7 +65,8 @@ public class CitizenSubmissionRepository {
         return jdbc.query("""
             SELECT s.draft_id, s.reference, s.submitted_at, a.created_at AS started_at, d."state"::text AS state,
                    d."awaitingConfirmationSince" AS awaiting, d."type"::text AS type, d."newForename",
-                   d."newMiddleName", d."newSurname"
+                   d."newMiddleName", d."newSurname", d."dateReceived"::date AS date_received,
+                   d."signaturerecieveddate"::date AS signature_received
               FROM deedpoll_citizen_submission s
               JOIN deedpoll_deedpoll d ON d.id = s.deed_poll_id
               LEFT JOIN deedpoll_citizen_application a
@@ -73,12 +79,16 @@ public class CitizenSubmissionRepository {
                 Timestamp awaiting = rs.getTimestamp("awaiting");
                 String state = rs.getString("state");
                 String type = rs.getString("type");
+                Date received = rs.getDate("date_received");
+                Date signature = rs.getDate("signature_received");
                 return new Listed(rs.getObject("draft_id", UUID.class), rs.getString("reference"),
                     rs.getTimestamp("submitted_at").toInstant(), started == null ? null : started.toInstant(),
                     state == null ? null : DeedPollState.valueOf(state),
                     awaiting == null ? null : awaiting.toLocalDateTime(),
                     type == null ? null : DeedPollType.valueOf(type), rs.getString("newForename"),
-                    rs.getString("newMiddleName"), rs.getString("newSurname"));
+                    rs.getString("newMiddleName"), rs.getString("newSurname"),
+                    received == null ? null : received.toLocalDate(),
+                    signature == null ? null : signature.toLocalDate());
             }, ownerUid, MAX_LISTED);
     }
 

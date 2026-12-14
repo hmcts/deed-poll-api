@@ -71,7 +71,8 @@ domain/deletion                   the Delivery Manager's permanent application d
                                   (DeletionFence), restore in the grace period (DeletionRestoreRule), the cleanup
                                   worker (DeletionCleanup, off by default) and DeletionFinalisation — NOT a port
 domain/mi                         the management information figures (K1 to K4) from the case's dates, read
-                                  by repository/ManagementInformationRepository's constant SQL — NOT a port
+                                  by repository/ManagementInformationRepository's constant SQL, and StageTimings, the
+                                  citizen dashboard's internal 90-day medians — NOT a port
 domain/deeds                      fills the court's two Word deed templates from a case — NOT a port
 domain/documents/deletion         staff permanent document deletion: admission, the in-request remote steps, the
                                   recovery sweep and completion (DocumentDeletions, docs/DOCUMENT-DELETION.md) — NOT a port
@@ -219,6 +220,8 @@ alone or a bearer for another client is 401; another service is 403. No role is 
   Gazette, fee or payment data. `status` is `CitizenApplicationStatus`, mapped only in `CitizenStatuses.of` from the
   stored `state` and `awaitingConfirmationSince` by an exhaustive `switch` with no `default`; never put a caseworker state
   on the wire, and never rename a member (web branches on them). `deletable` and `paid` are stored-status hints only.
+  `next_step` (plan 20261214-citizen-4a) is null or `{usual_days, longer_than_usual}`, only for `RECEIVED` in state
+  `Received` and for `BEING_ENROLLED` (`CitizenNextSteps`, the one statement of that rule), and never a count or a date.
 - **A citizen's delete never removes a draft that holds money.** `CitizenDraftService.delete` refuses a caller
   transaction, abandons stale claims, refreshes an unfinished payment from GOV.UK Pay once (recorded only when
   `answeredBy` matches), then locks the draft and deletes `AND NOT HOLDS_MONEY`, re-asked after the lock because a
@@ -909,6 +912,13 @@ No CFT Fees & Pay and no webhook. `POST /citizen/applications/{id}/payment` star
   together with a period-edge test. No response may name a case or referral; the controller test refuses schema
   properties that look like ids, references, names or text, which is why there is no read audit (decision D5 of
   `docs/plans/completed/20261103-mi-dashboard.md`).
+  **One internal aggregate reaches citizens, and it publishes no count** (plan 20261214-citizen-4a).
+  `domain/mi/StageTimings` gives each K2 interval's median over intervals that ended in the last 90 days, from a query
+  that shares the `spans` SQL with `STAGE_DURATIONS` (one constant, so the two cannot drift). It has no endpoint, and
+  only the citizen dashboard's `next_step` (`CitizenNextSteps`) reads it. The count is the court's throughput, so it
+  only gates the figure (`CITIZEN_TIMING_MIN_INTERVALS`, default 20) and never reaches a DTO. It is cached for an hour
+  per pod, and a failure is cached for a minute and never thrown. The staff figures are unchanged by it. See
+  `docs/CITIZEN-DASHBOARD.md`.
 - **Ownership is the token's IDAM subject, never a display name.** `claimedById`/`decidedById` (V14) are what
   `claim`, `requireHeldBy`, `visibleTo` and the personal list compare; `claimedBy`/`decidedBy` are attribution
   only, and neither id is published in a DTO, a note or a log. A null owner id belongs to nobody — no fallback
