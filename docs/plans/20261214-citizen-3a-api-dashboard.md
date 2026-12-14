@@ -167,14 +167,14 @@ git diff --check
   every-internal-field test; `deletable`/`paid` from stored statuses.
 
 ### Task 3: Delete never loses a payment
-- [ ] `CitizenDraftService.delete` per decision 5, the repository's locked delete, `CitizenDraftRefusal.HOLDS_PAYMENT`, the 409
+- [x] `CitizenDraftService.delete` per decision 5, the repository's locked delete, `CitizenDraftRefusal.HOLDS_PAYMENT`, the 409
   through the existing conflict handler.
-- [ ] Tests: a draft with no payment deletes (204, audited); a draft whose payment ended unpaid deletes; a stored `created`
+- [x] Tests: a draft with no payment deletes (204, audited); a draft whose payment ended unpaid deletes; a stored `created`
   payment that GOV.UK Pay now reports `failed` deletes and records `failed`; one GOV.UK Pay reports `success` is 409 and
   records `success`; GOV.UK Pay unavailable is 409 and nothing changes; no key configured with an unfinished payment is
   409; a mismatched answer (another id or reference) is not recorded and is 409; a draft whose claim is in flight is 409;
   nothing is audited on a 409; delete inside a transaction throws.
-- [ ] Postgres race test: a payment claim committed between the refresh and the delete makes the delete refuse.
+- [x] Postgres race test: a payment claim committed between the refresh and the delete makes the delete refuse.
 
 ### Task 4: Spec and docs
 - [ ] OpenAPI per decision 7; the citizen spec test (or the one that lists the published citizen paths) updated.

@@ -7,5 +7,7 @@ public enum CitizenDraftRefusal {
     /** The save was made against a revision that is no longer the draft's. */
     STALE_REVISION,
     /** The payment presented for a submit already paid for another application. */
-    PAYMENT_ALREADY_USED
+    PAYMENT_ALREADY_USED,
+    /** The draft has a payment that is paid or not known to have ended unpaid, so it cannot be deleted. */
+    HOLDS_PAYMENT
 }

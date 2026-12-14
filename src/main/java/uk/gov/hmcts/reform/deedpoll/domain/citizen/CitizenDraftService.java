@@ -5,8 +5,12 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.NullNode;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import uk.gov.hmcts.reform.deedpoll.domain.FieldError;
 import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditAction;
 import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditActor;
@@ -15,11 +19,19 @@ import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditTrail;
 import uk.gov.hmcts.reform.deedpoll.domain.InvalidInputError;
 import uk.gov.hmcts.reform.deedpoll.domain.NotFoundError;
 import uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettingsService;
+import uk.gov.hmcts.reform.deedpoll.govukpay.GovUkPayClient;
+import uk.gov.hmcts.reform.deedpoll.govukpay.GovUkPayUnavailable;
+import uk.gov.hmcts.reform.deedpoll.govukpay.GovUkPayment;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository;
+import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository.DeleteOutcome;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository.Draft;
+import uk.gov.hmcts.reform.deedpoll.repository.CitizenPaymentRepository;
+import uk.gov.hmcts.reform.deedpoll.repository.CitizenPaymentRepository.PaymentRow;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenSubmissionRepository;
 
 import java.util.List;
+import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 
 /**
@@ -28,6 +40,7 @@ import java.util.UUID;
  * <p>Another citizen's id, an expired draft and an id that never existed are the same {@link NotFoundError}, in the
  * same words. Nothing here logs a {@code uid} or an answer.
  */
+@Slf4j
 @Service
 public class CitizenDraftService {
 
@@ -45,10 +58,23 @@ public class CitizenDraftService {
     private final ProcessSettingsService settings;
     private final AuditTrail audit;
     private final CitizenSubmissionRepository submissions;
+    private final CitizenPaymentRepository payments;
+    private final GovUkPayClient pay;
+    private final TransactionTemplate transaction;
+
+    /** The words of a delete refused because the draft holds money. */
+    public static final String HOLDS_PAYMENT = "This application has a payment and cannot be deleted";
+
+    /** The stored statuses that end a payment unpaid: such a payment holds no money and is not asked about. */
+    private static final Set<String> ENDED_UNPAID = Set.of("not_created", "failed", "cancelled", "error");
 
     public CitizenDraftService(CitizenApplicationRepository drafts, ObjectMapper json,
                                ProcessSettingsService settings, AuditTrail audit,
-                               CitizenSubmissionRepository submissions) {
+                               CitizenSubmissionRepository submissions, CitizenPaymentRepository payments,
+                               GovUkPayClient pay, PlatformTransactionManager transactions) {
+        this.payments = payments;
+        this.pay = pay;
+        this.transaction = new TransactionTemplate(transactions);
         this.audit = audit;
         this.submissions = submissions;
         this.drafts = drafts;
@@ -128,13 +154,62 @@ public class CitizenDraftService {
         return view(drafts.find(id, caller.uid()).orElseThrow());
     }
 
-    @Transactional
+    /**
+     * Deletes the caller's draft, unless it holds money (plan 20261214, decision 5): money taken never loses its
+     * draft. Outside any transaction, because the draft's unfinished payment is first asked about at GOV.UK Pay, so a
+     * payment that has since ended unpaid frees its draft. A read that fails, or no key, leaves the stored status, and
+     * the delete is refused: never a delete on a failed read.
+     *
+     * @throws NotFoundError for another citizen's, an expired, a submitted or an unknown draft
+     * @throws CitizenDraftConflictError {@code HOLDS_PAYMENT} when the draft is paid or its payment is not known to
+     *     have ended unpaid; nothing changes and nothing is audited
+     */
     public void delete(CitizenCaller caller, UUID id) {
-        if (!drafts.delete(id, caller.uid())) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("A citizen's draft must be deleted outside any transaction");
+        }
+        String uid = caller.uid();
+        if (drafts.find(id, uid).isEmpty()) {
             throw new NotFoundError(NOT_FOUND);
         }
-        audit.record(AuditEntry.of(AuditAction.CITIZEN_DRAFT_DELETED, AuditActor.citizen(caller.uid()),
-            AUDIT_ENTITY, id.toString(), null), List.of());
+        payments.abandonStaleClaims(CitizenPaymentService.STALE_CLAIM_SECONDS);
+        payments.latest(id, uid).ifPresent(this::refresh);
+        DeleteOutcome outcome = transaction.execute(status -> {
+            DeleteOutcome deleted = drafts.deleteUnlessHoldsMoney(id, uid);
+            if (deleted == DeleteOutcome.DELETED) {
+                audit.record(AuditEntry.of(AuditAction.CITIZEN_DRAFT_DELETED, AuditActor.citizen(uid),
+                    AUDIT_ENTITY, id.toString(), null), List.of());
+            }
+            return deleted;
+        });
+        switch (Optional.ofNullable(outcome).orElseThrow()) {
+            case DELETED -> {
+            }
+            case HOLDS_MONEY -> throw new CitizenDraftConflictError(CitizenDraftRefusal.HOLDS_PAYMENT, HOLDS_PAYMENT);
+            case NOT_FOUND -> throw new NotFoundError(NOT_FOUND);
+        }
+    }
+
+    /**
+     * Asks GOV.UK Pay once about a created payment not known to have ended unpaid, and records its status only when
+     * the answer is for this payment, as {@link ExpiredDraftPayments} does. Never throws for the read.
+     */
+    private void refresh(PaymentRow row) {
+        if (row.govukPaymentId() == null || ENDED_UNPAID.contains(row.status()) || !pay.configured()) {
+            return;
+        }
+        try {
+            GovUkPayment seen = pay.get(row.govukPaymentId());
+            if (row.answeredBy(seen.paymentId(), seen.reference())) {
+                payments.recordStatus(row.id(), seen.status().wire());
+            } else {
+                log.warn("GOV.UK Pay answered payment {} with another payment's id or reference",
+                    GovUkPayment.lastFour(row.govukPaymentId()));
+            }
+        } catch (GovUkPayUnavailable failure) {
+            log.warn("A draft's payment {} could not be read before its delete: {}",
+                GovUkPayment.lastFour(row.govukPaymentId()), failure.getMessage());
+        }
     }
 
     /** The Delivery Manager's setting as it is at this save; the repository caps the expiry at the lifetime. */

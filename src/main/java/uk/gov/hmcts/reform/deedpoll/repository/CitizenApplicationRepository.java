@@ -192,6 +192,37 @@ public class CitizenApplicationRepository {
     }
 
     /**
+     * What {@link #deleteUnlessHoldsMoney} did.
+     */
+    public enum DeleteOutcome {
+        /** The draft was deleted. */
+        DELETED,
+        /** The draft is the owner's, unexpired and unsubmitted, but holds money, so it was left alone. */
+        HOLDS_MONEY,
+        /** There is no such draft for this owner (another citizen's, expired, submitted or unknown). */
+        NOT_FOUND
+    }
+
+    /**
+     * The citizen's own delete (plan 20261214, decision 5): a draft that {@link #HOLDS_MONEY} is never deleted.
+     *
+     * <p>Two statements in the caller's transaction, never one, for the reason {@link #deleteExpired} gives: the first
+     * locks the owner's draft {@code FOR UPDATE}; the second re-asks {@link #HOLDS_MONEY} with a snapshot taken after
+     * that lock is held, so a payment claim that committed while this waited for the lock is seen, and one that comes
+     * later waits for this transaction and finds the draft gone.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public DeleteOutcome deleteUnlessHoldsMoney(UUID id, String ownerUid) {
+        if (findForUpdate(id, ownerUid).isEmpty()) {
+            return DeleteOutcome.NOT_FOUND;
+        }
+        int deleted = jdbc.update("""
+            DELETE FROM deedpoll_citizen_application a WHERE a.id = ? AND a.owner_uid = ? AND NOT %s
+            """.formatted(HOLDS_MONEY), id, ownerUid);
+        return deleted > 0 ? DeleteOutcome.DELETED : DeleteOutcome.HOLDS_MONEY;
+    }
+
+    /**
      * Marks a draft submitted, linking it to the case it became. Called in the submit's transaction, after
      * {@link #findForUpdate} locked the row; a submitted draft is hidden from every read and write above, its
      * answers are cleared (they now live on the case, and application deletion would not reach them), and it is
