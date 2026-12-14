@@ -1,0 +1,53 @@
+{
+  "amount": 4200,
+  "description": "Deed poll application fee",
+  "reference": "DP-3f9c1a7e2b5d4c08",
+  "language": "en",
+  "state": {
+    "status": "created",
+    "finished": false
+  },
+  "payment_id": "hu20sqlact5260q2nanm0q8u93",
+  "payment_provider": "sandbox",
+  "created_date": "2026-12-08T10:15:30.123Z",
+  "refund_summary": {
+    "status": "pending",
+    "amount_available": 4200,
+    "amount_submitted": 0
+  },
+  "settlement_summary": {},
+  "delayed_capture": false,
+  "moto": false,
+  "return_url": "https://deed-poll-web.aat.platform.hmcts.net/payment/return",
+  "authorisation_mode": "web",
+  "_links": {
+    "self": {
+      "href": "https://publicapi.payments.service.gov.uk/v1/payments/hu20sqlact5260q2nanm0q8u93",
+      "method": "GET"
+    },
+    "next_url": {
+      "href": "https://card.payments.service.gov.uk/secure/bb0a272c-8eaf-468d-b3xf-ae5e000d2231",
+      "method": "GET"
+    },
+    "next_url_post": {
+      "type": "application/x-www-form-urlencoded",
+      "params": {
+        "chargeTokenId": "bb0a272c-8eaf-468d-b3xf-ae5e000d2231"
+      },
+      "href": "https://card.payments.service.gov.uk/secure",
+      "method": "POST"
+    },
+    "events": {
+      "href": "https://publicapi.payments.service.gov.uk/v1/payments/hu20sqlact5260q2nanm0q8u93/events",
+      "method": "GET"
+    },
+    "refunds": {
+      "href": "https://publicapi.payments.service.gov.uk/v1/payments/hu20sqlact5260q2nanm0q8u93/refunds",
+      "method": "GET"
+    },
+    "cancel": {
+      "href": "https://publicapi.payments.service.gov.uk/v1/payments/hu20sqlact5260q2nanm0q8u93/cancel",
+      "method": "POST"
+    }
+  }
+}

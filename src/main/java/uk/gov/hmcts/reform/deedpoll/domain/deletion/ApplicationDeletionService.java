@@ -12,6 +12,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditEntry;
 import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditTrail;
 import uk.gov.hmcts.reform.deedpoll.domain.auth.Capability;
 import uk.gov.hmcts.reform.deedpoll.domain.auth.CurrentUser;
+import uk.gov.hmcts.reform.deedpoll.domain.referrals.PublicationDirectionRefresh;
 import uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettingsService;
 import uk.gov.hmcts.reform.deedpoll.entity.AuditClock;
 import uk.gov.hmcts.reform.deedpoll.repository.CaseLastChanged;
@@ -75,10 +76,12 @@ public class ApplicationDeletionService {
     private final CaseLastChanged lastChanged;
     private final RemovedDocumentRepository removedDocuments;
     private final ProcessSettingsService settings;
+    private final PublicationDirectionRefresh publicationDirection;
 
     public ApplicationDeletionService(DeletionRequestRepository requests, DeletionAdmissionRepository admission,
                                       DeedPollRepository deedPolls, AuditTrail audit, CaseLastChanged lastChanged,
-                                      RemovedDocumentRepository removedDocuments, ProcessSettingsService settings) {
+                                      RemovedDocumentRepository removedDocuments, ProcessSettingsService settings,
+                                      PublicationDirectionRefresh publicationDirection) {
         this.requests = requests;
         this.admission = admission;
         this.deedPolls = deedPolls;
@@ -86,6 +89,7 @@ public class ApplicationDeletionService {
         this.lastChanged = lastChanged;
         this.removedDocuments = removedDocuments;
         this.settings = settings;
+        this.publicationDirection = publicationDirection;
     }
 
     /**
@@ -217,6 +221,8 @@ public class ApplicationDeletionService {
             // Unreachable while the request's lock is held and the rule has just admitted it; refused, not assumed.
             throw new IllegalStateException("A restorable deletion request was not deleted");
         }
+        // The fence is lifted, so the case is readable again: recompute the read-model V54's backfill skipped.
+        publicationDirection.refresh(locked.caseId());
         audit.record(AuditEntry.of(AuditAction.CASE_DELETION_RESTORED, AuditActor.of(caller), AuditEntities.CASE,
                                    locked.caseId(), locked.caseId())
                          .withRestoration(locked.reason(), locked.id()),

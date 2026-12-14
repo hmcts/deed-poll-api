@@ -6,14 +6,20 @@ either switchable or not:
 | Limit | Where | Answer | Mode |
 |---|---|---|---|
 | Per-identity budgets: `search`, `email-preview`, `email-send`, `upload` | `config/RateLimitFilter`, V37's `deedpoll_request_budget` | 429, `Retry-After` to the window's end | `RATE_LIMIT_MODE` |
+| A citizen's draft operations on `/citizen/**`: `citizen-draft-read` (300 per 10 minutes) and `citizen-draft-write` (120 per 10 minutes; create, save, delete, submit, start a payment; reading a payment is a read), per `uid` | `config/CitizenRateLimitFilter` on `citizenFilterChain`, the same V37 table keyed on the SHA-256 of the `uid` | 429, `Retry-After` to the window's end | `RATE_LIMIT_MODE` |
 | Uploads in flight on one pod (default 4) | the same filter, a `Semaphore` | 429, `Retry-After: 5` | **always enforced** |
 | Emails of one template to one case in 24 hours (default 3) | `CaseEmailService.send` | 409, "This email has already been sent 3 times for this case today" | **always enforced** |
 | One statement of the case list read (default `5s`) | `CaseListStatementTimeout` | the existing failed-read 500 | **always enforced** |
 | Non-PDF document previews converting at once on one pod (default 3) | `PreviewRenderer`, `ConversionCapacity` | 429 `PREVIEW_BUSY`, `Retry-After` `DOCUMENT_PREVIEW_BUSY_RETRY_AFTER` (default 5 s) | **always enforced**, not part of `RATE_LIMIT_MODE` |
 | Document previews of any format holding scratch at once on one pod (default 8), from the store's answer until the response is written | `PreviewRenderer`, `ConversionCapacity` | the same 429 `PREVIEW_BUSY` | **always enforced**, not part of `RATE_LIMIT_MODE` |
 
-The six limited operations and their defaults are in `RateLimitBucket`, and the published OpenAPI document carries
-429 on those six and on the two document previews. A preview's 429 is the conversion permit's `PREVIEW_BUSY`,
+The citizen buckets are `CitizenRateLimitFilter`'s: it sits after the citizen chain's authorisation, so a request the chain
+refuses (S2S alone, a bearer alone, another service) spends nothing; it keys on the verified `uid`'s SHA-256 (never the
+`uid`, in the table or a log line, where `subject=` is the 12-hex-digit log id), and it reads nothing from the body, parameters or query
+string. There is no citizen upload bucket, because no citizen upload exists (plan 20261202-citizen-2a, Task 4 skipped).
+`RateLimitFilter` never matches a citizen route and `CitizenRateLimitFilter` never matches a staff one
+(`RateLimitBucket.citizen()`). The six staff operations and their defaults are in `RateLimitBucket`, and the published OpenAPI document carries
+429 on those six, on the six citizen operations and on the two document previews. A preview's 429 is the conversion permit's `PREVIEW_BUSY`,
 published by `OpenAPIDocumentPreviews`, not a budget: previews have no V37 per-person budget. An unfiltered `GET /caseworker/cases` is never counted: only one carrying `q` or `where` is
 a `search`.
 
@@ -47,7 +53,7 @@ spec:
 The agreed order (OWASP plan 06 Task 11) is: deploy in `observe`, run AAT business testing, set each bucket's limit to
 about 3× the observed per-subject p99, then switch to `enforce` in AAT before any other environment. To change a limit
 or window for one environment, use the same file: `RATE_LIMIT_<BUCKET>_LIMIT` and `RATE_LIMIT_<BUCKET>_WINDOW`, where
-`<BUCKET>` is `SEARCH`, `EMAIL_PREVIEW`, `EMAIL_SEND` or `UPLOAD` (for example `RATE_LIMIT_SEARCH_WINDOW: 1m`). The
+`<BUCKET>` is `SEARCH`, `EMAIL_PREVIEW`, `EMAIL_SEND`, `UPLOAD`, `CITIZEN_DRAFT_READ` or `CITIZEN_DRAFT_WRITE` (for example `RATE_LIMIT_SEARCH_WINDOW: 1m`). The
 other three settings are `RATE_LIMIT_UPLOAD_IN_FLIGHT`, `EMAIL_MAX_PER_CASE_PER_TEMPLATE_PER_DAY` and
 `LIST_STATEMENT_TIMEOUT`, plus `MI_STATEMENT_TIMEOUT` (default `10s`) for the four management information reports. A value the properties refuse stops the pod at start-up, so a bad override shows as a failed
 rollout and never as a silently unlimited service.

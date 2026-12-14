@@ -61,6 +61,10 @@ public class ReferenceNumberService {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public int allocateSerial(int year) {
+        return reserveSerial(year);
+    }
+
+    private int reserveSerial(int year) {
         int serial = referenceCounters.allocateNextSerial(year, floor);
         if (serial > ReferenceNumbers.MAX_SERIAL) {
             // The year only: the log names no case and no applicant.
@@ -81,7 +85,7 @@ public class ReferenceNumberService {
     @Transactional(propagation = Propagation.MANDATORY)
     public AllocatedReference allocateForCreate(DeedPollType type, LocalDateTime dateReceived) {
         int year = ReferenceNumbers.yearFromDateReceived(dateReceived);
-        int serial = allocateSerial(year);
+        int serial = reserveSerial(year);
         String prefix = ReferenceNumbers.prefixForType(type);
         return new AllocatedReference(serial, ReferenceNumbers.compose(prefix, year, serial));
     }

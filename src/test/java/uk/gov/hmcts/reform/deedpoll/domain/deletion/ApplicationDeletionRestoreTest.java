@@ -18,6 +18,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.auth.CurrentUser;
 import uk.gov.hmcts.reform.deedpoll.domain.auth.Role;
 import uk.gov.hmcts.reform.deedpoll.domain.deletion.ApplicationDeletionService.Admission;
 import uk.gov.hmcts.reform.deedpoll.domain.deletion.ApplicationDeletionService.DeletionCommand;
+import uk.gov.hmcts.reform.deedpoll.domain.referrals.PublicationDirectionRefresh;
 import uk.gov.hmcts.reform.deedpoll.entity.AuditClock;
 import uk.gov.hmcts.reform.deedpoll.repository.CaseLastChanged;
 import uk.gov.hmcts.reform.deedpoll.repository.DeletionRequestRepository;
@@ -95,6 +96,7 @@ class ApplicationDeletionRestoreTest extends AbstractPostgresContainerTest {
         jdbc.execute("DROP FUNCTION IF EXISTS restore_test_audit_failure()");
         for (String id : fixtures) {
             jdbc.update("DELETE FROM deedpoll_deletion_request WHERE case_id = ?", id);
+            jdbc.update("DELETE FROM deedpoll_referral WHERE \"deedPollId\" = ?", id);
             jdbc.update("DELETE FROM deedpoll_deedpoll WHERE id = ?", id);
         }
         DeletionTestDocumentType.removeIfUnused(jdbc);
@@ -155,6 +157,25 @@ class ApplicationDeletionRestoreTest extends AbstractPostgresContainerTest {
                 assertThat(error.refusal()).isEqualTo(expected);
                 assertThat(error.getMessage()).isEqualTo(expected.message());
             });
+    }
+
+    @Test
+    @DisplayName("a restore recomputes the publication-direction flag the migration's backfill skipped while fenced")
+    void restoreRecomputesPublicationDirection() {
+        String id = fixture();
+        jdbc.update("""
+            INSERT INTO deedpoll_referral (id, "deedPollId", state, "decisionDate", "changesToStandardPublication",
+                "modifiedOn")
+            VALUES (?, ?, 'Decided'::"ReferralState", now(), true, now())
+            """, UUID.randomUUID(), id);
+        UUID request = admit(id);
+        assertThat(count("SELECT count(*) FROM deedpoll_deedpoll WHERE id = ? AND \"publicationChangesDirected\"", id))
+            .as("fenced at the migration, so left at the default").isZero();
+
+        deletions.restore(DELIVERY_MANAGER, request);
+
+        assertThat(count("SELECT count(*) FROM deedpoll_deedpoll WHERE id = ? AND \"publicationChangesDirected\"", id))
+            .as("restored, so the Gazette warning is back").isOne();
     }
 
     @Test
@@ -345,7 +366,10 @@ class ApplicationDeletionRestoreTest extends AbstractPostgresContainerTest {
         // database's repositories, the audit trail and the process settings.
         Constructor<?>[] constructors = ApplicationDeletionService.class.getConstructors();
         assertThat(constructors).hasSize(1);
-        assertThat(constructors[0].getParameterTypes()).allSatisfy(type -> assertThat(type.getPackageName())
+        // The one domain collaborator is the publication-direction recompute, which touches only this database.
+        assertThat(constructors[0].getParameterTypes()).allSatisfy(type -> assertThat(
+            type == PublicationDirectionRefresh.class ? "uk.gov.hmcts.reform.deedpoll.repository"
+                                                      : type.getPackageName())
             .as(type.getName()).isIn("uk.gov.hmcts.reform.deedpoll.repository",
                                      "uk.gov.hmcts.reform.deedpoll.domain.audit",
                                      "uk.gov.hmcts.reform.deedpoll.domain.settings"));

@@ -94,6 +94,7 @@ class CaseworkerProcessSettingsControllerTest extends AbstractPostgresContainerT
             ON CONFLICT (id) DO UPDATE SET referral_claim_expiry_minutes = 10080, reminder_interval_hours = 48,
                 window_cap = 10, morning_window_start = '07:00', morning_window_end = '10:30',
                 afternoon_window_start = '14:00', afternoon_window_end = '14:30', deletion_grace_days = 14,
+                fee_amount_pence = NULL,
                 revision = 0, updated_at = NULL,
                 updated_by_id = NULL, updated_by_name = NULL
             """);
@@ -113,6 +114,7 @@ class CaseworkerProcessSettingsControllerTest extends AbstractPostgresContainerT
             .andExpect(jsonPath("$.afternoonWindowStart").value("14:00"))
             .andExpect(jsonPath("$.afternoonWindowEnd").value("14:30"))
             .andExpect(jsonPath("$.deletionGraceDays").value(14))
+            .andExpect(jsonPath("$.feeAmountPence").isEmpty())
             .andExpect(jsonPath("$.revision").value(0))
             .andExpect(jsonPath("$.updatedAt").isEmpty())
             .andExpect(jsonPath("$.updatedBy").isEmpty());
@@ -200,6 +202,11 @@ class CaseworkerProcessSettingsControllerTest extends AbstractPostgresContainerT
         "{\"referralClaimExpiryMinutes\":10080,\"deletionGraceDays\":null,\"revision\":0}|deletionGraceDays",
         "{\"referralClaimExpiryMinutes\":10080,\"deletionGraceDays\":\"14\",\"revision\":0}|deletionGraceDays",
         "{\"referralClaimExpiryMinutes\":10080,\"deletionGraceDays\":14.5,\"revision\":0}|deletionGraceDays",
+        "{\"referralClaimExpiryMinutes\":10080,\"feeAmountPence\":0,\"revision\":0}|feeAmountPence",
+        "{\"referralClaimExpiryMinutes\":10080,\"feeAmountPence\":100001,\"revision\":0}|feeAmountPence",
+        "{\"referralClaimExpiryMinutes\":10080,\"feeAmountPence\":null,\"revision\":0}|feeAmountPence",
+        "{\"referralClaimExpiryMinutes\":10080,\"feeAmountPence\":\"4500\",\"revision\":0}|feeAmountPence",
+        "{\"referralClaimExpiryMinutes\":10080,\"feeAmountPence\":45.5,\"revision\":0}|feeAmountPence",
         "{\"referralClaimExpiryMinutes\":10080,\"morningWindowStart\":\"07:10\",\"revision\":0}|morningWindowStart",
         "{\"referralClaimExpiryMinutes\":10080,\"morningWindowStart\":\"7:00\",\"revision\":0}|morningWindowStart",
         "{\"referralClaimExpiryMinutes\":10080,\"morningWindowEnd\":\"24:00\",\"revision\":0}|morningWindowEnd",
@@ -229,6 +236,26 @@ class CaseworkerProcessSettingsControllerTest extends AbstractPostgresContainerT
         save("{\"" + MINUTES + "\":10080,\"deletionGraceDays\":91,\"revision\":0}")
             .andExpect(status().isBadRequest())
             .andExpect(jsonPath("$.errors[0].message").value(containsString("1 to 90")));
+        save("{\"" + MINUTES + "\":10080,\"feeAmountPence\":100001,\"revision\":0}")
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors[0].message").value(containsString("1 to 100000 pence")));
+    }
+
+    @Test
+    @DisplayName("a first fee has a history row with no previous value, and a later PUT without it keeps it")
+    void feeIsSetOnceAndKept() throws Exception {
+        save("{\"" + MINUTES + "\":10080,\"feeAmountPence\":4500,\"revision\":0}").andExpect(status().isOk())
+            .andExpect(jsonPath("$.feeAmountPence").value(4500))
+            .andExpect(jsonPath("$.revision").value(1));
+        assertThat(jdbc.queryForList("SELECT field, previous_value, new_value FROM deedpoll_process_settings_change"))
+            .singleElement().satisfies(row -> assertThat(row).containsEntry("field", "feeAmountPence")
+                .containsEntry("previous_value", null).containsEntry("new_value", "4500"));
+
+        save("{\"" + MINUTES + "\":2880,\"revision\":1}").andExpect(status().isOk())
+            .andExpect(jsonPath("$.feeAmountPence").value(4500));
+        save("{\"" + MINUTES + "\":2880,\"feeAmountPence\":null,\"revision\":2}").andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors[0].field").value("feeAmountPence"));
+        authorised(get(PATH)).andExpect(jsonPath("$.feeAmountPence").value(4500));
     }
 
     @Test
@@ -262,6 +289,7 @@ class CaseworkerProcessSettingsControllerTest extends AbstractPostgresContainerT
     @CsvSource(delimiter = '|', value = {
         "reminderIntervalHours|1|1", "reminderIntervalHours|168|168",
         "windowCap|1|1", "windowCap|100|100", "deletionGraceDays|1|1", "deletionGraceDays|90|90",
+        "feeAmountPence|1|1", "feeAmountPence|100000|100000",
         "morningWindowStart|\"00:00\"|00:00", "morningWindowEnd|\"13:45\"|13:45",
         "afternoonWindowStart|\"10:45\"|10:45", "afternoonWindowEnd|\"23:45\"|23:45"})
     @DisplayName("each new setting is accepted at its bounds, alone beside the two required keys")
@@ -269,7 +297,7 @@ class CaseworkerProcessSettingsControllerTest extends AbstractPostgresContainerT
         save("{\"" + MINUTES + "\":10080,\"" + field + "\":" + json + ",\"revision\":0}")
             .andExpect(status().isOk())
             .andExpect(jsonPath("$." + field).value(field.endsWith("Hours") || field.endsWith("Cap")
-                || field.endsWith("Days")
+                || field.endsWith("Days") || field.endsWith("Pence")
                 ? (Object) Integer.valueOf(stored) : stored))
             .andExpect(jsonPath("$.revision").value(1));
         assertThat(jdbc.queryForList("SELECT field, new_value FROM deedpoll_process_settings_change"))
@@ -303,6 +331,7 @@ class CaseworkerProcessSettingsControllerTest extends AbstractPostgresContainerT
             .andExpect(jsonPath("$.afternoonWindowStart").value("14:00"))
             .andExpect(jsonPath("$.afternoonWindowEnd").value("14:30"))
             .andExpect(jsonPath("$.deletionGraceDays").value(14))
+            .andExpect(jsonPath("$.feeAmountPence").isEmpty())
             .andExpect(jsonPath("$.revision").value(2));
         assertThat(jdbc.queryForList("SELECT field FROM deedpoll_process_settings_change WHERE revision = 2"))
             .extracting(row -> row.get("field")).containsExactly(MINUTES);

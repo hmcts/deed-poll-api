@@ -55,6 +55,7 @@ import static org.mockito.Mockito.when;
 class CdamDocumentStoreTest {
 
     static final UUID CDAM_ID = UUID.fromString("0b9fb4a8-b0c7-4c52-9f7f-5dc1a6b2d0e1");
+    private static final String CDAM_ID_TEXT = CDAM_ID.toString();
     static final String HASH = "a-hash-token-that-must-stay-secret";
     private static final byte[] BYTES = "%PDF-1.7".getBytes(StandardCharsets.UTF_8);
 
@@ -202,7 +203,7 @@ class CdamDocumentStoreTest {
     @Test
     @DisplayName("a download with no caller is refused rather than made as the system user")
     void downloadNeedsACaller() {
-        assertThatThrownBy(() -> store.open(CDAM_ID.toString())).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(() -> store.open(CDAM_ID_TEXT)).isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(cdam, systemUser);
     }
 
@@ -217,11 +218,11 @@ class CdamDocumentStoreTest {
             .thenThrow(noResponse())
             .thenReturn(ResponseEntity.ok().build());
 
-        assertThatThrownBy(() -> store.open(CDAM_ID.toString())).isInstanceOf(NotFoundError.class);
-        assertThatThrownBy(() -> store.open(CDAM_ID.toString())).isInstanceOf(ForbiddenError.class);
-        assertThatThrownBy(() -> store.open(CDAM_ID.toString())).isInstanceOf(UpstreamFailureError.class);
-        assertThatThrownBy(() -> store.open(CDAM_ID.toString())).isInstanceOf(UpstreamFailureError.class);
-        assertThatThrownBy(() -> store.open(CDAM_ID.toString())).isInstanceOf(UpstreamFailureError.class);
+        assertThatThrownBy(() -> store.open(CDAM_ID_TEXT)).isInstanceOf(NotFoundError.class);
+        assertThatThrownBy(() -> store.open(CDAM_ID_TEXT)).isInstanceOf(ForbiddenError.class);
+        assertThatThrownBy(() -> store.open(CDAM_ID_TEXT)).isInstanceOf(UpstreamFailureError.class);
+        assertThatThrownBy(() -> store.open(CDAM_ID_TEXT)).isInstanceOf(UpstreamFailureError.class);
+        assertThatThrownBy(() -> store.open(CDAM_ID_TEXT)).isInstanceOf(UpstreamFailureError.class);
         assertThatThrownBy(() -> store.open("uploads/not-a-cdam-id")).isInstanceOf(NotFoundError.class);
         verifyNoInteractions(systemUser);
     }
@@ -244,7 +245,7 @@ class CdamDocumentStoreTest {
     @Test
     void serviceTokenFailureNeverReachesCdam() {
         when(systemUser.accessToken()).thenThrow(new IllegalStateException("secret"));
-        assertThatThrownBy(() -> store.openForService(CDAM_ID.toString()))
+        assertThatThrownBy(() -> store.openForService(CDAM_ID_TEXT))
             .isInstanceOf(UpstreamFailureError.class).hasMessageNotContaining("secret");
         verifyNoInteractions(cdam);
     }
@@ -266,7 +267,7 @@ class CdamDocumentStoreTest {
         verifyNoInteractions(cdam);
 
         doThrow(answered(500)).when(cdam).deleteDocument(anyString(), anyString(), any(), anyBoolean());
-        assertThatThrownBy(() -> store.delete(CDAM_ID.toString()))
+        assertThatThrownBy(() -> store.delete(CDAM_ID_TEXT))
             .isInstanceOf(IllegalStateException.class)
             .hasMessage("CDAM soft delete failed: CDAM answered HTTP 500")
             .hasNoCause();

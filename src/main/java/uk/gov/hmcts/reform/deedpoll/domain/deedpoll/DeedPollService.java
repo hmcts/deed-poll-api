@@ -26,6 +26,7 @@ import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollState;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.Privacy;
 import uk.gov.hmcts.reform.deedpoll.repository.CaseLastChanged;
+import uk.gov.hmcts.reform.deedpoll.repository.CitizenSubmissionRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.DeedPollRepository;
 
 import java.time.LocalDateTime;
@@ -110,6 +111,7 @@ public class DeedPollService {
     private final ReferenceNumberService referenceNumbers;
     private final AuditTrail audit;
     private final CaseListStatementTimeout listTimeout;
+    private final CitizenSubmissionRepository submissions;
     private final boolean creationEnabled;
 
     /**
@@ -124,7 +126,9 @@ public class DeedPollService {
     @Autowired
     public DeedPollService(DeedPollRepository deedPolls, ReferenceNumberService referenceNumbers,
                            AuditTrail audit, CaseListStatementTimeout listTimeout, CaseLastChanged lastChanged,
+                           CitizenSubmissionRepository submissions,
                            @Value("${deedpoll.cases.creation-enabled:true}") boolean creationEnabled) {
+        this.submissions = submissions;
         this.lastChanged = lastChanged;
         this.deedPolls = deedPolls;
         this.referenceNumbers = referenceNumbers;
@@ -168,7 +172,9 @@ public class DeedPollService {
         // "Show or hide Date Notice Sent to London Gazette": publish = No clears the notice date. Applied
         // after the create defaults so relinquishment, which forces publish = No, also clears any
         // supplied date.
+        requireUsableGazetteChoice(merged(null, data));
         data.merge(DeedPollValidation.applyGazetteGate(merged(null, data)));
+        data.merge(DeedPollValidation.applyGazetteChoiceGate(merged(null, data)));
         // "Show hide and mandate fields for Minors": a non-minor type clears the four minor fields, so
         // they cannot be logged against an Adult case in the first place. A create with no type supplied
         // leaves them alone.
@@ -219,17 +225,13 @@ public class DeedPollService {
     /** Every case, newest first, each with its derived day counts. */
     @Transactional(readOnly = true)
     public List<DeedPollWithComputed> findDeedPolls() {
-        return findDeedPolls(CurrentUser.ANONYMOUS, ListFilters.LIST_FILTERS.get(0));
+        return findFilteredCases(CurrentUser.ANONYMOUS, ListFilters.LIST_FILTERS.get(0));
     }
 
     /** The cases one saved-query filter admits, newest first, each with its derived day counts. */
     @Transactional(readOnly = true)
     public List<DeedPollWithComputed> findDeedPolls(CurrentUser caller, ListFilters.ListFilter filter) {
-        requireFilterAccess(caller, filter);
-        List<DeedPoll> found = filter.where()
-            .map(this::casesMatching)
-            .orElseGet(deedPolls::findAllByOrderByCreatedOnDesc);
-        return Computed.withComputedAll(found);
+        return findFilteredCases(caller, filter);
     }
 
     /**
@@ -251,7 +253,7 @@ public class DeedPollService {
                                                   CaseQuery query) {
         requireFilterAccess(caller, filter);
         if (query.isEmpty()) {
-            return findDeedPolls(caller, filter);
+            return findFilteredCases(caller, filter);
         }
         return Computed.withComputedAll(
             deedPolls.findAll(CaseSpecifications.matching(filter, query), NEWEST_FIRST));
@@ -282,7 +284,7 @@ public class DeedPollService {
                                      CaseQuery query,
                                      CaseSort sort,
                                      CasePaging paging) {
-        return findDeedPolls(caller, filter, query, CaseSearch.NONE, sort, paging);
+        return findCasePage(caller, filter, query, CaseSearch.NONE, sort, paging);
     }
 
     /**
@@ -303,6 +305,19 @@ public class DeedPollService {
                                      CaseSearch search,
                                      CaseSort sort,
                                      CasePaging paging) {
+        return findCasePage(caller, filter, query, search, sort, paging);
+    }
+
+    private List<DeedPollWithComputed> findFilteredCases(CurrentUser caller, ListFilters.ListFilter filter) {
+        requireFilterAccess(caller, filter);
+        List<DeedPoll> found = filter.where()
+            .map(this::casesMatching)
+            .orElseGet(deedPolls::findAllByOrderByCreatedOnDesc);
+        return Computed.withComputedAll(found);
+    }
+
+    private CaseResults findCasePage(CurrentUser caller, ListFilters.ListFilter filter,
+                                     CaseQuery query, CaseSearch search, CaseSort sort, CasePaging paging) {
         requireFilterAccess(caller, filter);
         // Before the first statement, for the page, its count and the reference match alike.
         listTimeout.apply();
@@ -371,11 +386,15 @@ public class DeedPollService {
      */
     @Transactional(readOnly = true)
     public DeedPollWithComputed findDeedPoll(String id) {
-        DeedPoll record = deedPolls.findWithDocumentsById(id)
+        return readCaseWithComputed(id);
+    }
+
+    private DeedPollWithComputed readCaseWithComputed(String id) {
+        DeedPoll deedPoll = deedPolls.findWithDocumentsById(id)
             .orElseThrow(() -> new NotFoundError("DeedPoll " + id + " not found"));
-        Hibernate.initialize(record.getNotes());
-        Hibernate.initialize(record.getWitnesses());
-        return Computed.withComputed(record);
+        Hibernate.initialize(deedPoll.getNotes());
+        Hibernate.initialize(deedPoll.getWitnesses());
+        return Computed.withComputed(deedPoll);
     }
 
     /**
@@ -391,13 +410,15 @@ public class DeedPollService {
     public CaseForReview findDeedPollForReview(String id) {
         LocalDateTime changed = lastChanged.of(id)
             .orElseThrow(() -> new NotFoundError("DeedPoll " + id + " not found"));
-        return new CaseForReview(findDeedPoll(id), changed);
+        return new CaseForReview(readCaseWithComputed(id), changed,
+            OnlineCaseFields.readOnly(submissions.submittedOnline(id)));
     }
 
     /**
-     * A case and its {@link CaseLastChanged} value, read in that order.
+     * A case, its {@link CaseLastChanged} value, read in that order, and the fields staff may not change on it
+     * ({@link OnlineCaseFields}).
      */
-    public record CaseForReview(DeedPollWithComputed found, LocalDateTime lastChangedOn) {
+    public record CaseForReview(DeedPollWithComputed found, LocalDateTime lastChangedOn, List<String> readOnlyFields) {
     }
 
     /** Updates a case as the service account, non-admin. */
@@ -433,6 +454,7 @@ public class DeedPollService {
         }
         DeedPollPatch data = dto.copy().coerceDates();
         final Map<String, Object> before = DeedPollFields.readAll(record);
+        requireOnlineFieldsUnchanged(id, before, data);
         final DeedPollState fromState = record.getState();
 
         // If Type is part of this update, recompute the prefix from the new type, preserving the existing
@@ -458,7 +480,9 @@ public class DeedPollService {
 
         // "Show or hide Date Notice Sent to London Gazette": if the merged record has publish = No, clear
         // the notice date -- whether the No or the date came from this patch or already existed.
+        requireUsableGazetteChoice(merged);
         data.merge(DeedPollValidation.applyGazetteGate(merged));
+        data.merge(DeedPollValidation.applyGazetteChoiceGate(merged));
 
         // "Show hide and mandate fields for Minors": clear the four minor fields when the MERGED type is
         // not a minor type, so converting Minor to Adult drops the now-meaningless minor data, while a
@@ -564,12 +588,12 @@ public class DeedPollService {
      */
     @Transactional(readOnly = true)
     public DeedPollWithComputed validateCaseForSubmit(String id) {
-        DeedPollWithComputed record = findDeedPoll(id);
-        List<FieldError> errors = DeedPollValidation.validate(ValidationInput.from(record.deedPoll()));
+        DeedPollWithComputed found = readCaseWithComputed(id);
+        List<FieldError> errors = DeedPollValidation.validate(ValidationInput.from(found.deedPoll()));
         if (!errors.isEmpty()) {
             throw new InvalidInputError("Case is not valid for submission", errors);
         }
-        return record;
+        return found;
     }
 
     /**
@@ -662,6 +686,25 @@ public class DeedPollService {
         }
         values.putAll(data.values());
         return ValidationInput.of(values);
+    }
+
+    /**
+     * Refuses, before anything is written, a patch that would change a field read-only on an online case
+     * ({@link OnlineCaseFields}, ADR-0015). The submission row is read only when the patch names such a field, inside
+     * this update's transaction and under the case's row lock.
+     */
+    private void requireOnlineFieldsUnchanged(String id, Map<String, Object> stored, DeedPollPatch data) {
+        List<FieldError> errors = OnlineCaseFields.changes(stored, data);
+        if (!errors.isEmpty() && submissions.submittedOnline(id)) {
+            throw new InvalidInputError("Case field is read-only on an online application", errors);
+        }
+    }
+
+    private static void requireUsableGazetteChoice(ValidationInput merged) {
+        List<FieldError> errors = DeedPollValidation.gazetteChoiceErrors(merged);
+        if (!errors.isEmpty()) {
+            throw new InvalidInputError("Gazette publication is not valid", errors);
+        }
     }
 
     private static void requireConsistentDates(ValidationInput merged) {

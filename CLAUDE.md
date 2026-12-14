@@ -39,7 +39,7 @@ api/caseworker/{controller,dto}   the caseworker HTTP surface — 35 operations 
                                   counted apart)
                                   and /caseworker/management-information (4 aggregate GETs,
                                   VIEW_MANAGEMENT_INFORMATION; counted apart as MI_PATHS)
-                                  plus 5 Gazette preview/request/status/member operations (ACCESS_GAZETTE: Team leader or Delivery Manager)
+                                  plus 9 Gazette preview/request/status/member/resend operations (resend: POST and GET list/one under /caseworker/gazette-notices/{batchId}/resends, and GET …/resend-recipient) (ACCESS_GAZETTE: Team leader or Delivery Manager)
                                   plus GET …/documents/{documentId}/preview (counted apart as PREVIEW_PATHS)
                                   plus POST /caseworker/cases/{id}/deletion-requests, GET
                                   /caseworker/application-deletions/{requestId} and POST …/{requestId}/restore
@@ -49,15 +49,21 @@ api/caseworker/{controller,dto}   the caseworker HTTP surface — 35 operations 
                                   route; counted apart as DOCUMENT_DELETION_PATHS)
 api/judicial/{controller,dto}     the judicial surface — 8 operations, keyed on the referral, never on the case,
                                   plus its own document preview (counted apart with the caseworker one)
-api/citizen/{controller,dto}      deliberately EMPTY, reserved for deed-poll-web, behind the S2S-only citizenFilterChain
+api/citizen/{controller,dto}      the citizen's draft applications (8 operations under /citizen/applications: five draft ones, submit, and
+                                  POST/GET …/{id}/payment), for
+                                  deed-poll-web only, behind citizenFilterChain (S2S plus the citizen's own bearer)
+domain/citizen                    CitizenCaller (the uid), the draft service and schemas, CitizenDraftExpiry, CitizenSubmitService, CitizenApplicationMapper, the PaymentGate seam (PaymentGateChoice, GovUkPayPaymentGate), CitizenPaymentService, CitizenConfirmation* — NOT a port
+govukpay/                         the GOV.UK Pay public API client (create and get a payment): key, URL, return URL and bounded
+                                  timeouts in GovUkPayProperties — NOT a port
 api/caller/{controller,dto}       GET /me, the caller's own areas and capabilities — outside both staff areas,
                                   because a caller with no deed-poll role must be told so rather than refused
 domain/{deedpoll,notes,witnesses,documents}   the ported specification layer
 domain/savedqueries               saved and shared case-list queries — NOT a port, no reference to compare
 domain/referrals                  referrals to the judiciary and the applicant's confirmation — NOT a port
-domain/settings                   the Delivery Manager's process settings (V40, extended by V42): the processing
-                                  window, reminder interval, window cap and two referral windows, plus the
-                                  England and Wales bank holidays (BankHolidays.isWorkingDay) — NOT a port
+domain/settings                   the Delivery Manager's process settings (V40, extended by V42 and later): the
+                                  processing window, reminder interval, window cap and two referral windows, the
+                                  citizen fee (V64), plus the England and Wales bank holidays
+                                  (BankHolidays.isWorkingDay) — NOT a port
 domain/masters                    the Masters list (V42) a Delivery Manager keeps, linked to IDAM by email on a
                                   judge's first judicial request (config/MasterLinking), and the Masters' sent and
                                   reminder emails with their ledger (V44) — NOT a port
@@ -186,14 +192,85 @@ no prefix, host case, path or slash leniency. Configure the issuer exactly as to
 `idam-ithc`, `idam-prod2`); each environment's flux sets its own. See
 `docs/plans/20261016-additional-idam-issuers.md`.
 
-### `/citizen/**` has its own chain, and wants a service, not a user
+### `/citizen/**` has its own chain, and wants a service and a citizen
 
 `SecurityConfiguration.citizenFilterChain` (`@Order(2)`) admits a request only once `ServiceAuthFilter` has verified
-an S2S token for a service in `CITIZEN_CALLERS`, which is exactly `["deed_poll_web"]`. There is no resource server,
-so an IDAM bearer is never read: alone it is a 401, beside a valid S2S token it is ignored. The allowlist is a
-constant that `StaffAccessRulesTest` pins, so widening it is a reviewed change. The first citizen endpoint needs no
-security wiring, but still needs its own rate limiting (`RateLimitFilter` keys on an IDAM `sub` and is not on this
-chain) and its OpenAPI security scheme, both in the endpoints' plan. See `docs/plans/completed/20261019-citizen-s2s-gate.md`.
+an S2S token for a service in `CITIZEN_CALLERS`, which is exactly `["deed_poll_web"]` (pinned by
+`StaffAccessRulesTest`, so widening it is a reviewed change), **and** the citizen's own IDAM bearer: S2S alone, a bearer
+alone or a bearer for another client is 401; another service is 403. No role is needed.
+- **Its own audiences.** `IDAM_CITIZEN_AUDIENCES` (`idam.api.citizen-audiences`, `deed-poll-web`) is the citizen
+  decoder's list. `IDAM_API_AUDIENCES` never gains `deed-poll-web`, so a citizen's token is refused by the staff chains
+  before any userinfo call.
+- **The citizen is their userinfo `uid`, never a `CurrentUser`.** `CitizenCaller(uid)` (`domain/citizen`),
+  read by `CitizenCallers.required()`; no staff capability check can be satisfied by one. The `uid` is cached per token
+  (SHA-256 key, five minutes at most); staff userinfo stays uncached. **A `uid` is never logged, put in the MDC or a
+  rate-limit row**: `logId()` (12 hex digits) for logs, `digest()` for the counter.
+- **Drafts** are `deedpoll_citizen_application` (V57), never `deedpoll_deedpoll`. Every query is scoped to
+  `owner_uid` and `expires_at > now()`; another citizen's id, an expired draft and an unknown id are the same 404.
+  `expires_at` is stored at each save (the `draft_retention_days` setting then, capped at 90 days from creation);
+  `CitizenDraftExpiry` deletes the expired, on by default (`CITIZEN_DRAFT_EXPIRY_ENABLED`). Application deletion
+  clears `deed_poll_id`. There are no draft documents: no citizen staging budget is agreed, so Task 4 of
+  `docs/plans/20261202-citizen-2a-api-drafts.md` was skipped.
+- **Rate limits** are `CitizenRateLimitFilter` after the chain's authorisation, the `citizen-draft-read` and
+  `citizen-draft-write` buckets (`RateLimitBucket.citizen()`), keyed on the `uid`'s SHA-256 and honouring
+  `RATE_LIMIT_MODE`. `RateLimitFilter` stays on `securityFilterChain` only and never matches a citizen route.
+- **Audit**: `CITIZEN_DRAFT_CREATED` (field names of the first page) and `CITIZEN_DRAFT_DELETED` under
+  `AuditActor.citizen(uid)` (the `uid`, the fixed name "Citizen"), `CITIZEN_DRAFT_EXPIRED` under the system actor. No
+  answer value is ever written; a page save is not audited (`save_count` counts them). `CITIZEN_PAYMENT_STARTED`, under
+  the citizen, records the field name and allowlisted detail `amountPence` only: never the payment id, reference or
+  `nextUrl`.
+- **Published** under `CitizenAuthorization` (the citizen's bearer) and `ServiceAuthorization` together, by
+  `OpenAPICitizenSecurity`. See `docs/plans/completed/20261019-citizen-s2s-gate.md` and
+  `docs/plans/20261202-citizen-2a-api-drafts.md`.
+
+### Citizen submit turns a paid draft into a case (plan 20261207; `docs/CITIZEN-SUBMIT.md`)
+
+`POST /citizen/applications/{id}/submit` checks in a fixed order: owner-scoped draft lock, replay (200 with the existing
+reference, no payment re-check), creation switch (503 before anything is allocated), mapping, correspondence email and
+completeness (400, field names only), `PaymentGate`, then one transaction (case, V62 `deedpoll_citizen_submission`, draft
+marked submitted, V63 confirmation row). `CcdLinkOnCreate` and the confirmation drain run after commit, outside any
+transaction, and never change the answer.
+- **`PaymentGate` is the only evidence of payment**; a request never carries one. `PaymentGateChoice` picks one gate,
+  failing closed: the stand-in only when `CITIZEN_PAYMENT_STAND_IN` is exactly true (tests and local; the chart sets it
+  `false` everywhere, `DeploymentChartConformanceTest`), else `GovUkPayPaymentGate` when
+  `GOVUK_PAY_API_KEY` is not blank, else `NotOnboardedPaymentGate`, which refuses everything.
+- **The draft-to-case link is the submission row, not the draft**, so draft expiry cannot lose it; it goes with the case.
+- **The case's `feeReference` is the GOV.UK Pay payment ID** (`VerifiedPayment.paymentId`; the stand-in's recorded
+  reference), set on the patch in `persist` after the gate and before `createDeedPoll`, so one create and one audit event.
+  It is not the merchant reference, which stays the replay key in the submission row. **On an online case (a submission
+  row names it) staff cannot change it** (ADR-0015 in deed-poll-documentation): `DeedPollService.update` refuses a
+  different value or a null with a 400 on `feeReference`, the same value is no change, and the case detail's required
+  `readOnlyFields` (`OnlineCaseFields`, the one statement of the rule) says so. Earlier online cases keep an empty one;
+  no backfill. Admin's copied spec needs a refresh for `readOnlyFields`, and this api deploys before admin's read-only
+  Fee reference; admin must send the stored value or a null over an empty one, or omit the key.
+- **The confirmation is not an `EmailTemplate`** and is not in `deedpoll_notification`: it has its own ledger
+  (`deedpoll_citizen_confirmation`), is skipped while its template is unprovisioned, and writes no case note.
+- The journey-to-column table is `docs/CITIZEN-ANSWER-MAPPING.md`, pinned to the vendored journey field list.
+
+### Citizen payment is GOV.UK Pay direct, polled (plan 20261208; `docs/CITIZEN-PAYMENT.md`)
+
+No CFT Fees & Pay and no webhook. `POST /citizen/applications/{id}/payment` starts a payment and
+`GET …/payment` reads one; the api holds the key, and web holds none.
+- **The fee is the Delivery Manager's `feeAmountPence`** (V64, 1–100,000 pence, NULL until set: start is a 503 and nothing
+  reaches GOV.UK Pay). **It is frozen onto each payment** (V65's `amount_pence`) and the gate compares GOV.UK Pay's
+  amount with that, never with the current setting.
+- **The gate asks GOV.UK Pay at submit**: the stored id and the stored reference, `success`, the frozen amount. The stored
+  `status` is a convenience and is never evidence. A 404 from GOV.UK Pay is 503, not "unpaid" (the key changed). At most one
+  read retry, only on no answer or a 5xx.
+- **A create is sent at most once and never retried.** A `creating` claim is committed first, and V65's partial unique
+  index allows one per draft. Start is idempotent per draft: not finished answers the same `nextUrl`, `success` answers
+  paid, and only `failed`/`cancelled`/`error` is replaced. An unknown status is never replaced.
+- **Nothing from a request reaches GOV.UK Pay**: the reference is random (`DP-` + 20 hex digits), the description is
+  fixed, the return URL is `CITIZEN_PAYMENT_RETURN_URL` + `/{draftId}`.
+- **Money taken never loses its draft.** `CitizenApplicationRepository.HOLDS_MONEY` keeps an unsubmitted draft from
+  expiry unless its payment is known to have ended unpaid, and `ExpiredDraftPayments` refreshes up to 25 a run. V65 has
+  **no foreign key** to the draft, so a deleted draft leaves its payment rows; never add a cascade.
+- **Never log, audit or put in an error** the key, `nextUrl`, a response body, the `uid` or an email; a payment id only as
+  its last four (`GovUkPayment.lastFour`). The one exception is the case's own `feeReference`: once the payment id is
+  the case's Fee reference it is case data, so `CASE_CREATED`'s value rows hold it in full, as any field's value, and
+  they are disposed with the case. `GovUkPayProperties.toString` hides the key. Tests use WireMock only.
+- **The chart mounts `govuk-pay-api-key` in aat, demo and ithc**, so that vault secret must exist before the chart deploys
+  there. Prod's Flux list omits it, so prod mounts no key and stays fail-closed.
 
 ## Rules that break things silently if ignored
 
@@ -575,8 +652,51 @@ chain) and its OpenAPI security scheme, both in the endpoints' plan. See `docs/p
   encoding/authentication/parser through dedicated non-replaying, bounded HTTP, because the SDK transport has
   no public timeout/retry controls. Do not replace it with `NotificationClient.sendEmail` without equivalent
   evidence. Recovery runs every minute, at most 25 rows, independently of `GAZETTE_ENABLED` (default false).
-  Never expose ledger projections, claims, file values or provider responses as HTTP DTOs. See
-  `docs/GAZETTE-RECOVERY.md` before investigating an uncertain request.
+  Never expose ledger projections, claims, file values or provider responses as HTTP DTOs. **The prepared workbooks are
+  kept** (`deedpoll_gazette_request_file_content`, one row per batch and kind): `startSend` writes the bytes in the
+  transaction that commits Sending, so a batch that cannot store them never sends, and a NotSent batch holds none. A
+  row's checksum equals the file evidence's SHA-256 and `expires_at` is the send time plus
+  `GAZETTE_FILE_RETENTION_DAYS` (90, 1 to 365, start-up fails otherwise); a resend never moves it. `GazetteFileExpiry`'s
+  sweep (`SKIP LOCKED`, on by default, `GAZETTE_FILE_EXPIRY_*`, independent of `GAZETTE_ENABLED`) deletes expired rows
+  and reads refuse an expired row first. **A resend is its own record** (`deedpoll_gazette_resend`, `GazetteResends`,
+  `POST /caseworker/gazette-notices/{batchId}/resends`, `ACCESS_GAZETTE`; a Team leader reads the current recipient and revision from `GET …/resend-recipient`, because the settings read is Delivery Manager only): only a Sent batch, one live resend per batch,
+  recipient revision checked, its recipient, template, reply-to and retention frozen at its own admission, ADR-0007
+  rules for the one Notify call (only 400/403/429 are `NotSent`; everything else and any expired lease is `Uncertain`
+  and never retried), settled by `GazetteRecovery` too. **A resend never writes the batch's own row, its reservations,
+  V31 history or any case's `dateNoticeSentToLondonGazette`**; it writes its own row, one case note per case and
+  `GAZETTE_NOTICE_RESENT`. See `docs/GAZETTE-RECOVERY.md` before investigating an uncertain request.
+- **A Gazette batch is four plain workbooks, one per non-empty `GazetteGroup`** (plan 20261205, Steve
+  2026-12-05): adult/minor layout times referred/not referred, in the order adult referred, adult not referred, minor
+  referred, minor not referred; an empty group has no file and reads `None in this batch` in the one email. **Referred**
+  is frozen at admission by `GazetteRequestRepository.referred`: the latest directed (`Decided`/`Closed` with a
+  `decision`) referral, by `decisionDate` then id, is referred when `Approved`; **only a case with no directed referral
+  follows its legacy `masterDecision`**, because V7 left every migrated referral Closed with a NULL decision and
+  querying referrals alone would put migrated approved cases in the not-referred files. It is a plain read under the
+  case locks, never `FOR UPDATE` (a referral write takes the referral lock first), and is hashed in
+  `GazetteConfirmation`, so a direction changed after preview is `SELECTION_CHANGED`. The files are **plain `.xlsx`**
+  (plan 20261207, Olu Adedeji 2026-12-07, ADR-0014): GOV.UK Notify refuses an open-password workbook, so Notify's
+  download link, email confirmation and expiry are the protection. Nothing encrypts, stores, logs or emails a password;
+  the stored SHA-256 and evidence are of the generated bytes, the personalisation has no `password` key, and V60's
+  `file_password` stays as an unused nullable column (V60's check was dropped by a later migration). Never send
+  anything but `.xlsx`. One template (`NOTIFY_TEMPLATE_GAZETTE`) replaces the three; `adultCount`/`minorCount` stay
+  totals; resend of a legacy `adult`/`minor` batch is `FILES_UNAVAILABLE`.
+- **A case's Gazette publication is a three-way choice, derived and writable, and one rule decides what is withheld**
+  (plan 20261204, Steve 2026-12-04). `gazettePublication` (`Publish`, `DoNotPublish`, `Customise`) has no column: it is
+  derived from the stored `publishToLondonGazette` (still the ready list's, the forms email's and the notice-date
+  gate's fact) and V59's `gazetteCustomised`, and its writer sets both; a patch with only the old boolean still works
+  and a contradicting pair is a 400 on `gazettePublication`. `gazetteCustomised` is a column but deliberately not a
+  readable field (a named exemption in `DeedPollColumnsTest`). `gazetteDetails` is an `integer[]` of the sheet columns'
+  fixed `GazetteColumn.code`s (1 to 27, but the sheet has no column 27: Applicant Email was removed altogether, the adult file
+  has 26 columns and the minor 20, and a stored tick for 27 stays valid and does nothing): **never renumber**, stored
+  values are these integers. `GazettePublicationRule`
+  is the single rule, used by both `GazetteInput.from` (a withheld column is a blank cell; layout and template are
+  unchanged and the values stay frozen at admission) and `gazetteWithheld` on the detail response, so the two cannot
+  disagree and admin never restates it. For `MinorTransgender` the old and new forename and middle name are always
+  withheld, whatever is chosen or ticked (a behaviour change); an adult transgender case has no rule and the caseworker
+  unticks the first names. `GazetteChoiceGate` clears and trims the merged record (Do not publish clears both, Publish
+  clears the ticks, Customise drops ticks the type cannot publish) and Customise with no usable tick is a 400 on
+  `gazetteDetails`. The preview's confirmation digest covers every cell, so a change that alters the sheet refuses with
+  `SELECTION_CHANGED`. Nothing is projected to CCD. **Deploy order: this api before admin's Enrolment tab.**
 - **Flyway owns the schema; Hibernate validates against it** (`ddl-auto: validate`). Entities are
   checked against the migrations, never the other way round.
 - **A patch is three-state: absent / null / value.** Omitting a field leaves it alone; an explicit
@@ -643,7 +763,11 @@ chain) and its OpenAPI security scheme, both in the endpoints' plan. See `docs/p
   Yes means do not publish, or publish only as the direction text says (the last name only, for example). V41 renamed
   the referral's `publishToGazette` to `changesToStandardPublication` and **inverted** every stored answer; the audit
   trail's earlier rows and the case notes already written keep the old name and wording. `ReferralSchemas` requires
-  `directionsText` when the answer is Yes. **The one-release alias is gone:** `publishToGazette` was accepted inverted
+  `directionsText` when the answer is Yes. **On `Rejected` the answer is not asked** (Steve, 2026-12-02): the applicant is
+  first contacted with the decision and asked whether to proceed, so `parseDirection` reads the decision first and, for
+  `Rejected`, neither requires nor validates the answer and stores null (an answer sent is discarded; directions stay
+  optional). Null means unanswered and must never read as "No"; a rejection's note names no Gazette answer. A missing or
+  invalid decision still reports a missing answer. **The one-release alias is gone:** `publishToGazette` was accepted inverted
   and published deprecated while the admin beside this api still sent it, and the contract step removed both, so a
   body sending only it is now refused for want of the answer. Do not assume every stored Yes has directions: the old
   admin could record Yes with none during that release. The case's own `publishToLondonGazette` is a different fact
@@ -654,7 +778,7 @@ chain) and its OpenAPI security scheme, both in the endpoints' plan. See `docs/p
   of `masterWindowCap` with no alias: the most referrals sent in one window across every Master, 1–100, 10) and the morning and afternoon windows (`HH:mm` on the quarter hour, `Europe/London`, 07:00–10:30 and
   14:00–14:30, each start before its end and the morning end before the afternoon start), and V50's
   `deletionGraceDays` (1–90, default 14, optional on the PUT; read through `deletionGracePeriod()` at each deletion
-  admission and frozen onto the request, so a change affects only new requests). `ProcessSettingsService`
+  admission and frozen onto the request, so a change affects only new requests), and V58's `draftRetentionDays` (1–90, default 30, optional on the PUT; read through `draftRetention()` at each citizen draft save, which stores `expires_at`, so a change affects only later saves), and V64's `feeAmountPence` (1–100,000 pence, **NULL until a Delivery Manager sets it, with no default**, optional on the PUT; read through `feeAmountPence()`, an `Optional`, at each citizen payment start and frozen onto the payment, so a change affects only later starts; a nullable setting is compared with `Objects.equals` when changed fields are worked out). `ProcessSettingsService`
   reads them through `processingWindow()`, `reminderInterval()`, `windowCap()` and `referralWindows()` with no
   capability check and no cache; `ReferralService` asks `processingWindow()` once per `unassignOverdue`, so a
   Delivery Manager's `PUT` applies at once. Never cache them or reintroduce a property default, and a missing row
@@ -769,7 +893,9 @@ chain) and its OpenAPI security scheme, both in the endpoints' plan. See `docs/p
   only, and neither id is published in a DTO, a note or a log. A null owner id belongs to nobody — no fallback
   to the name, or a namesake regains access exactly where identity is uncertain.
 - **A case column that mirrors the referral table is recomputed from truth, never pushed.**
-  `currentReferralState` (V9) and `awaitingConfirmationSince` (V17) are read-models on `deedpoll_deedpoll`,
+  `currentReferralState` (V9), `awaitingConfirmationSince` (V17) and `publicationChangesDirected` (V54: true when the latest
+  directed live referral asked for changes to the standard Gazette publication, `PublicationDirection`; published on
+  every case summary, detail and saved-case response, informs the Gazette reviewer and gates nothing) are read-models on `deedpoll_deedpoll`,
   because the case list can only filter, sort and render columns of that one entity. Every write that could
   change the answer calls the single recompute — `ReferralService.refreshCurrentReferralState` /
   `refreshAwaitingConfirmation`, the second public only because `CaseEmailService.send` is in another package —
