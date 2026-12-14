@@ -6,7 +6,7 @@ application, pay, submit, and the application is confirmed and in the admin queu
 
 ## Which applications are accepted
 
-Adult applications only: the minor journey is refused at `journeytype_radios_1` until phase 2. Of an adult's three
+Adult applications and a parent's application for a minor. Of an adult's three
 `/ajyourself` answers, all three are accepted (plan `docs/plans/20261213-citizen-representative-branches.md`, Steve,
 2026-12-13): the applicant changing their own name, a legal representative changing a client's name, and somebody
 completing the form on behalf of an adult who cannot. On the two latter branches the "Your details" answers
@@ -17,6 +17,33 @@ the applicant columns hold the person whose name changes, `submittersemailaddres
 helper), and the fee is the same. No column records which branch an application came from. Supporting documents, and on
 the on-behalf branch the consent letter, are required uploads (plan 20261214-citizen-5a): submit queues them for the new
 case (`docs/CITIZEN-DOCUMENTS.md`). The rules are in `docs/CITIZEN-ANSWER-MAPPING.md`.
+
+**The minor route** (plan `docs/plans/20261214-citizen-minor-journey.md`, Steve, 2026-12-14), chosen by
+`journeytype_radios_1 = Minor`:
+
+- Every citizen minor is `Minor`, never `MinorTransgender` (staff change the type if needed), and pays the same fee.
+- The person with parental responsibility submits and is the contact: their address fills the applicant columns (where
+  correspondence and the deed are posted) and the representative columns (the minor Gazette sheet publishes the
+  representative, never the applicant), their full name is `representativeName`, and
+  `submittersemailaddress_email_1` and the telephone number are theirs. `parents` is the persons' names only ("Jane
+  Mary Smith and John Smith"), because LOC022 prints it; the relationships and the second person's name are stored in
+  `parentRelationship`, `secondParentRelationship` and `secondParentName`, not yet shown to staff.
+- The minor's new and old names fill the name columns. The minor's marital status must be `No` (Single): a married
+  minor is refused, and must apply as an adult.
+- The age comes from `minorsdateofbirthandstatus_date_1` alone, measured on the day received (today in
+  `Europe/London`, the case's `dateReceived`): `ageOfMinor` in years, `ageOfMinorMonths` the months since the last
+  birthday, and `minorDateOfBirth`. A date after that day, or an age of 18 or more on it, is refused (someone born on
+  29 February is 18 on 1 March in a common year). A minor aged 16 or 17 on that day needs the minor's consent letter.
+- Both declarations are required: `onbehalfofminordeclaration_checkboxes_1` ("By ticking this box I/we hereby declare
+  on behalf of the minor that I/we agree to the above statements.") and `ajconsent_checkboxes_1`.
+- An adult-route answer on a minor's draft, or a minor-route answer on an adult's, is refused by name; the minor route
+  refuses `dateofbirth_date_1`, because the minor's citizenship is derived from the minor's own date of birth.
+
+**The age can change between payment start and submit.** Both take today in London. A minor who turns 16 in between
+needs the consent letter at submit: recoverable, because the paid draft is kept (`HOLDS_MONEY`) and the citizen can
+upload the letter and submit again. One who turns 18 in between is refused at submit after paying; that draft is held
+and needs a refund by staff. Measuring at payment start instead would need the start day stored (open point 4 of the
+plan).
 
 ## The order of `POST /citizen/applications/{id}/submit`
 
@@ -29,8 +56,9 @@ case (`docs/CITIZEN-DOCUMENTS.md`). The rules are in `docs/CITIZEN-ANSWER-MAPPIN
    `CitizenApplicationCheck`, the same check payment start runs before creating a payment, so a draft that reaches here
    paid normally maps; it can still refuse if the draft changed after payment. It also requires the evidence the route
    needs (plan 20261214-citizen-5a, decision 6): a live uploaded file under `ajuploadsupporting_multiupload_1` on every
-   branch, and under `consentlettertolodgeonbehalfofanadult_multiupload_1` on the on-behalf branch, each missing one a
-   400 on that field. Submit asks again under the draft lock, because a file removal locks the draft too.
+   branch, under `consentlettertolodgeonbehalfofanadult_multiupload_1` on the adult on-behalf branch, and under
+   `minorsconsentletter_multiupload_1` for a minor aged 16 or 17 on the day received (never the adult letter for a
+   minor), each missing one a 400 on that field. Submit asks again under the draft lock, because a file removal locks the draft too.
 5. `PaymentGate.verify(uid, draftId)`. A refusal is 402 (no acceptable payment), 409 (`PAYMENT_ALREADY_USED`) or 503 (gate not onboarded, or GOV.UK Pay could not be asked: unreachable, a non-2xx including 404, or an unreadable body), as decision 11 states; a request never carries evidence.
 6. One transaction: the case (`DeedPollService.createDeedPoll`, so it gets a reference, with its Fee reference set to the
    verified payment's GOV.UK Pay payment ID; see below), `deedpoll_citizen_submission`

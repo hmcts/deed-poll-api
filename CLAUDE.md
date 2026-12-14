@@ -217,7 +217,7 @@ alone or a bearer for another client is 401; another service is 403. No role is 
 - **A draft holds the citizen's evidence as owned stages** (plan 20261214-citizen-5a; `docs/CITIZEN-DOCUMENTS.md`).
   `POST`/`GET /citizen/applications/{id}/documents` and `DELETE …/{documentId}`, on the caller's own live draft only,
   503 `DOCUMENT_UPLOAD_UNAVAILABLE` while `DOCUMENT_STAGING_ENABLED` is false (the chart's value everywhere). `field` is
-  one of exactly two names, and `EvidenceField` is the one field-to-type mapping. Content is checked before anything is
+  one of exactly three names (the minor's consent letter is the third, V67), and `EvidenceField` is the one field-to-type mapping. Content is checked before anything is
   stored (the five staff types, 7 MB), the limits (10 per field, 20 and 140 MB per draft, 210 MB per citizen, 2 GiB
   for all citizens, outside `DOCUMENT_STAGING_MAX_TOTAL_BYTES` so a deed can always be prepared) are checked under the
   quota lock, and a file expires with its draft's 90-day cap and is discarded with the draft. The `Idempotency-Key`
@@ -291,7 +291,17 @@ transaction, and never change the answer.
 - **Three adult `/ajyourself` branches are accepted** (plan 20261213, Steve 2026-12-13): own name, a legal
   representative, and on behalf of an adult who cannot complete the form. The two latter require the
   `legalrepresentative_*` answers, written to the existing `representative*` columns (no migration, no branch column);
-  own name refuses them. The submitter's email is still `applicantEmail` and gets the confirmation. Minors stay refused.
+  own name refuses them. The submitter's email is still `applicantEmail` and gets the confirmation.
+- **A parent's application for a minor is accepted** (plan 20261214-citizen-minor-journey, Steve 2026-12-14): always
+  `Minor`, never `MinorTransgender`. The person with parental responsibility is the contact, on the applicant columns
+  and also the representative's (the minor Gazette sheet publishes the representative); `parents` holds names only,
+  because LOC022 prints it, and the relationships and second parent go to `parentRelationship`,
+  `secondParentRelationship` and `secondParentName` (writable, not readable, not yet shown to staff). The age comes
+  from `minorsdateofbirthandstatus_date_1` alone, as at the day received (`CitizenApplicationMapper.minorAge`); a
+  married minor, 18 or over on that day, or a future date is refused, and 16 or 17 requires
+  `minorsconsentletter_multiupload_1` (`CitizenApplicationCheck.requiredEvidence`, read from the patch's `ageOfMinor`).
+  Each route refuses the other's answers by name, and a minor's column refusal names the minor's journey field
+  (`journeyField(column, type)`).
 
 ### Citizen payment is GOV.UK Pay direct, polled (plan 20261208; `docs/CITIZEN-PAYMENT.md`)
 

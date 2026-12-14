@@ -6,12 +6,27 @@ page to the table, and the table to `src/test/resources/citizen-journey/citizen-
 deed-poll-web `origin/master` at `2022503831c4a4a931a59db9931eadcde199dd30` (2026-12-07), plus
 `legalrepresentative_text_1`, `legalrepresentative_email_1`, `legalrepresentative_address_1` and
 `consentlettertolodgeonbehalfofanadult_multiupload_1` from deed-poll-web's plan
-`docs/plans/20261213-representative-branches.md`, not yet on web master (regenerate from web master once it merges).
+`docs/plans/20261213-representative-branches.md`, not yet on web master, plus the 20 minor-route fields
+(`parentsdetails_*`, `additionalparentdetails_*`, `minorsnewname_*`, `minorsoldname_*`, `minorsmaritalstatus_radios_1`,
+`minorsdateofbirthandstatus_date_1`, `minorsconsentletter_multiupload_1`, `onbehalfofminordeclaration_checkboxes_1`)
+from deed-poll-web's minor journey plan (plan `docs/plans/20261214-citizen-minor-journey.md` here; web's twin is
+`.context/deed-poll-plans/web-20261214-citizen-minor-journey.md` in the workspace), not yet on web master. Regenerate
+from web master once both merge.
 A field added to the journey fails the api build until it is mapped or declared unstored here.
 
 A draft that does not map is refused `400`, naming journey fields (and `citizenship.section`) only, never a value. An
 answer key outside this table is refused too (`answers.<name>`), so the api must be deployed before a web change adds
 a page. The draft's `progress` is navigation state and is not read.
+
+**Branch-only answers.** `journeytype_radios_1` chooses the route. An answer that writes a column of the other route, or
+is one of its structured answers, is refused by name: "This answer is not part of this application". Web sends only
+on-route answers and drops an abandoned branch's before payment start, so a real applicant never sees this; it stops an
+adult's stale name or address being filed on a minor's case, and the reverse. The three upload answers are accepted on
+either route and store nothing. With `journeytype_radios_1` missing or unknown, only that refusal is given. On the minor
+route a refusal of a case column names the minor's journey field (`minorsnewname_text_1` rather than
+`ajnewname_text_1`, `parentsdetails_address_1` rather than `applicantsaddress_address_1`). The minor's age-in-years
+number and "aged 16 or 17?" radio are not built and are refused as unknown answers: the age comes from the date of
+birth alone.
 
 | Journey field | Case column | Rule |
 |---|---|---|
@@ -79,3 +94,10 @@ else a caseworker-created case gets (privacy, state, defaults) comes from `DeedP
 - An adult's date and place of birth are dropped; only the derived section survives. Say if a case note should carry them.
 - The country of an address in England, Scotland, Wales, Northern Ireland or the UK is dropped (no column); an overseas
   country is kept in `applicantAddress2`.
+- A minor's `parentRelationship`, `secondParentName` and `secondParentRelationship` are stored but not readable: no staff
+  read model, admin view or audit value row carries them yet. Showing them to staff is an admin change (and makes them
+  readable here). Until then they are not in `CASE_CREATED`'s value rows.
+- The parent-block address columns (`parentAddress1`, `parentAddress2`, `parentTownCity`, `parentPostcode`,
+  `parentCountry`) stay unused: the parent's address is on the applicant and representative columns.
+- On the minor route `representativeName` and the representative address are the parent's, because the minor Gazette
+  sheet publishes the representative. `representativeEmail` and `representativeCompany` are left empty.

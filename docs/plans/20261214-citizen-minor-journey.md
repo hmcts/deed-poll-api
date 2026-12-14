@@ -380,24 +380,35 @@ git diff --check
   minor name.
 
 ### Task 5: The published contract and the docs
-- [ ] OpenAPI: the upload's `field` enum (from `EvidenceField`) and its description list three names; nothing else in
+- [x] OpenAPI: the upload's `field` enum (from `EvidenceField`) and its description list three names; nothing else in
   the contract changes. Say in the Done-as note that web's copied spec
   (`libs/deed-poll-api-client/openapi.yaml`) needs a refresh for the enum, and admin's does not.
-- [ ] `docs/CITIZEN-ANSWER-MAPPING.md`: the 21 rows; the reworded `journeytype_radios_1`, `ajyourself_radios_1`,
+- [x] `docs/CITIZEN-ANSWER-MAPPING.md`: the 21 rows; the reworded `journeytype_radios_1`, `ajyourself_radios_1`,
   adult-only and `dateofbirth_date_1` rows; a short "Branch-only answers" paragraph (decision 9); the source line
   naming web's minor plan; under "For decision": showing the stored relationships and second parent to staff (an
   admin change), and that the parent's own address columns (`parentAddress1/2` and so on) stay unused.
-- [ ] `docs/CITIZEN-SUBMIT.md` "Which applications are accepted": the minor route (decisions 1, 2, 5, 6, 11); step 4's
+- [x] `docs/CITIZEN-SUBMIT.md` "Which applications are accepted": the minor route (decisions 1, 2, 5, 6, 11); step 4's
   evidence sentence gains the minor letter at 16 or 17; the two age-change risks above.
-- [ ] `docs/CITIZEN-DOCUMENTS.md`: `field` takes three values, the third filed as "Minors Consent Letter (16-17 years)"
+- [x] `docs/CITIZEN-DOCUMENTS.md`: `field` takes three values, the third filed as "Minors Consent Letter (16-17 years)"
   (V47, `84a9c547-…`), and the requirement table gains it.
-- [ ] `docs/CITIZEN-DASHBOARD.md`: the `title` row (decision 14).
-- [ ] `CLAUDE.md`: in "Citizen submit turns a paid draft into a case", replace "Minors stay refused." with a bullet for
+- [x] `docs/CITIZEN-DASHBOARD.md`: the `title` row (decision 14).
+- [x] `CLAUDE.md`: in "Citizen submit turns a paid draft into a case", replace "Minors stay refused." with a bullet for
   the minor route (plan 20261214-citizen-minor-journey: `Minor` only, parent as contact on the applicant columns,
   `parents` names only, age from the date at the day received, married/18+/future refused, the minor letter at 16 or
   17); in the `/citizen/**` section, "`field` is one of exactly two names" becomes three.
-- [ ] In the Done-as note, say that web's minor plan waits for this deploy, and list anything found that web's plan
+- [x] In the Done-as note, say that web's minor plan waits for this deploy, and list anything found that web's plan
   must match (field names, the declaration sentence, `/dateofbirth` not shown to a minor).
+  Done as: the upload's `field` enum already followed `EvidenceField.values()` and its description named the three
+  fields (Task 1); only `OpenAPIWriteBodies`' javadoc changed here, so nothing else in the contract moved. Web's copied
+  spec (`libs/deed-poll-api-client/openapi.yaml`) needs a refresh for the enum; admin's does not. The mapping page has
+  20 minor rows, not 21 (Task 2's note), and the journey list's `source` now says 20 too. CITIZEN-DOCUMENTS has no
+  requirement table, so its submit paragraph states the minor letter's rule. **Web's minor plan waits for this deploy**:
+  the api refuses an unknown answer key, so web must not route the minor branch until it is live. What web's plan must
+  match (checked against `.context/deed-poll-plans/web-20261214-citizen-minor-journey.md`, which agrees): the 20 field
+  names; the declaration sentence exactly, full stop included; `/dateofbirth` not shown on the minor route (else every
+  minor submit is refused on `dateofbirth_date_1`); `minorsdateofbirthandstatus_number_1` and `_radios_1` not built;
+  `parentsdetails_radios_1` and `minorsmaritalstatus_radios_1` posting exactly `Yes`/`No`; the date as
+  `{day, month, year}` text parts; and dropping off-route answers and files before payment start.
 
 ## Open points (Steve to confirm; implement the default stated unless he says otherwise)
 
