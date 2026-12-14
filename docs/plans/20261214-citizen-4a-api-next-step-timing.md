@@ -101,9 +101,9 @@ git diff --check
 ## Implementation Steps
 
 ### Task 1: The aggregate
-- [ ] Extract the shared `spans` SQL; add the per-interval 90-day query; `StageTimings` with the threshold properties and
+- [x] Extract the shared `spans` SQL; add the per-interval 90-day query; `StageTimings` with the threshold properties and
   the hour cache (decisions 1–3).
-- [ ] Tests (Postgres): the window's both edges; a fenced case excluded; migrated included; a negative interval excluded;
+- [x] Tests (Postgres): the window's both edges; a fenced case excluded; migrated included; a negative interval excluded;
   below the threshold gives nothing; a null median gives nothing; the cache serves a second read without a query and
   recomputes after an hour (`Clock`); a failure is cached for one minute and never thrown; the staff stage-durations
   answers unchanged (existing tests stay green untouched); no controller or route exposes `StageTimings` (an ArchUnit or
