@@ -338,7 +338,7 @@ git diff --check
   field names and declaration sentence agree with these.
 
 ### Task 3: Required evidence and the shared check
-- [ ] `CitizenApplicationCheck`: `requiredEvidence(JsonNode answers, DeedPollPatch patch)`: supporting documents
+- [x] `CitizenApplicationCheck`: `requiredEvidence(JsonNode answers, DeedPollPatch patch)`: supporting documents
   always; the adult consent letter on the adult on-behalf branch only; `MINOR_CONSENT_LETTER` when the patch's type
   is Minor and its `ageOfMinor` is 16 or 17 (read through `DeedPollFields.asType`). Deriving it from the patch ties it
   to the same `received` the mapping used, so a check across midnight cannot disagree with itself.
@@ -346,20 +346,27 @@ git diff --check
   answers are the ones it was made from). Update the class javadoc: the minor route reaches `/ajuploadsupporting`
   through `/onbehalfofminordeclaration` and the minor supporting-documents page, and reaches no consent letter page
   unless 16 or 17 (record the web commit you read).
-- [ ] `CitizenSubmitTestBase`: `completeMinorAnswers(LocalDate dateOfBirth)` (synthetic parent, minor, address,
+- [x] `CitizenSubmitTestBase`: `completeMinorAnswers(LocalDate dateOfBirth)` (synthetic parent, minor, address,
   nationality, both declarations, email, telephone), and `createDraft` also holds `MINOR_CONSENT_LETTER` when the
   answers are a minor's aged 16 or 17 today in London (use the mapper's helper, not a second age rule).
-- [ ] `CitizenSubmitControllerTest`: a minor draft with a stand-in payment is 201; the case, read as staff
+- [x] `CitizenSubmitControllerTest`: a minor draft with a stand-in payment is 201; the case, read as staff
   (`caseDetailAsStaff`), is `Minor` with the minor's names, `parents`, `ageOfMinor` and the parent's address; the
   confirmation row is queued to the submitter's email. A married minor's draft and an 18-year-old's are 400 naming
   their field, and no case, submission or payment use exists.
-- [ ] `CitizenSubmitEvidenceTest`: a minor aged 16 (and 17) without the minor letter is 400 on
+- [x] `CitizenSubmitEvidenceTest`: a minor aged 16 (and 17) without the minor letter is 400 on
   `minorsconsentletter_multiupload_1`; with it, both files are queued, the letter under `84a9c547-…`; a minor aged 15
   needs only supporting documents; a minor is never asked for the adult consent letter; a minor letter held by a
   15-year-old's draft is still queued (5a's rule).
-- [ ] `CitizenPaymentServiceTest` and `CitizenPaymentControllerTest`: payment start refuses a married minor, an
+- [x] `CitizenPaymentServiceTest` and `CitizenPaymentControllerTest`: payment start refuses a married minor, an
   18-year-old and a 16-year-old without the letter with the same 400 submit gives, with no payment row and no GOV.UK
   Pay call; a complete minor draft starts as an adult's does.
+  Done as: `requiredEvidence(answers, patch)` reads `type` and `ageOfMinor` from the patch; a Minor case never asks
+  for the adult consent letter, even with a stray `ajyourself_radios_1` (which the mapper refuses on that route
+  anyway). `requireEvidence` takes the patch `submit` already holds. The javadoc records web origin/master `9e49028`
+  (2026-12-14), which has not yet built the minor pages; the route is as journey-map §5 and web's minor plan state it.
+  The staff case detail answers `minorDateOfBirth` as a timestamp (`yyyy-MM-ddT00:00:00`, its column's type), so the
+  controller test compares the date prefix. The confirmation is asserted as one queued row for the case, whose
+  `applicantEmail` is the parent's (the row holds no address).
 
 ### Task 4: The dashboard names a minor's draft
 - [ ] `CitizenApplicationRepository.list`: the title columns read `minorsnewname_text_1..3` when

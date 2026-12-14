@@ -14,8 +14,11 @@ import uk.gov.hmcts.reform.authorisation.filters.ServiceAuthFilter;
 import uk.gov.hmcts.reform.deedpoll.auth.StubIdam;
 import uk.gov.hmcts.reform.deedpoll.auth.StubS2s;
 import uk.gov.hmcts.reform.deedpoll.config.AbstractPostgresContainerTest;
+import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenApplicationMapper;
 import uk.gov.hmcts.reform.deedpoll.domain.staging.EvidenceField;
 
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.List;
 import java.util.Map;
 import java.util.TreeMap;
@@ -36,6 +39,10 @@ abstract class CitizenSubmitTestBase extends AbstractPostgresContainerTest {
     static final StubS2s S2S = new StubS2s();
     static final String ON_BEHALF = "No, I am completing this form on behalf of someone else, who is unable to "
         + "complete the form";
+    static final String MINOR_DECLARATION = "By ticking this box I/we hereby declare on behalf of the minor that "
+        + "I/we agree to the above statements.";
+    static final String DECLARATION = "By ticking this box, I declare that all the information provided is true "
+        + "and documents provided are genuine";
 
     static {
         IDAM.start();
@@ -85,22 +92,66 @@ abstract class CitizenSubmitTestBase extends AbstractPostgresContainerTest {
         address.put("country", "England");
         node.put("ajcurrentstatus_radios_1", "Widowed");
         node.put("ajnationality_radios_1", "British citizen");
-        node.putArray("ajconsent_checkboxes_1").add("By ticking this box, I declare that all the information "
-            + "provided is true and documents provided are genuine");
+        node.putArray("ajconsent_checkboxes_1").add(DECLARATION);
         node.put("submittersemailaddress_email_1", "a.okonkwo@example.com");
         node.put("contacttelephonenumber_number_1", "+44 7700 900123");
         return node;
     }
 
+    /** The journey's answers for a complete minor's application, made by one parent, with this date of birth. */
+    static ObjectNode completeMinorAnswers(LocalDate dateOfBirth) {
+        ObjectNode node = JSON.createObjectNode();
+        node.put("journeytype_radios_1", "Minor");
+        node.put("parentsdetails_text_5", "Jane");
+        node.put("parentsdetails_text_4", "Smith");
+        node.put("parentsdetails_text_2", "Mother");
+        ObjectNode address = node.putObject("parentsdetails_address_1");
+        address.put("address_line_one", "3 Elm Street");
+        address.put("city", "York");
+        address.put("postcode", "YO1 7HH");
+        address.put("country", "England");
+        node.put("parentsdetails_radios_1", "No");
+        node.put("minorsnewname_text_1", "Sam");
+        node.put("minorsnewname_text_3", "Smith");
+        node.put("minorsoldname_text_1", "Samuel");
+        node.put("minorsoldname_text_3", "Brown");
+        node.put("minorsmaritalstatus_radios_1", "No");
+        node.putObject("minorsdateofbirthandstatus_date_1")
+            .put("day", Integer.toString(dateOfBirth.getDayOfMonth()))
+            .put("month", Integer.toString(dateOfBirth.getMonthValue()))
+            .put("year", Integer.toString(dateOfBirth.getYear()));
+        node.put("ajnationality_radios_1", "British citizen");
+        node.putArray("onbehalfofminordeclaration_checkboxes_1").add(MINOR_DECLARATION);
+        node.putArray("ajconsent_checkboxes_1").add(DECLARATION);
+        node.put("submittersemailaddress_email_1", "j.smith@example.com");
+        node.put("contacttelephonenumber_number_1", "01904 000000");
+        return node;
+    }
+
+    /** Today in London, the day a submit made now is received. */
+    static LocalDate today() {
+        return LocalDate.now(ZoneId.of("Europe/London"));
+    }
+
+    /** Whether these answers are a minor's aged 16 or 17 today, by the mapper's own age rule. */
+    static boolean minorAged16Or17(ObjectNode answers) {
+        return "Minor".equals(answers.path("journeytype_radios_1").asText(null))
+            && CitizenApplicationMapper.minorAge(answers, today())
+                .map(age -> age.age().getYears() >= 16).orElse(false);
+    }
+
     /**
      * Creates a draft holding the evidence its route requires (plan 20261214-citizen-5a, decision 6): one supporting
-     * document, and a consent letter on the on-behalf branch.
+     * document, a consent letter on the on-behalf branch, and the minor's consent letter for a minor aged 16 or 17.
      */
     UUID createDraft(ObjectNode answers) throws Exception {
         UUID draft = createDraftWithoutEvidence(answers);
         holdFile(draft, EvidenceField.SUPPORTING_DOCUMENTS);
         if (ON_BEHALF.equals(answers.path("ajyourself_radios_1").asText(null))) {
             holdFile(draft, EvidenceField.CONSENT_LETTER);
+        }
+        if (minorAged16Or17(answers)) {
+            holdFile(draft, EvidenceField.MINOR_CONSENT_LETTER);
         }
         return draft;
     }

@@ -5,6 +5,8 @@ import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -20,6 +22,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.citizen.StandInPayments;
 import uk.gov.hmcts.reform.deedpoll.domain.staging.EvidenceField;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -41,6 +44,7 @@ class CitizenSubmitEvidenceTest extends CitizenSubmitTestBase {
 
     private static final String SUPPORTING_TYPE = EvidenceField.SUPPORTING_DOCUMENTS.documentTypeId();
     private static final String CONSENT_TYPE = EvidenceField.CONSENT_LETTER.documentTypeId();
+    private static final String MINOR_LETTER_TYPE = "84a9c547-5ea7-5413-b032-fca38c2113ba";
 
     @DynamicPropertySource
     static void properties(DynamicPropertyRegistry registry) {
@@ -279,5 +283,59 @@ class CitizenSubmitEvidenceTest extends CitizenSubmitTestBase {
         pay(draft, "stand-in-e010");
 
         submit(draft, 201);
+    }
+
+    // --- The minor route (plan 20261214-citizen-minor-journey, decision 7) ---
+
+    private List<String> queuedTypes(UUID draft) {
+        return jdbc.queryForList("SELECT \"documentTypeId\" FROM deedpoll_ownedstage WHERE \"ownerKind\" = 'DRAFT' "
+            + "AND \"ownerId\" = ? AND state = 'Queued'", String.class, draft.toString());
+    }
+
+    @ParameterizedTest(name = "aged {0}")
+    @ValueSource(ints = {16, 17})
+    @DisplayName("a minor aged 16 or 17 needs the minor's consent letter, filed under its own type")
+    void minorAged16Or17NeedsTheLetter(int years) throws Exception {
+        LocalDate born = today().minusYears(years).minusMonths(1);
+        UUID without = createDraftWithoutEvidence(completeMinorAnswers(born));
+        holdFile(without, EvidenceField.SUPPORTING_DOCUMENTS);
+        pay(without, "stand-in-m" + years + "a");
+        assertThat(errorFields(submit(without, 400))).containsExactly("minorsconsentletter_multiupload_1");
+        assertThat(cases()).isZero();
+
+        UUID with = createDraft(completeMinorAnswers(born));
+        pay(with, "stand-in-m" + years + "b");
+        submit(with, 201);
+        assertThat(queuedTypes(with)).containsExactlyInAnyOrder(SUPPORTING_TYPE, MINOR_LETTER_TYPE);
+        assertThat(EvidenceField.MINOR_CONSENT_LETTER.documentTypeId()).isEqualTo(MINOR_LETTER_TYPE);
+    }
+
+    @Test
+    @DisplayName("a minor is never asked for the adult consent letter; one under 16 needs only supporting documents")
+    void minorNeverNeedsTheAdultLetter() throws Exception {
+        UUID sixteen = createDraftWithoutEvidence(completeMinorAnswers(today().minusYears(16)));
+        assertThat(errorFields(submit(sixteen, 400))).containsExactlyInAnyOrder("ajuploadsupporting_multiupload_1",
+            "minorsconsentletter_multiupload_1");
+
+        UUID fifteen = createDraftWithoutEvidence(completeMinorAnswers(today().minusYears(16).plusDays(1)));
+        assertThat(errorFields(submit(fifteen, 400))).containsExactly("ajuploadsupporting_multiupload_1");
+        assertThat(cases()).isZero();
+
+        holdFile(fifteen, EvidenceField.SUPPORTING_DOCUMENTS);
+        pay(fifteen, "stand-in-m15");
+        submit(fifteen, 201);
+        assertThat(queuedTypes(fifteen)).containsExactly(SUPPORTING_TYPE);
+    }
+
+    @Test
+    @DisplayName("a minor's letter held by a 15-year-old's draft is queued with the rest, though not required")
+    void unrequiredMinorLetterIsStillQueued() throws Exception {
+        UUID draft = createDraft(completeMinorAnswers(today().minusYears(15)));
+        holdFile(draft, EvidenceField.MINOR_CONSENT_LETTER);
+        pay(draft, "stand-in-m15b");
+
+        submit(draft, 201);
+
+        assertThat(queuedTypes(draft)).containsExactlyInAnyOrder(SUPPORTING_TYPE, MINOR_LETTER_TYPE);
     }
 }
