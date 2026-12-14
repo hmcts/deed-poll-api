@@ -124,9 +124,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
             return;
         }
         if (!uploadsInFlight.tryAcquire()) {
-            LOG.warn("rate_limit bucket={} mode={} subject={} count={} limit={}", UPLOAD_IN_FLIGHT,
-                     RateLimitProperties.Mode.ENFORCE.key(), subject.get(), properties.uploadInFlight() + 1,
-                     properties.uploadInFlight());
+            LOG.atWarn()
+                .addArgument(UPLOAD_IN_FLIGHT)
+                .addArgument(RateLimitProperties.Mode.ENFORCE::key)
+                .addArgument(subject::get)
+                .addArgument(() -> properties.uploadInFlight() + 1)
+                .addArgument(properties::uploadInFlight)
+                .log("rate_limit bucket={} mode={} subject={} count={} limit={}");
             refuse(response, UPLOAD_RETRY_AFTER);
             return;
         }
@@ -154,8 +158,13 @@ public class RateLimitFilter extends OncePerRequestFilter {
         if (spent.count() <= allowance.limit()) {
             return Optional.empty();
         }
-        LOG.warn("rate_limit bucket={} mode={} subject={} count={} limit={}",
-                 bucket.key(), properties.mode().key(), subject, spent.count(), allowance.limit());
+        LOG.atWarn()
+            .addArgument(bucket::key)
+            .addArgument(() -> properties.mode().key())
+            .addArgument(subject)
+            .addArgument(spent::count)
+            .addArgument(allowance::limit)
+            .log("rate_limit bucket={} mode={} subject={} count={} limit={}");
         return Optional.of(Duration.between(now, spent.windowEnd()));
     }
 
