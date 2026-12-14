@@ -186,11 +186,6 @@ public class CitizenApplicationRepository {
         return count == null ? 0 : count;
     }
 
-    public boolean delete(UUID id, String ownerUid) {
-        return jdbc.update("DELETE FROM deedpoll_citizen_application WHERE id = ? AND owner_uid = ? "
-            + "AND expires_at > now() AND submitted_at IS NULL", id, ownerUid) > 0;
-    }
-
     /**
      * What {@link #deleteUnlessHoldsMoney} did.
      */

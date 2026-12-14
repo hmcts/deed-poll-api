@@ -192,6 +192,8 @@ tool, and this service has no refund path.
   (not finished).
 - Submit after payment, and handle `402` (not paid yet, or not acceptable) and `503`, as `docs/CITIZEN-SUBMIT.md` lists.
 - Never log, store or forward `nextUrl`. Remove the in-memory payment mock.
+- Offer Delete only when the list's `deletable` is true, and still handle `409 HOLDS_PAYMENT` on
+  `DELETE /citizen/applications/{id}`, because the stored status may be stale (`docs/CITIZEN-DASHBOARD.md`).
 
 ## What admin must build
 

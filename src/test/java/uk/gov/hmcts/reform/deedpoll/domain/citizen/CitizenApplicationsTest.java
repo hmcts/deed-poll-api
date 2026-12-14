@@ -37,10 +37,10 @@ class CitizenApplicationsTest {
     }
 
     @Test
-    @DisplayName("a case's kind is minor for every minor type and adult for every other")
+    @DisplayName("a case's kind is minor for every minor type, unknown for Unknown and adult for every other")
     void caseKind() {
         for (DeedPollType type : DeedPollType.values()) {
-            String expected = type.name().startsWith("Minor") ? "minor" : "adult";
+            String expected = type == DeedPollType.Unknown ? null : type.name().startsWith("Minor") ? "minor" : "adult";
             assertThat(CitizenApplications.caseKind(type)).as(type.name()).isEqualTo(expected);
         }
         assertThat(CitizenApplications.caseKind(null)).isNull();

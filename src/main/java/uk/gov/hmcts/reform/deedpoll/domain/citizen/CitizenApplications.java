@@ -38,7 +38,7 @@ public final class CitizenApplications {
     /** A draft's line: in progress, continued from the journey. */
     public static CitizenApplicationView draft(Summary draft) {
         return new CitizenApplicationView(draft.id(), draftKind(draft.journeyType()),
-            title(draft.newForename(), draft.newMiddleName(), draft.newSurname()), CitizenStatuses.draft(),
+            title(draft.newForename(), draft.newMiddleName(), draft.newSurname()), CitizenApplicationStatus.IN_PROGRESS,
             CitizenApplicationAction.CONTINUE, draft.createdAt(), draft.updatedAt(), draft.expiresAt(), null, null,
             draft.deletable(), draft.paid());
     }
@@ -74,9 +74,9 @@ public final class CitizenApplications {
         return null;
     }
 
-    /** A case's kind: minor for the minor types, adult for every other known type. */
+    /** A case's kind: minor for the minor types, adult for every other known type, null for none or Unknown. */
     static String caseKind(DeedPollType type) {
-        if (type == null) {
+        if (type == null || type == DeedPollType.Unknown) {
             return null;
         }
         return DeedPollValidation.isMinor(type) ? MINOR : ADULT;

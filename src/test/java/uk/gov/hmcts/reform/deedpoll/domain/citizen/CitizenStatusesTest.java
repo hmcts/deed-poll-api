@@ -4,7 +4,6 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.EnumSource;
-import uk.gov.hmcts.reform.deedpoll.entity.DeedPoll;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollState;
 
 import java.time.LocalDateTime;
@@ -14,12 +13,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 class CitizenStatusesTest {
 
     private static final LocalDateTime WAITING = LocalDateTime.of(2026, 12, 10, 9, 30);
-
-    private static DeedPoll caseIn(DeedPollState state) {
-        DeedPoll deedPoll = new DeedPoll();
-        deedPoll.setState(state);
-        return deedPoll;
-    }
 
     @ParameterizedTest
     @CsvSource({
@@ -33,15 +26,13 @@ class CitizenStatusesTest {
         "AwaitingEnrolment, BEING_ENROLLED"
     })
     void eachStateHasItsCitizenStatus(DeedPollState state, CitizenApplicationStatus expected) {
-        assertThat(CitizenStatuses.of(caseIn(state))).isEqualTo(expected);
+        assertThat(CitizenStatuses.of(state, null)).isEqualTo(expected);
     }
 
     @Test
     void theConfirmationWaitBeatsReturned() {
-        DeedPoll deedPoll = caseIn(DeedPollState.Returned);
-        deedPoll.setAwaitingConfirmationSince(WAITING);
-
-        assertThat(CitizenStatuses.of(deedPoll)).isEqualTo(CitizenApplicationStatus.CONFIRMATION_NEEDED);
+        assertThat(CitizenStatuses.of(DeedPollState.Returned, WAITING))
+            .isEqualTo(CitizenApplicationStatus.CONFIRMATION_NEEDED);
     }
 
     @ParameterizedTest
@@ -52,18 +43,13 @@ class CitizenStatusesTest {
 
     @Test
     void awaitingFurtherDocsIsMoreInformationNeeded() {
-        DeedPoll deedPoll = caseIn(DeedPollState.AwaitingFurtherDocs);
-        deedPoll.setAwaitingFurtherDocsInfo(WAITING);
-
-        assertThat(CitizenStatuses.of(deedPoll)).isEqualTo(CitizenApplicationStatus.MORE_INFORMATION_NEEDED);
+        assertThat(CitizenStatuses.of(DeedPollState.AwaitingFurtherDocs, null))
+            .isEqualTo(CitizenApplicationStatus.MORE_INFORMATION_NEEDED);
     }
 
     @Test
     void furtherDocumentsRequestAfterReadyForMasterReadsReceived() {
-        DeedPoll deedPoll = caseIn(DeedPollState.ReadyForMaster);
-        deedPoll.setAwaitingFurtherDocsInfo(WAITING);
-
-        assertThat(CitizenStatuses.of(deedPoll)).isEqualTo(CitizenApplicationStatus.RECEIVED);
+        assertThat(CitizenStatuses.of(DeedPollState.ReadyForMaster, null)).isEqualTo(CitizenApplicationStatus.RECEIVED);
     }
 
     @Test
@@ -79,11 +65,6 @@ class CitizenStatusesTest {
 
     @Test
     void caseWithNoStateYetReadsReceived() {
-        assertThat(CitizenStatuses.of(caseIn(null))).isEqualTo(CitizenApplicationStatus.RECEIVED);
-    }
-
-    @Test
-    void draftIsInProgress() {
-        assertThat(CitizenStatuses.draft()).isEqualTo(CitizenApplicationStatus.IN_PROGRESS);
+        assertThat(CitizenStatuses.of(null, null)).isEqualTo(CitizenApplicationStatus.RECEIVED);
     }
 }

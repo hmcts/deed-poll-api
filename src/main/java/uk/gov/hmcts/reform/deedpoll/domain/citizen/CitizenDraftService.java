@@ -8,6 +8,7 @@ import com.fasterxml.jackson.databind.node.ObjectNode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.annotation.Isolation;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -110,9 +111,10 @@ public class CitizenDraftService {
     /**
      * The caller's dashboard, newest first: their unsubmitted drafts, and with {@code includeSubmitted} also their
      * submitted applications whose case is live and unfenced (at most
-     * {@link CitizenSubmissionRepository#MAX_LISTED}). One query per kind, in one read-only snapshot.
+     * {@link CitizenSubmissionRepository#MAX_LISTED}). One query per kind, in one repeatable-read snapshot, so a
+     * submit committing between the two queries cannot list one application twice.
      */
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public List<CitizenApplicationView> list(CitizenCaller caller, boolean includeSubmitted) {
         return CitizenApplications.merge(drafts.list(caller.uid()),
             includeSubmitted ? submissions.listed(caller.uid()) : List.of());

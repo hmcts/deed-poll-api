@@ -1,6 +1,5 @@
 package uk.gov.hmcts.reform.deedpoll.domain.citizen;
 
-import uk.gov.hmcts.reform.deedpoll.entity.DeedPoll;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollState;
 
 import java.time.LocalDateTime;
@@ -19,16 +18,6 @@ import java.time.LocalDateTime;
 public final class CitizenStatuses {
 
     private CitizenStatuses() {
-    }
-
-    /** The status of an unsubmitted draft. */
-    public static CitizenApplicationStatus draft() {
-        return CitizenApplicationStatus.IN_PROGRESS;
-    }
-
-    /** The status of a submitted application, from its case. */
-    public static CitizenApplicationStatus of(DeedPoll deedPoll) {
-        return of(deedPoll.getState(), deedPoll.getAwaitingConfirmationSince());
     }
 
     /**

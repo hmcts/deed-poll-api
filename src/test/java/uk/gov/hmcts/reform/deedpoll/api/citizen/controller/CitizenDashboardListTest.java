@@ -179,6 +179,21 @@ class CitizenDashboardListTest extends CitizenSubmitTestBase {
     }
 
     @Test
+    @DisplayName("include=submitted lists at most 100 submitted applications, the newest; the oldest is left out")
+    void submittedCappedAtOneHundred() throws Exception {
+        Instant base = Instant.parse("2026-12-01T09:00:00Z");
+        UUID oldest = UUID.randomUUID();
+        submittedCase(oldest, uid, "Adult", "Received", "KBDP-CAP-0", base);
+        for (int i = 1; i <= 100; i++) {
+            submittedCase(UUID.randomUUID(), uid, "Adult", "Received", "KBDP-CAP-" + i, base.plusSeconds(i));
+        }
+
+        List<String> listed = ids(list(SUBMITTED));
+
+        assertThat(listed).hasSize(100).doesNotContain(oldest.toString());
+    }
+
+    @Test
     @DisplayName("include takes only submitted; any other value is a 400 naming include")
     void includeIsChecked() throws Exception {
         for (String value : List.of("drafts", "", "SUBMITTED", "submitted,drafts")) {

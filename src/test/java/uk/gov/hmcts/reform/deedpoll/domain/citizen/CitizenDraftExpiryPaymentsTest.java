@@ -392,7 +392,8 @@ class CitizenDraftExpiryPaymentsTest extends AbstractPostgresContainerTest {
             final TransactionTemplate inTransaction = new TransactionTemplate(transactions);
             final Future<?> holder = pool.submit(() -> inTransaction.executeWithoutResult(status -> {
                 if ("delete".equals(which)) {
-                    assertThat(drafts.delete(draft, OWNER)).isTrue();
+                    assertThat(jdbc.update("DELETE FROM deedpoll_citizen_application WHERE id = ?", draft))
+                        .isEqualTo(1);
                 } else {
                     jdbc.update("UPDATE deedpoll_citizen_application SET submitted_at = now() WHERE id = ?", draft);
                 }

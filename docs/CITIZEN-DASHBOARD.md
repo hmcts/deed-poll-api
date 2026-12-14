@@ -22,7 +22,7 @@ Each item:
 | Property | Draft | Submitted application |
 |---|---|---|
 | `id` | the draft id | the draft id (submit is addressed by it too) |
-| `kind` | `journeytype_radios_1`: `Adult` is `adult`, `Minor` is `minor`, anything else null | the case's type: `minor` when `DeedPollValidation.isMinor`, else `adult`; null with no type |
+| `kind` | `journeytype_radios_1`: `Adult` is `adult`, `Minor` is `minor`, anything else null | the case's type: `minor` when `DeedPollValidation.isMinor`, null with no type or `Unknown`, else `adult` |
 | `title` | `ajnewname_text_1..3`, joined with single spaces, blanks skipped; null if none | the case's new forename, middle name and surname, the same way |
 | `status` | `IN_PROGRESS` | see the table below |
 | `action` | `CONTINUE` (also when a payment is started or taken: start is idempotent per draft) | `NONE` |

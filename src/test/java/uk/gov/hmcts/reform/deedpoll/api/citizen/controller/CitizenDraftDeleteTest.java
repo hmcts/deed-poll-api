@@ -377,6 +377,40 @@ class CitizenDraftDeleteTest extends CitizenSubmitTestBase {
         }
     }
 
+    @ParameterizedTest(name = "a {0} draft holding a payment is 404, stays and asks GOV.UK Pay nothing")
+    @ValueSource(strings = {"submitted", "expired"})
+    void submittedOrExpiredIsNotFound(String which) throws Exception {
+        UUID draft = draft();
+        payment(draft, "submitted".equals(which) ? "success" : "started");
+        if ("submitted".equals(which)) {
+            jdbc.update("UPDATE deedpoll_citizen_application SET submitted_at = now() WHERE id = ?", draft);
+        } else {
+            jdbc.update("UPDATE deedpoll_citizen_application SET expires_at = now() - interval '1 day' WHERE id = ?",
+                draft);
+        }
+
+        mvc.perform(as(delete(PATH + "/" + draft))).andExpect(status().isNotFound());
+
+        assertThat(stored(draft)).isTrue();
+        assertThat(deletions(draft)).isZero();
+        assertThat(PAY.findAll(anyRequestedFor(anyUrl()))).isEmpty();
+    }
+
+    @ParameterizedTest(name = "the locked delete finds no {0} draft and deletes nothing")
+    @ValueSource(strings = {"submitted", "expired"})
+    void lockedDeleteFindsNoSubmittedOrExpiredDraft(String which) throws Exception {
+        UUID draft = draft();
+        jdbc.update("submitted".equals(which)
+            ? "UPDATE deedpoll_citizen_application SET submitted_at = now() WHERE id = ?"
+            : "UPDATE deedpoll_citizen_application SET expires_at = now() - interval '1 day' WHERE id = ?", draft);
+
+        DeleteOutcome outcome = new TransactionTemplate(transactions)
+            .execute(status -> drafts.deleteUnlessHoldsMoney(draft, uid));
+
+        assertThat(outcome).isEqualTo(DeleteOutcome.NOT_FOUND);
+        assertThat(stored(draft)).isTrue();
+    }
+
     @Test
     @DisplayName("the locked delete needs a caller's transaction, so its lock and its re-check are one unit")
     void lockedDeleteNeedsATransaction() throws Exception {
