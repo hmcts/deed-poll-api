@@ -17,11 +17,13 @@ import java.util.UUID;
  * @param reference   the case's display reference, submitted applications only
  * @param deletable   a draft that holds no money on its stored statuses; false when submitted
  * @param paid        a draft whose latest payment's stored status is success; false when submitted
+ * @param nextStep    how long the step being waited for usually takes ({@link CitizenNextSteps}); null for a draft
+ *                    and wherever the rule or the figures give nothing
  */
 public record CitizenApplicationView(UUID id, String kind, String title, CitizenApplicationStatus status,
                                      CitizenApplicationAction action, Instant startedAt, Instant updatedAt,
                                      Instant expiresAt, Instant submittedAt, String reference, boolean deletable,
-                                     boolean paid) {
+                                     boolean paid, CitizenNextStep nextStep) {
 
     @Override
     public String toString() {

@@ -102,7 +102,7 @@ class OpenAPICitizenSecurityTest extends AbstractPostgresContainerTest {
         List<String> properties = new ArrayList<>();
         summary.path("properties").fieldNames().forEachRemaining(properties::add);
         assertThat(properties).containsExactlyInAnyOrder("id", "kind", "title", "status", "action", "started_at",
-            "updated_at", "expires_at", "submitted_at", "reference", "deletable", "paid");
+            "updated_at", "expires_at", "submitted_at", "reference", "deletable", "paid", "next_step");
         for (String nullable : List.of("kind", "title", "started_at", "updated_at", "expires_at", "submitted_at",
             "reference")) {
             assertThat(nullable(summary.path("properties").path(nullable))).as(nullable + " is nullable").isTrue();

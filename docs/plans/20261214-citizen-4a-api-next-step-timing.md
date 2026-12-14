@@ -110,8 +110,8 @@ git diff --check
   reflection test over `api..`).
 
 ### Task 2: The view model
-- [ ] The rule (decision 4) and `next_step` (decision 5) on every list item, drafts and submitted.
-- [ ] Tests: one per status/state row, rounding up (a median of 4.5 shows 5, of 0 shows 1), `longer_than_usual` either side
+- [x] The rule (decision 4) and `next_step` (decision 5) on every list item, drafts and submitted.
+- [x] Tests: one per status/state row, rounding up (a median of 4.5 shows 5, of 0 shows 1), `longer_than_usual` either side
   of the boundary (equal is false), a null start date, the aggregate failing, and that no count appears in the JSON.
 
 ### Task 3: Spec and docs

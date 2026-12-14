@@ -1,6 +1,7 @@
 package uk.gov.hmcts.reform.deedpoll.domain.citizen;
 
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollValidation;
+import uk.gov.hmcts.reform.deedpoll.domain.mi.StageTimings;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository.Summary;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenSubmissionRepository.Listed;
@@ -40,23 +41,29 @@ public final class CitizenApplications {
         return new CitizenApplicationView(draft.id(), draftKind(draft.journeyType()),
             title(draft.newForename(), draft.newMiddleName(), draft.newSurname()), CitizenApplicationStatus.IN_PROGRESS,
             CitizenApplicationAction.CONTINUE, draft.createdAt(), draft.updatedAt(), draft.expiresAt(), null, null,
-            draft.deletable(), draft.paid());
+            draft.deletable(), draft.paid(), null);
     }
 
-    /** A submitted application's line, from its case. */
-    public static CitizenApplicationView submitted(Listed submitted) {
+    /**
+     * A submitted application's line, from its case, with its next step's usual length from {@code timings}.
+     */
+    public static CitizenApplicationView submitted(Listed submitted, StageTimings timings) {
+        CitizenApplicationStatus status = CitizenStatuses.of(submitted.state(), submitted.awaitingConfirmationSince());
         return new CitizenApplicationView(submitted.draftId(), caseKind(submitted.type()),
-            title(submitted.newForename(), submitted.newMiddleName(), submitted.newSurname()),
-            CitizenStatuses.of(submitted.state(), submitted.awaitingConfirmationSince()),
+            title(submitted.newForename(), submitted.newMiddleName(), submitted.newSurname()), status,
             CitizenApplicationAction.NONE, submitted.startedAt(), null, null, submitted.submittedAt(),
-            submitted.reference(), false, false);
+            submitted.reference(), false, false, CitizenNextSteps.of(status, submitted, timings));
     }
 
-    /** Drafts and submitted applications together, newest first. */
-    public static List<CitizenApplicationView> merge(List<Summary> drafts, List<Listed> submitted) {
+    /**
+     * Drafts and submitted applications together, newest first. {@code timings} is asked only for a submitted line the
+     * rule gives a step and a start date to, so a list of drafts never computes it.
+     */
+    public static List<CitizenApplicationView> merge(List<Summary> drafts, List<Listed> submitted,
+                                                     StageTimings timings) {
         List<CitizenApplicationView> views = new ArrayList<>();
         drafts.forEach(draft -> views.add(draft(draft)));
-        submitted.forEach(listed -> views.add(submitted(listed)));
+        submitted.forEach(listed -> views.add(submitted(listed, timings)));
         views.sort(NEWEST_FIRST);
         return List.copyOf(views);
     }
