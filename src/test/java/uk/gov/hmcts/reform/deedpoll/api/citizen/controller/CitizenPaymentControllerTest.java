@@ -276,6 +276,20 @@ class CitizenPaymentControllerTest extends CitizenSubmitTestBase {
     }
 
     @Test
+    @DisplayName("a draft holding no supporting document is 400 on that field; nothing is sent or written")
+    void missingEvidenceRefused() throws Exception {
+        UUID draft = createDraftWithoutEvidence(completeAnswers());
+
+        String body = mvc.perform(as(post(PATH + "/" + draft + "/payment"))).andExpect(status().isBadRequest())
+            .andReturn().getResponse().getContentAsString();
+
+        assertThat(JsonPath.<List<String>>read(body, "$.errors[*].field"))
+            .containsExactly("ajuploadsupporting_multiupload_1");
+        PAY.verify(0, anyRequestedFor(anyUrl()));
+        assertThat(rows()).isEmpty();
+    }
+
+    @Test
     @DisplayName("a draft already paid is answered paid even when its answers no longer map")
     void paidDraftIsNotChecked() throws Exception {
         UUID draft = createDraft(completeAnswers());

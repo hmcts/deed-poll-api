@@ -86,6 +86,7 @@ public class DeedPollSchema {
         "deedpoll_citizen_submission",
         "deedpoll_citizen_confirmation",
         "deedpoll_citizen_payment",
+        "deedpoll_citizen_evidence",
         "deedpoll_audit_event",
         "deedpoll_audit_event_value",
         "deedpoll_request_budget",

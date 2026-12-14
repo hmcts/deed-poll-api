@@ -44,8 +44,9 @@ public final class CitizenAnswerMapping {
             + "two latter branches require the three 'Your details' answers, and changing one's own name refuses "
             + "them. No column records the branch.");
         add(table,
-            "consentlettertolodgeonbehalfofanadult_multiupload_1", NOT_STORED, "Drafts hold no documents (no "
-            + "citizen staging budget is agreed); the list is never read and is not required.");
+            "consentlettertolodgeonbehalfofanadult_multiupload_1", NOT_STORED, "The answer's list is never read. "
+            + "The files are the draft's own uploads under this field; the on-behalf branch requires at least one, "
+            + "and submit queues them for the case as 'Consent letter to lodge on behalf of an adult'.");
         add(table,
             "legalrepresentative_text_1", "representativeName", "Required on the legal-representative and "
             + "on-behalf branches, trimmed, at most 100 characters; refused on changing one's own name.");
@@ -82,8 +83,9 @@ public final class CitizenAnswerMapping {
             "ajnationality_radios_1", "nationality", "British citizen, British dependent territories citizen and "
             + "Commonwealth citizen become their members; 'None of these' becomes Unknown.");
         add(table,
-            "ajuploadsupporting_multiupload_1", NOT_STORED, "Drafts hold no documents (no citizen staging budget "
-            + "is agreed); the list is never read.");
+            "ajuploadsupporting_multiupload_1", NOT_STORED, "The answer's list is never read. The files are the "
+            + "draft's own uploads under this field; every branch requires at least one, and submit queues them for "
+            + "the case as 'Other Supporting Document'.");
         add(table,
             "ajconsent_checkboxes_1", NOT_STORED, "Required: must hold the journey's declaration sentence. The "
             + "submission is the declaration, so no column is written.");

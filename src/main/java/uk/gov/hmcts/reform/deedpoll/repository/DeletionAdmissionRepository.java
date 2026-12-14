@@ -69,6 +69,19 @@ public class DeletionAdmissionRepository {
     }
 
     /**
+     * Whether a citizen's evidence for the case is not yet attached (plan 20261214-citizen-5a, decision 12): a draft
+     * stage bound to the case still {@code Queued} or {@code Promoting}, or a queue row that is not {@code Attached}.
+     * Deleting the case would cascade the queue away before anybody knew whether the file reached CDAM.
+     */
+    public boolean hasUnattachedCitizenEvidence(String caseId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject("""
+            SELECT EXISTS (SELECT 1 FROM deedpoll_ownedstage
+                            WHERE "caseId" = ? AND "ownerKind" = 'DRAFT' AND state IN ('Queued', 'Promoting'))
+                OR EXISTS (SELECT 1 FROM deedpoll_citizen_evidence WHERE case_id = ? AND state <> 'Attached')
+            """, Boolean.class, caseId, caseId));
+    }
+
+    /**
      * Whether the case's CCD creation is still in flight or may have created a CCD case nobody has bound: an attempt
      * that is claimed or awaiting confirmation, linked or not, or an unlinked case's attempt whose submission may have
      * reached CCD without proof that nothing was created.

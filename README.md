@@ -439,7 +439,8 @@ Every failure answers the same envelope — `{"error": "...", "errors": [{"field
 (both credentials, below). Its five operations are the citizen's draft applications (`/citizen/applications`, owned by
 the citizen's IDAM `uid`, kept for the Delivery Manager's draft retention setting and then deleted). They are published
 under the `CitizenAuthorization` and `ServiceAuthorization` security schemes, rate limited per `uid`
-(`docs/RATE-LIMITS.md`) and audited as `CITIZEN_DRAFT_CREATED`, `_DELETED` and `_EXPIRED`, field names only. An ArchUnit rule (`NamespaceSeparationSecurityTest`) is what stops a later plan
+(`docs/RATE-LIMITS.md`) and audited as `CITIZEN_DRAFT_CREATED`, `_DELETED` and `_EXPIRED`, field names only. A
+fourth open draft is refused with 409 `TOO_MANY_DRAFTS`; submitted applications do not count. An ArchUnit rule (`NamespaceSeparationSecurityTest`) is what stops a later plan
 sharing a caseworker DTO into it.
 
 `GET /citizen/applications` is also the citizen's dashboard. Without `include` it answers the unsubmitted, unexpired
@@ -464,6 +465,13 @@ and submit is refused 503. Start refuses with submit's 400 (journey field names 
 before any payment is created, and the claim requires the revision it checked, so a citizen is not charged for answers that cannot become a case as they stand at start (the draft stays editable afterwards; `docs/CITIZEN-PAYMENT.md`). Starting a payment is audited as `CITIZEN_PAYMENT_STARTED`, the amount in pence only. A
 draft whose payment may have taken money is never deleted by expiry. See
 [docs/CITIZEN-PAYMENT.md](docs/CITIZEN-PAYMENT.md).
+
+Three more hold the citizen's evidence on the draft (plan 20261214-citizen-5a): `POST` and
+`GET /citizen/applications/{id}/documents` and `DELETE …/{documentId}`, owned stages under the staging limits, audited as
+`CITIZEN_DOCUMENT_UPLOADED` and `_REMOVED` (the field name only). They answer 503 `DOCUMENT_UPLOAD_UNAVAILABLE` while
+`DOCUMENT_STAGING_ENABLED` is false, the chart's value everywhere. Payment start and submit both refuse a draft missing
+its required evidence (a 400 on the field); submit queues the files for the new case, and a job attaches them once it
+is linked to CCD. See [docs/CITIZEN-DOCUMENTS.md](docs/CITIZEN-DOCUMENTS.md).
 
 ## Authentication
 
@@ -564,6 +572,8 @@ An outage leaves records `Pending` and retrying for about 8.5 hours before `Need
 | `GOVUK_PAY_CONNECT_TIMEOUT` / `GOVUK_PAY_READ_TIMEOUT` | `PT5S` / `PT10S` | bounded at start-up to 1–10 s and 1–30 s |
 | `CITIZEN_TIMING_MIN_INTERVALS` | `20` | the fewest intervals that must have ended in the last 90 days before the citizen dashboard shows a step's usual length (`next_step`); 1 to 10000, or start-up fails |
 | `CITIZEN_CONFIRMATION_DRAIN_ENABLED` / `CITIZEN_CONFIRMATION_DRAIN_INTERVAL` | `true` / `PT1M` | the timer that sends the citizen submit confirmations (off in the Jenkins preview) |
+| `CITIZEN_EVIDENCE_ATTACH_INTERVAL` / `CITIZEN_EVIDENCE_ATTACH_INITIAL_DELAY` / `CITIZEN_EVIDENCE_ATTACH_BATCH` | `PT1M` / `PT1M` / `25` | the timer that attaches queued citizen evidence, on every pod, only while `DOCUMENT_STAGING_ENABLED` is true, and the most rows a run takes |
+| `CITIZEN_EVIDENCE_RETRY_AFTER`, `CITIZEN_EVIDENCE_MAX_RETRY_AFTER`, `CITIZEN_EVIDENCE_MAX_ATTEMPTS`, `CITIZEN_EVIDENCE_LEASE` | `PT1M`, `PT1H`, `15`, `PT10M` | a temporary outcome's wait (times the attempts so far) and its cap, the attempt that makes a row `NeedsAttention` (about 1 h 45 min with these defaults), and a claim's lease ([docs/CITIZEN-DOCUMENTS.md](docs/CITIZEN-DOCUMENTS.md)) |
 | `REFERENCE_SERIAL_FLOOR` | `50001` (the chart sets `50001` everywhere) | the first serial of each year this service allocates, and the lowest it ever allocates, so its references never duplicate the Power App's, which start at 00001. 1 to 99999, or the service refuses to start. Allocation is one upsert, `GREATEST(lastSerial + 1, floor)`, so an existing year's row below the floor moves straight to it; a serial past 99999 is refused with 409 and nothing written |
 | `DEED_POLL_SYSTEM_TOKEN_MAX_AGE` | `PT30M` | the longest the system user's token is reused (it is refreshed a minute before IDAM's `expires_in` anyway); `PT0S` asks IDAM on every call |
 | `IDAM_S2S_AUTH_URL`, `DEED_POLL_API_S2S_SECRET`, `S2S_SERVICE_NAME` | `http://localhost:4502`, empty, `deed_poll_api` | outbound S2S, for calls to data-store |
@@ -591,6 +601,11 @@ binding: the next case-list sweep does the rest.
 | POST | `/caseworker/ccd-attempts/{attemptId}/retry` | Try again from scratch: `NeedsRepair -> Pending`, its tries reset — a 409 unless `canRetryFromScratch`, because an attempt that may have reached CCD could create a second case |
 
 An unknown id is a 404, and an attempt that is not `NeedsRepair` a 409.
+
+`POST /caseworker/citizen-evidence/{id}/retry` (REPAIR_CCD, counted apart, no body) sends a citizen's queued file that
+needs attention back to `Waiting` for the attachment job, only when its document is `Uploaded`/`AttachUncertain` or
+its stage is still `Queued`; anything else is 409 `NEEDS_INVESTIGATION` (or `NOT_NEEDING_ATTENTION`). Audited as
+`CITIZEN_EVIDENCE_RETRIED`. See [docs/CITIZEN-DOCUMENTS.md](docs/CITIZEN-DOCUMENTS.md#staff-retry).
 
 ### Deleting an application
 
@@ -686,8 +701,10 @@ admin readiness and upload/download round trips; local tests and chart rendering
 
 `DOCUMENT_STAGING_MAX_TOTAL_BYTES` is required for new CDAM deed preparations even with staging disabled.
 It caps all retained payloads together; failed/uncertain work consumes capacity until safely resolved.
-The default zero refuses admission. Owned staging is an internal domain API only: enabling it does not
-add a citizen route or transfer browser uploads. See [the adapter contract](docs/CDAM-CALLERS.md#task-6-implementation--owned-staging-2026-10-02).
+The default zero refuses admission. Citizen draft payloads do not count against it: they count against
+`DOCUMENT_STAGING_DRAFT_MAX_TOTAL_BYTES` instead, so citizens cannot stop a deed being prepared. The citizen document
+routes are owned staging's one HTTP adapter; enabling staging opens them ([docs/CITIZEN-DOCUMENTS.md](docs/CITIZEN-DOCUMENTS.md)).
+See [the adapter contract](docs/CDAM-CALLERS.md#task-6-implementation--owned-staging-2026-10-02).
 
 | Environment variable | Default | Activation requirement |
 |---|---|---|
@@ -695,17 +712,19 @@ add a citizen route or transfer browser uploads. See [the adapter contract](docs
 | `DOCUMENT_STAGING_ENABLED` | `false` | Requires `DOCUMENT_STORE=cdam` and every setting below |
 | `DOCUMENT_STAGING_RECORD_MAX_FILES` | `0` | Positive staged-file count per existing record |
 | `DOCUMENT_STAGING_RECORD_MAX_BYTES` | `0` | Positive retained-byte budget per record |
-| `DOCUMENT_STAGING_DRAFT_MAX_BYTES` | `0` | Positive retained-byte budget per citizen draft |
+| `DOCUMENT_STAGING_DRAFT_MAX_BYTES` | `146800640` | Positive retained-byte budget per citizen draft |
+| `DOCUMENT_STAGING_CITIZEN_MAX_BYTES` | `220200960` | Positive retained-byte budget per citizen across all their drafts; at most the all-citizen total |
+| `DOCUMENT_STAGING_DRAFT_MAX_TOTAL_BYTES` | `2147483648` | Positive retained-byte budget for every citizen's draft files together, outside `DOCUMENT_STAGING_MAX_TOTAL_BYTES` |
 | `DOCUMENT_STAGING_RECORD_EXPIRY` | `0s` | Positive duration from first record admission |
-| `DOCUMENT_STAGING_DRAFT_EXPIRY` | `0s` | Positive duration from first draft admission |
 | `DOCUMENT_STAGING_CLEANUP_INTERVAL_MS` | `0` | Positive fixed delay and initial delay, in milliseconds |
 | `DOCUMENT_STAGING_CLEANUP_ROWS` | `0` | Positive maximum rows per scheduled run |
 | `DOCUMENT_STAGING_CLEANUP_BYTES` | `0` | Per-run byte budget, at least 26,214,400 bytes |
 | `DOCUMENT_STAGING_CLEANUP_TIME` | `0s` | Positive elapsed-time budget for starting cleanup work |
 
 Durations accept Spring duration syntax such as `PT1H`; examples are syntax only, not production values.
-Missing/invalid settings prevent staging startup. Citizen staging preserves 10 files/draft and 7,340,032
-bytes/file; records preserve 26,214,400 bytes/file. Owner budgets count retained expired/promoting bytes.
+Missing/invalid settings prevent staging startup. Citizen staging preserves 10 files per field, 20 per draft
+and 7,340,032 bytes/file (`StagingPolicy`); records preserve 26,214,400 bytes/file. Owner budgets count every
+retained payload: Queued, Promoting and expired ones included.
 Cleanup runs independently of visits, across replicas, and deletes only expired Staged payloads, preserving
 tombstones. It never expires generated preparations or uncertain promotions. Expiry differs from the unpaid
 payment deadline, CDAM upload TTL and Notify link retention. Disabling staging also stops cleanup.

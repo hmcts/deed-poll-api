@@ -220,6 +220,8 @@ class CitizenSubmitControllerTest extends CitizenSubmitTestBase {
             "ajconsent_checkboxes_1", "submittersemailaddress_email_1", "contacttelephonenumber_number_1")) {
             ObjectNode answers = completeAnswers();
             answers.remove(field);
+            // A citizen holds at most three open drafts, so each case is another citizen's.
+            signIn("citizen-" + UUID.randomUUID());
             UUID draft = createDraft(answers);
             // No payment is recorded: a 400 rather than a 402 shows the gate was never reached.
             String body = submit(draft, 400);

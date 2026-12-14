@@ -87,6 +87,24 @@ public enum AuditAction {
      * {@code uid}.
      */
     CITIZEN_PAYMENT_STARTED,
+    /**
+     * A citizen uploaded a file to their draft (plan 20261214-citizen-5a, decision 10). The upload question's field
+     * name only; never the file's name, size, type or checksum. The actor is the citizen's {@code uid}.
+     */
+    CITIZEN_DOCUMENT_UPLOADED,
+    /** A citizen removed a file from their draft. The field name only, as for an upload. */
+    CITIZEN_DOCUMENT_REMOVED,
+    /**
+     * A citizen's submit queued their draft's files for the new case (plan 20261214-citizen-5a, decision 10). The
+     * count only ({@code fileCount}), on the draft and owned by the case; the actor is the citizen's {@code uid}.
+     */
+    CITIZEN_EVIDENCE_QUEUED,
+    /**
+     * A member of staff sent a citizen's evidence that needed attention back to be attached again (plan
+     * 20261214-citizen-5a, decision 8): the queue row, owned by its case, with {@code fromState}, {@code toState} and
+     * the {@code outcome} code it had. Never a file name.
+     */
+    CITIZEN_EVIDENCE_RETRIED,
     CASE_VIEWED(true),
     DOCUMENT_DOWNLOADED(true),
     DOCUMENT_PREVIEWED(true);

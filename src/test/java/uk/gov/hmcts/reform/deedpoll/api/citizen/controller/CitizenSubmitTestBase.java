@@ -14,8 +14,11 @@ import uk.gov.hmcts.reform.authorisation.filters.ServiceAuthFilter;
 import uk.gov.hmcts.reform.deedpoll.auth.StubIdam;
 import uk.gov.hmcts.reform.deedpoll.auth.StubS2s;
 import uk.gov.hmcts.reform.deedpoll.config.AbstractPostgresContainerTest;
+import uk.gov.hmcts.reform.deedpoll.domain.staging.EvidenceField;
 
 import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
 import java.util.UUID;
 
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -31,6 +34,8 @@ abstract class CitizenSubmitTestBase extends AbstractPostgresContainerTest {
     static final ObjectMapper JSON = new ObjectMapper();
     static final StubIdam IDAM = new StubIdam();
     static final StubS2s S2S = new StubS2s();
+    static final String ON_BEHALF = "No, I am completing this form on behalf of someone else, who is unable to "
+        + "complete the form";
 
     static {
         IDAM.start();
@@ -87,7 +92,51 @@ abstract class CitizenSubmitTestBase extends AbstractPostgresContainerTest {
         return node;
     }
 
+    /**
+     * Creates a draft holding the evidence its route requires (plan 20261214-citizen-5a, decision 6): one supporting
+     * document, and a consent letter on the on-behalf branch.
+     */
     UUID createDraft(ObjectNode answers) throws Exception {
+        UUID draft = createDraftWithoutEvidence(answers);
+        holdFile(draft, EvidenceField.SUPPORTING_DOCUMENTS);
+        if (ON_BEHALF.equals(answers.path("ajyourself_radios_1").asText(null))) {
+            holdFile(draft, EvidenceField.CONSENT_LETTER);
+        }
+        return draft;
+    }
+
+    /**
+     * Stages one small file on the signed-in citizen's draft directly, as an admission would leave it: whatever the
+     * staging switch says, because submit reads the stages and not the switch. Answers the stage's id.
+     */
+    String holdFile(UUID draft, EvidenceField field) {
+        String id = UUID.randomUUID().toString();
+        jdbc.update("""
+            INSERT INTO deedpoll_stagedpayload (id, content, "sizeBytes", checksum)
+            VALUES (?, decode('010203', 'hex'), 3, encode(sha256(decode('010203', 'hex')), 'hex'))
+            """, id);
+        jdbc.update("""
+            INSERT INTO deedpoll_ownedstage
+              (id, "ownerKind", "ownerId", subject, "operationId", "originalName", "mimeType", "sizeBytes",
+               checksum, "createdOn", "expiresOn", state, field)
+            VALUES (?, 'DRAFT', ?, ?, ?, 'synthetic.pdf', 'application/pdf', 3,
+                    encode(sha256(decode('010203', 'hex')), 'hex'),
+                    CURRENT_TIMESTAMP, CURRENT_TIMESTAMP + interval '90 days', 'Staged', ?)
+            """, id, draft.toString(), uid, UUID.randomUUID(), field.wireName());
+        return id;
+    }
+
+    /** A draft's stages' states, by stage id. */
+    Map<String, String> stageStates(UUID draft) {
+        Map<String, String> states = new TreeMap<>();
+        jdbc.query("SELECT id, state FROM deedpoll_ownedstage WHERE \"ownerKind\" = 'DRAFT' AND \"ownerId\" = ?",
+            row -> {
+                states.put(row.getString(1), row.getString(2));
+            }, draft.toString());
+        return states;
+    }
+
+    UUID createDraftWithoutEvidence(ObjectNode answers) throws Exception {
         ObjectNode body = JSON.createObjectNode();
         body.set("answers", answers);
         body.putArray("progress");

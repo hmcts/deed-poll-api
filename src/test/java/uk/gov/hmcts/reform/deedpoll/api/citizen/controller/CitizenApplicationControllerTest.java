@@ -198,17 +198,45 @@ class CitizenApplicationControllerTest extends AbstractPostgresContainerTest {
     }
 
     @Test
-    @DisplayName("an eleventh draft is 409 TOO_MANY_DRAFTS, and another citizen's count is their own")
+    @DisplayName("a fourth open draft is 409 TOO_MANY_DRAFTS; a submitted one does not count, nor another citizen's")
     void tooManyDrafts() throws Exception {
-        for (int i = 0; i < 10; i++) {
-            create(FIRST);
-        }
+        final String first = create(FIRST);
+        create(FIRST);
+        create(FIRST);
 
+        mvc.perform(as(post(PATH)).content(FIRST)).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("TOO_MANY_DRAFTS"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_citizen_application WHERE owner_uid = ?",
+            Integer.class, uid)).isEqualTo(3);
+
+        // A submitted application is no longer an open draft, so it frees its place.
+        jdbc.update("UPDATE deedpoll_citizen_application SET submitted_at = now() WHERE id = ?::uuid", first);
+        create(FIRST);
         mvc.perform(as(post(PATH)).content(FIRST)).andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("TOO_MANY_DRAFTS"));
 
         signIn("someone-else-" + uid);
         create(FIRST);
+    }
+
+    @Test
+    @DisplayName("with staging off, the three document routes are 503 DOCUMENT_UPLOAD_UNAVAILABLE")
+    void documentRoutesUnavailableWhileStagingIsOff() throws Exception {
+        String id = create(FIRST);
+        mvc.perform(as(get(PATH + "/" + id + "/documents"))).andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.code").value("DOCUMENT_UPLOAD_UNAVAILABLE"));
+        mvc.perform(as(delete(PATH + "/" + id + "/documents/" + java.util.UUID.randomUUID())))
+            .andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.code").value("DOCUMENT_UPLOAD_UNAVAILABLE"));
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "a.pdf", "application/pdf",
+            "%PDF-1.4\n%%EOF".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        mvc.perform(as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .multipart(PATH + "/" + id + "/documents").file(file)
+                .param("field", "ajuploadsupporting_multiupload_1"))
+                .contentType(org.springframework.http.MediaType.MULTIPART_FORM_DATA)
+                .header("Idempotency-Key", java.util.UUID.randomUUID().toString()))
+            .andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.code").value("DOCUMENT_UPLOAD_UNAVAILABLE"));
     }
 
     @Test

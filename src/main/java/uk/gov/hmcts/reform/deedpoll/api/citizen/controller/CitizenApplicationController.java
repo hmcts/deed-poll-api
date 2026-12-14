@@ -45,7 +45,16 @@ public class CitizenApplicationController {
     }
 
     @Operation(operationId = "createCitizenApplication", summary = "Start a draft application with its first page",
-        description = "At most 10 drafts per citizen: an eleventh is 409 TOO_MANY_DRAFTS.")
+        description = "At most 3 open drafts per citizen: a fourth is 409 TOO_MANY_DRAFTS. Submitted applications "
+            + "do not count.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "201", description = "The draft was started.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+            description = "The first page's answers are not valid.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+            description = "TOO_MANY_DRAFTS: the citizen already has 3 open drafts. Submit or delete one first.",
+            content = @io.swagger.v3.oas.annotations.media.Content(
+                schema = @io.swagger.v3.oas.annotations.media.Schema(
+                    implementation = uk.gov.hmcts.reform.deedpoll.api.citizen.dto.DraftError.class)))
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ApplicationResponse create(@RequestBody CreateApplicationRequest request) {
@@ -59,10 +68,11 @@ public class CitizenApplicationController {
     static final String INCLUDE_SUBMITTED = "submitted";
 
     @Operation(operationId = "listCitizenApplications", summary = "The caller's applications, newest first",
-        description = "Without include: the caller's unsubmitted, unexpired drafts (at most 10), exactly as before "
-            + "the dashboard. With include=submitted: those drafts and the caller's submitted applications (at most "
-            + "100, newest first), each with a citizen status. An application being deleted, or deleted, is not "
-            + "listed. Ordered by updated_at, or submitted_at for a submitted application, newest first, then id. "
+        description = "Without include: the caller's unsubmitted, unexpired drafts (a new one is refused once 3 "
+            + "are open), exactly as before the dashboard. With include=submitted: those drafts and the caller's "
+            + "submitted applications (at most 100, newest first), each with a citizen status. An application "
+            + "being deleted, or deleted, is not listed. Ordered by updated_at, or submitted_at for a submitted "
+            + "application, newest first, then id. "
             + "Any other value of include is 400.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
             description = "The caller's applications, newest first.")

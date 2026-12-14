@@ -80,7 +80,7 @@ public class CdamDocumentUploads implements RemoteDocumentUploads {
         }
         DocumentStorageStates.Claim claim = states.claim(upload, actor);
         send(upload, claim);
-        return attach(claim);
+        return attach(claim, false);
     }
 
     /** Continue the existing identity; failed or ambiguous claims are parked, never uploaded afresh. */
@@ -94,11 +94,45 @@ public class CdamDocumentUploads implements RemoteDocumentUploads {
         }
         try {
             send(upload, claim);
-            attach(claim);
+            attach(claim, false);
         } catch (UpstreamFailureError failure) {
             throw new UpstreamFailureError("This document could not be confirmed in document storage. "
                 + "Its preparation has been kept; review its storage outcome before retrying.", failure);
         }
+    }
+
+    /**
+     * The citizen evidence job's upload (plan 20261214-citizen-5a, decision 8): {@link #continuePrepared}'s claim and
+     * send, then the attach, except that an event that never reached the submission leaves the row {@code Uploaded}
+     * rather than {@code Failed}, so a CCD outage between the upload and the attach is retried by
+     * {@link #attachQueued} without sending the file again. Throws whatever stopped it; the caller decides by reading
+     * the row.
+     */
+    public void uploadQueued(String caseId, String documentId, DocumentUpload upload) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("A CDAM upload must not be called inside a transaction");
+        }
+        DocumentStorageStates.Claim claim = states.claimPrepared(caseId, documentId);
+        if (states.stateOf(claim) == DocumentStorageState.Attached) {
+            return;
+        }
+        send(upload, claim);
+        attach(claim, true);
+    }
+
+    /**
+     * The attach alone, for a row whose bytes are already in CDAM ({@code Uploaded} or {@code AttachUncertain}): the
+     * case's document event again, with the row's hash token. It never sends the file. Any other state is refused
+     * before anything is called. As in {@link #uploadQueued}, an event that never reached the submission moves
+     * nothing.
+     *
+     * @throws uk.gov.hmcts.reform.deedpoll.domain.ConflictError if the row is not awaiting its attach
+     */
+    public void attachQueued(String caseId, String documentId) {
+        if (TransactionSynchronizationManager.isActualTransactionActive()) {
+            throw new IllegalStateException("A CDAM attach must not be called inside a transaction");
+        }
+        attach(states.claimAttach(caseId, documentId), true);
     }
 
     private void send(DocumentUpload upload, DocumentStorageStates.Claim claim) {
@@ -131,7 +165,7 @@ public class CdamDocumentUploads implements RemoteDocumentUploads {
      * row to {@code Attached} inside the event's own transaction (task 5), so a row that says so is an answer that
      * got lost on the way back, not a failure, whatever the exception said.
      */
-    private DeedPollSupportingDocument attach(DocumentStorageStates.Claim claim) {
+    private DeedPollSupportingDocument attach(DocumentStorageStates.Claim claim, boolean keepWhenNotSubmitted) {
         for (int submission = 1; submission <= MAX_ATTACH_SUBMISSIONS; submission++) {
             // A local read failure is not evidence that a CCD submission may have happened.
             List<SupportingDocumentReference> references;
@@ -147,7 +181,8 @@ public class CdamDocumentUploads implements RemoteDocumentUploads {
             try {
                 event.submit(claim.caseReference(), references);
             } catch (RuntimeException failure) {
-                Optional<DeedPollSupportingDocument> recovered = recoverAttachment(claim, submission, failure);
+                Optional<DeedPollSupportingDocument> recovered =
+                    recoverAttachment(claim, submission, failure, keepWhenNotSubmitted);
                 if (recovered.isPresent()) {
                     return recovered.get();
                 }
@@ -162,7 +197,7 @@ public class CdamDocumentUploads implements RemoteDocumentUploads {
     }
 
     private Optional<DeedPollSupportingDocument> recoverAttachment(
-        DocumentStorageStates.Claim claim, int submission, RuntimeException failure
+        DocumentStorageStates.Claim claim, int submission, RuntimeException failure, boolean keepWhenNotSubmitted
     ) {
         DocumentStorageState state = states.stateOf(claim);
         if (state == DocumentStorageState.Attached) {
@@ -174,6 +209,10 @@ public class CdamDocumentUploads implements RemoteDocumentUploads {
             LOG.warn("Attach of document {} stopped in state {}", claim.documentId(), state);
             throw new UpstreamFailureError(
                 "The document is no longer awaiting attachment. Review its storage outcome before retrying.");
+        }
+        if (failure instanceof CaseDocumentsEvent.NotSubmitted && keepWhenNotSubmitted) {
+            LOG.warn("Attach of document {} not submitted; stays {}", claim.documentId(), state);
+            throw new UpstreamFailureError(ATTACH_LOST);
         }
         if (failure instanceof CaseDocumentsEvent.NotSubmitted) {
             throw notAttached(claim, state, failure.getMessage());

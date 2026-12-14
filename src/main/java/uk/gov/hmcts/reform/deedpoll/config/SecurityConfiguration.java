@@ -276,6 +276,15 @@ public class SecurityConfiguration {
     }
 
     /**
+     * The pod's in-flight upload permits, one set shared by the staff and citizen uploads, which both buffer the file
+     * in this pod's heap. A bean so the two chains get the same permits; it is not a filter.
+     */
+    @Bean
+    public UploadsInFlight uploadsInFlight(RateLimitProperties rateLimits) {
+        return new UploadsInFlight(rateLimits.uploadInFlight());
+    }
+
+    /**
      * {@code /citizen/**}, and nothing else: {@code deed-poll-web}'s S2S token, and no user at all.
      *
      * <p>{@link #ccdPersistenceFilterChain}'s service half without its user half. Ordered after it and ahead of
@@ -312,7 +321,8 @@ public class SecurityConfiguration {
                                                   List<String> citizenAudiences,
                                                   ObjectMapper objectMapper,
                                                   RateLimitProperties rateLimits,
-                                                  RequestBudgetRepository requestBudget)
+                                                  RequestBudgetRepository requestBudget,
+                                                  UploadsInFlight uploadsInFlight)
         throws Exception {
 
         ServiceAuthFilter serviceAuthFilter = new ServiceAuthFilter(
@@ -323,7 +333,8 @@ public class SecurityConfiguration {
             // A path-pattern matcher stated outright, for the reason ccdPersistenceFilterChain gives.
             .securityMatcher(PathPatternRequestMatcher.withDefaults().matcher(CITIZEN_PATH))
             .addFilterBefore(serviceAuthFilter, BearerTokenAuthenticationFilter.class)
-            .addFilterAfter(new CitizenRateLimitFilter(rateLimits, requestBudget, objectMapper, Clock.systemUTC()),
+            .addFilterAfter(new CitizenRateLimitFilter(rateLimits, requestBudget, objectMapper, Clock.systemUTC(),
+                                                       uploadsInFlight),
                             AuthorizationFilter.class)
             .authorizeHttpRequests(requests -> requests
                 .dispatcherTypeMatchers(DispatcherType.ERROR, DispatcherType.ASYNC).permitAll()
@@ -370,13 +381,15 @@ public class SecurityConfiguration {
                                                   IdamAuthenticationConverter authenticationConverter,
                                                   ObjectMapper objectMapper,
                                                   RateLimitProperties rateLimits,
-                                                  RequestBudgetRepository requestBudget)
+                                                  RequestBudgetRepository requestBudget,
+                                                  UploadsInFlight uploadsInFlight)
         throws Exception {
 
         AuthenticationEntryPoint entryPoint = loggingEntryPoint();
 
         return http
-            .addFilterAfter(new RateLimitFilter(rateLimits, requestBudget, objectMapper, Clock.systemUTC()),
+            .addFilterAfter(new RateLimitFilter(rateLimits, requestBudget, objectMapper, Clock.systemUTC(),
+                                                uploadsInFlight),
                             AuthorizationFilter.class)
             .authorizeHttpRequests(requests -> requests
                 // The error page renders the failure of a request that has already been authorised, and the

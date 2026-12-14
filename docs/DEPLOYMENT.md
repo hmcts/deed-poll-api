@@ -154,6 +154,25 @@ non-prod environment and empty in prod. The fee is a Delivery Manager process se
 set, and payments are V65's `deedpoll_citizen_payment`. None of these may be overridden in a chart template
 (`DeploymentChartConformanceTest`).
 
+### Citizen evidence uploads
+
+Citizen uploads (`docs/CITIZEN-DOCUMENTS.md`, plan 20261214-citizen-5a) use owned staging, so they work only where
+`DOCUMENT_STAGING_ENABLED` is true. The chart keeps it false everywhere: switching it on in AAT is a flux change made
+after the merge, and while it is off the three document routes answer 503 and no application that needs a file can
+be paid for or submitted. Staging requires CDAM, so **demo cannot enable it** (its store is the filesystem). The byte
+limits are in the chart's `values.yaml` with the agreed values, and are read only while staging is on:
+`DOCUMENT_STAGING_DRAFT_MAX_BYTES` (146800640, one draft), `DOCUMENT_STAGING_CITIZEN_MAX_BYTES` (220200960, one
+citizen's drafts together) and `DOCUMENT_STAGING_DRAFT_MAX_TOTAL_BYTES` (2147483648, every citizen together, outside
+`DOCUMENT_STAGING_MAX_TOTAL_BYTES`). A value below 1, or a citizen limit above the total, fails start-up.
+`DOCUMENT_STAGING_DRAFT_EXPIRY` is no longer read: a draft's file expires with its draft's 90-day cap. The attachment
+job's settings, which the chart does not set, are `CITIZEN_EVIDENCE_ATTACH_INTERVAL` (`PT1M`),
+`CITIZEN_EVIDENCE_ATTACH_INITIAL_DELAY` (`PT1M`), `CITIZEN_EVIDENCE_ATTACH_BATCH` (25), `CITIZEN_EVIDENCE_RETRY_AFTER`
+(`PT1M`), `CITIZEN_EVIDENCE_MAX_RETRY_AFTER` (`PT1H`), `CITIZEN_EVIDENCE_MAX_ATTEMPTS` (15) and `CITIZEN_EVIDENCE_LEASE`
+(`PT10M`). With those defaults a file needs a person after about 1 hour 45 minutes of outage; `PT5M` for the retry
+step gives 8.5 hours. Alert on the WARN `Citizen evidence <id> needs attention: <OUTCOME>`. Migration V66 adds the
+stage's `field`, the `Queued` state, `deedpoll_citizen_evidence` and the consent letter's document type. Before
+production, ADR-0008 needs the product retention owner's sign-off on the 90-day draft retention for files.
+
 ## Database Migrations
 
 Database migrations are handled by the `postgres` application:
