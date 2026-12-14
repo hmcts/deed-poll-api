@@ -155,12 +155,12 @@ git diff --check
   `awaitingFurtherDocsInfo` set reading `RECEIVED`, and a walk over `DeedPollState.values()`.
 
 ### Task 2: The view model and the list
-- [ ] Repository: the drafts query gains `created_at`, the title/kind source answers, `deletable` (`NOT HOLDS_MONEY`) and
+- [x] Repository: the drafts query gains `created_at`, the title/kind source answers, `deletable` (`NOT HOLDS_MONEY`) and
   `paid`; a new owner-scoped submitted-applications query over `deedpoll_citizen_submission` joined to the live unfenced case
   (decision 3), capped at 100.
-- [ ] Service and DTO: extend `ApplicationSummaryResponse` additively (decision 1), the explicit mapper (decision 4), title and
+- [x] Service and DTO: extend `ApplicationSummaryResponse` additively (decision 1), the explicit mapper (decision 4), title and
   kind rules (decision 3), `action` (decision 6), `include` parsing (400 otherwise).
-- [ ] Tests (Postgres): default list unchanged for an existing client (same three fields, same values, same order, no
+- [x] Tests (Postgres): default list unchanged for an existing client (same three fields, same values, same order, no
   submitted entries); `include=submitted` lists a submitted application with its reference and status; another citizen's
   drafts and submissions absent; an expired draft absent; a fenced case absent and present again after the request is
   removed; a deleted case absent; ordering; title and kind for drafts with and without a name, and for a minor case; the

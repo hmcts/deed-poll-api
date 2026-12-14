@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import uk.gov.hmcts.reform.deedpoll.api.citizen.dto.ApplicationResponse;
@@ -17,6 +18,8 @@ import uk.gov.hmcts.reform.deedpoll.api.citizen.dto.CreateApplicationRequest;
 import uk.gov.hmcts.reform.deedpoll.api.citizen.dto.SaveApplicationRequest;
 import uk.gov.hmcts.reform.deedpoll.api.citizen.dto.SubmitApplicationResponse;
 import uk.gov.hmcts.reform.deedpoll.auth.CitizenCallers;
+import uk.gov.hmcts.reform.deedpoll.domain.FieldError;
+import uk.gov.hmcts.reform.deedpoll.domain.InvalidInputError;
 import uk.gov.hmcts.reform.deedpoll.domain.NotFoundError;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenDraftService;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenSubmitService;
@@ -50,10 +53,31 @@ public class CitizenApplicationController {
             request.progress(), request.citizenship()));
     }
 
-    @Operation(operationId = "listCitizenApplications", summary = "The caller's drafts, newest first")
+    /**
+     * The one value {@code include} takes.
+     */
+    static final String INCLUDE_SUBMITTED = "submitted";
+
+    @Operation(operationId = "listCitizenApplications", summary = "The caller's applications, newest first")
     @GetMapping
-    public List<ApplicationSummaryResponse> list() {
-        return drafts.list(CitizenCallers.required()).stream().map(ApplicationSummaryResponse::from).toList();
+    public List<ApplicationSummaryResponse> list(@RequestParam(required = false) String include) {
+        boolean includeSubmitted = includesSubmitted(include);
+        return drafts.list(CitizenCallers.required(), includeSubmitted).stream()
+            .map(ApplicationSummaryResponse::from).toList();
+    }
+
+    /**
+     * Absent: drafts only, as before the dashboard. {@code submitted}: drafts and submitted. Anything else: 400.
+     */
+    static boolean includesSubmitted(String include) {
+        if (include == null) {
+            return false;
+        }
+        if (INCLUDE_SUBMITTED.equals(include)) {
+            return true;
+        }
+        throw new InvalidInputError("Invalid list request",
+            List.of(new FieldError("include", "include must be submitted, or absent")));
     }
 
     @Operation(operationId = "getCitizenApplication", summary = "One of the caller's drafts")

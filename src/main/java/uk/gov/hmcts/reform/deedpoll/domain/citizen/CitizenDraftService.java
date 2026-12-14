@@ -17,7 +17,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.NotFoundError;
 import uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettingsService;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository.Draft;
-import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository.Summary;
+import uk.gov.hmcts.reform.deedpoll.repository.CitizenSubmissionRepository;
 
 import java.util.List;
 import java.util.UUID;
@@ -44,10 +44,13 @@ public class CitizenDraftService {
     private final ObjectMapper json;
     private final ProcessSettingsService settings;
     private final AuditTrail audit;
+    private final CitizenSubmissionRepository submissions;
 
     public CitizenDraftService(CitizenApplicationRepository drafts, ObjectMapper json,
-                               ProcessSettingsService settings, AuditTrail audit) {
+                               ProcessSettingsService settings, AuditTrail audit,
+                               CitizenSubmissionRepository submissions) {
         this.audit = audit;
+        this.submissions = submissions;
         this.drafts = drafts;
         this.json = json;
         this.settings = settings;
@@ -78,9 +81,15 @@ public class CitizenDraftService {
         return view(drafts.find(id, caller.uid()).orElseThrow());
     }
 
+    /**
+     * The caller's dashboard, newest first: their unsubmitted drafts, and with {@code includeSubmitted} also their
+     * submitted applications whose case is live and unfenced (at most
+     * {@link CitizenSubmissionRepository#MAX_LISTED}). One query per kind, in one read-only snapshot.
+     */
     @Transactional(readOnly = true)
-    public List<Summary> list(CitizenCaller caller) {
-        return drafts.list(caller.uid());
+    public List<CitizenApplicationView> list(CitizenCaller caller, boolean includeSubmitted) {
+        return CitizenApplications.merge(drafts.list(caller.uid()),
+            includeSubmitted ? submissions.listed(caller.uid()) : List.of());
     }
 
     @Transactional(readOnly = true)

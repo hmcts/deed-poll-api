@@ -42,8 +42,20 @@ public class CitizenApplicationRepository {
         }
     }
 
-    /** One line of a citizen's list. */
-    public record Summary(UUID id, Instant updatedAt, Instant expiresAt) {
+    /**
+     * One line of a citizen's list of drafts: its dates, the answers its dashboard title and kind come from (each null
+     * when absent or not text), whether it may be deleted on its stored payment statuses ({@code NOT HOLDS_MONEY}) and
+     * whether its latest payment's stored status is {@code success}. Stored statuses only: a display hint, never
+     * evidence of payment.
+     */
+    public record Summary(UUID id, Instant createdAt, Instant updatedAt, Instant expiresAt, String journeyType,
+                          String newForename, String newMiddleName, String newSurname, boolean deletable,
+                          boolean paid) {
+
+        @Override
+        public String toString() {
+            return "Summary[id=" + id + "]";
+        }
     }
 
     /**
@@ -193,12 +205,33 @@ public class CitizenApplicationRepository {
             """, deedPollId, id, ownerUid);
     }
 
+    /**
+     * The owner's unsubmitted, unexpired drafts, newest first; at most {@link #MAX_DRAFTS} exist. One statement, no
+     * per-draft query.
+     */
     public List<Summary> list(String ownerUid) {
         return jdbc.query("""
-            SELECT id, updated_at, expires_at FROM deedpoll_citizen_application
-             WHERE owner_uid = ? AND expires_at > now() AND submitted_at IS NULL ORDER BY updated_at DESC, id
-            """, (rs, i) -> new Summary(rs.getObject("id", UUID.class),
-            rs.getTimestamp("updated_at").toInstant(), rs.getTimestamp("expires_at").toInstant()), ownerUid);
+            SELECT a.id, a.created_at, a.updated_at, a.expires_at,
+                   CASE WHEN jsonb_typeof(a.answers -> 'journeytype_radios_1') = 'string'
+                        THEN a.answers ->> 'journeytype_radios_1' END AS journey_type,
+                   CASE WHEN jsonb_typeof(a.answers -> 'ajnewname_text_1') = 'string'
+                        THEN a.answers ->> 'ajnewname_text_1' END AS new_forename,
+                   CASE WHEN jsonb_typeof(a.answers -> 'ajnewname_text_2') = 'string'
+                        THEN a.answers ->> 'ajnewname_text_2' END AS new_middle_name,
+                   CASE WHEN jsonb_typeof(a.answers -> 'ajnewname_text_3') = 'string'
+                        THEN a.answers ->> 'ajnewname_text_3' END AS new_surname,
+                   NOT %s AS deletable,
+                   COALESCE((SELECT p.status = 'success' FROM deedpoll_citizen_payment p
+                              WHERE p.draft_id = a.id AND p.owner_uid = a.owner_uid AND p.status <> 'not_created'
+                              ORDER BY p.created_at DESC, p.id DESC LIMIT 1), false) AS paid
+              FROM deedpoll_citizen_application a
+             WHERE a.owner_uid = ? AND a.expires_at > now() AND a.submitted_at IS NULL
+             ORDER BY a.updated_at DESC, a.id
+            """.formatted(HOLDS_MONEY), (rs, i) -> new Summary(rs.getObject("id", UUID.class),
+            rs.getTimestamp("created_at").toInstant(), rs.getTimestamp("updated_at").toInstant(),
+            rs.getTimestamp("expires_at").toInstant(), rs.getString("journey_type"), rs.getString("new_forename"),
+            rs.getString("new_middle_name"), rs.getString("new_surname"), rs.getBoolean("deletable"),
+            rs.getBoolean("paid")), ownerUid);
     }
 
     private static final String SELECT = """
