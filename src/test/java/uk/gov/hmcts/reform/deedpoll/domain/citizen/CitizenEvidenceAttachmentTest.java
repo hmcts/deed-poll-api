@@ -481,6 +481,25 @@ class CitizenEvidenceAttachmentTest extends AbstractPostgresContainerTest {
     }
 
     @Test
+    @DisplayName("a note owed by a run that stopped before writing it is written by the next run, once")
+    void owedNoteSurvivesARestart() {
+        // A pod that committed NeedsAttention and stopped before its note: the row is owed one, and no note exists.
+        String caseId = linkedCase();
+        String stage = queued(caseId);
+        jdbc.update("UPDATE deedpoll_citizen_evidence SET state = 'NeedsAttention', outcome = 'STORAGE_FAILED' "
+            + "WHERE stage_id = ?", stage);
+
+        job.run();
+        job.run();
+
+        assertThat(jdbc.queryForList("SELECT note FROM deedpoll_notes WHERE \"deedPollId\" = ?", String.class, caseId))
+            .containsExactly("1 file the applicant uploaded could not be attached to this case automatically. "
+                + "It is kept and can be retried.");
+        assertThat(jdbc.queryForObject("SELECT noted_at IS NOT NULL FROM deedpoll_citizen_evidence WHERE stage_id = ?",
+            Boolean.class, stage)).isTrue();
+    }
+
+    @Test
     @DisplayName("bytes that read back different need attention, and the payload is kept")
     void readBackMismatchKeepsTheBytes() {
         final String stage = queued(linkedCase());

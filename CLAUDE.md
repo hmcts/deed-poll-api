@@ -227,7 +227,8 @@ alone or a bearer for another client is 401; another service is 403. No role is 
   in the case's own transaction. **`CitizenEvidenceAttachment`** attaches them on every pod's timer once the case is
   linked, deciding each outcome from the document row, never the exception; it stops a run at the first temporary
   outcome, never sends a file a third time, and a `NeedsAttention` row is one WARN (`Citizen evidence <id> needs
-  attention: <OUTCOME>`, the line to alert on) and one case note per case per run. **The staff retry**
+  attention: <OUTCOME>`, the line to alert on) and one case note per case, committed with the rows' `noted_at` and
+  written by any later run if it was missed. **The staff retry**
   (`POST /caseworker/citizen-evidence/{id}/retry`, `REPAIR_CCD`) reopens only a row whose document is `Uploaded`/
   `AttachUncertain`, `UploadPending` with no upload counted, `Attached` with its read-back's tries used up (`ATTEMPTS_EXHAUSTED`, stage `Promoting`), or whose stage is still `Queued`; anything else is 409 `NEEDS_INVESTIGATION`. Application deletion
   refuses an unattached file (`CITIZEN_EVIDENCE_UNRESOLVED`). Demo cannot enable staging (no CDAM), and ADR-0008's

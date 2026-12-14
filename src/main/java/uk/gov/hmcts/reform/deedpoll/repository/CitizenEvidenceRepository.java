@@ -128,10 +128,33 @@ public class CitizenEvidenceRepository {
     public boolean needsAttention(UUID id, UUID leaseOwner, int attempts, String outcome) {
         return jdbc.update("""
             UPDATE deedpoll_citizen_evidence
-               SET state = 'NeedsAttention', attempts = ?, outcome = ?,
+               SET state = 'NeedsAttention', attempts = ?, outcome = ?, noted_at = NULL,
                    lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
              WHERE id = ? AND lease_owner = ? AND state = 'Attaching'
             """, attempts, outcome, id, leaseOwner) == 1;
+    }
+
+    /**
+     * Live, unfenced cases with a {@code NeedsAttention} row whose case note is still owed, at most {@code limit}.
+     */
+    public List<String> casesOwedANote(int limit) {
+        return jdbc.queryForList("""
+            SELECT DISTINCT q.case_id FROM deedpoll_citizen_evidence q JOIN deedpoll_deedpoll d ON d.id = q.case_id
+             WHERE q.state = 'NeedsAttention' AND q.noted_at IS NULL AND\s""" + DeletionFenceSql.UNFENCED_CASE + """
+             ORDER BY q.case_id LIMIT ?
+            """, String.class, limit);
+    }
+
+    /**
+     * Stamps every row on the case still owed a note, in the note's own transaction, and answers how many: zero when
+     * another pod got there first, which waits on these rows' locks and then finds nothing.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public int markNoted(String caseId) {
+        return jdbc.update("""
+            UPDATE deedpoll_citizen_evidence SET noted_at = now(), updated_at = now()
+             WHERE case_id = ? AND state = 'NeedsAttention' AND noted_at IS NULL
+            """, caseId);
     }
 
     /** The document row a promoted stage created, as it stands, or empty if it is gone. */

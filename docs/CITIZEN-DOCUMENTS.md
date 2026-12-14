@@ -123,8 +123,10 @@ Citizen evidence <queue row id> needs attention: <OUTCOME>
 ```
 
 It names the queue row's id and the outcome code only, never a uid, file name, token, byte or response body. Each
-affected case also gets one note per run: "N files the applicant uploaded could not be attached to this case
-automatically. They are kept and can be retried." Nothing goes back to the citizen, who has already paid and has a
+affected case also gets one note for the rows not yet noted: "N files the applicant uploaded could not be attached to
+this case automatically. They are kept and can be retried." The note and the rows' `noted_at` stamp commit together,
+and every run writes the notes still owed, so a restart or a failed note between the state change and the note only
+delays it. Nothing goes back to the citizen, who has already paid and has a
 reference.
 
 Monitoring query:

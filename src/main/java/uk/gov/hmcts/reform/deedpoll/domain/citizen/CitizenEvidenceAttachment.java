@@ -7,7 +7,9 @@ import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.springframework.transaction.support.TransactionTemplate;
 import uk.gov.hmcts.reform.deedpoll.domain.ConflictError;
 import uk.gov.hmcts.reform.deedpoll.domain.NotFoundError;
 import uk.gov.hmcts.reform.deedpoll.domain.notes.CreateNoteInput;
@@ -20,8 +22,6 @@ import uk.gov.hmcts.reform.deedpoll.repository.CitizenEvidenceRepository.Documen
 import uk.gov.hmcts.reform.deedpoll.storage.CdamDocumentUploads;
 
 import java.time.Duration;
-import java.util.LinkedHashMap;
-import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -42,8 +42,10 @@ import java.util.UUID;
  * {@code retry-after} times the attempts so far, capped at {@code max-retry-after}; the {@code max-attempts}th is
  * {@code NeedsAttention}. A case not linked to CCD yet is not claimed at all, and spends nothing.
  *
- * <p><strong>{@code NeedsAttention} tells people, after its commit</strong>: one WARN naming the queue row and its
- * outcome code (the line to alert on), and one case note per case per run. Nothing goes to the citizen.
+ * <p><strong>{@code NeedsAttention} tells people</strong>: one WARN naming the queue row and its outcome code (the line
+ * to alert on), after its commit, and one case note per case for the rows still owed one. The note and the rows'
+ * {@code noted_at} stamp commit together, and every run writes the notes still owed, so a restart or a failed note
+ * between the state change and the note only delays it. Nothing goes to the citizen.
  *
  * <p>Outside any caller transaction, and it never throws into the scheduler: a failure is one WARN naming the
  * exception class. It logs no uid, file name, token, byte or response body. The bean exists only while owned staging
@@ -91,6 +93,7 @@ public class CitizenEvidenceAttachment {
     private final OwnedStaging staging;
     private final CdamDocumentUploads uploads;
     private final NoteService notes;
+    private final TransactionTemplate transaction;
     private final int batch;
     private final Duration retryAfter;
     private final Duration maxRetryAfter;
@@ -99,6 +102,7 @@ public class CitizenEvidenceAttachment {
 
     public CitizenEvidenceAttachment(CitizenEvidenceRepository queue, OwnedStaging staging,
                                      CdamDocumentUploads uploads, NoteService notes,
+                                     PlatformTransactionManager transactions,
                                      @Value("${deedpoll.citizen.evidence.attach-batch:25}") int batch,
                                      @Value("${deedpoll.citizen.evidence.retry-after:PT1M}") Duration retryAfter,
                                      @Value("${deedpoll.citizen.evidence.max-retry-after:PT1H}") Duration maxRetryAfter,
@@ -117,6 +121,7 @@ public class CitizenEvidenceAttachment {
         this.staging = staging;
         this.uploads = uploads;
         this.notes = notes;
+        this.transaction = new TransactionTemplate(transactions);
         this.batch = batch;
         this.retryAfter = retryAfter;
         this.maxRetryAfter = maxRetryAfter;
@@ -153,8 +158,8 @@ public class CitizenEvidenceAttachment {
     }
 
     /**
-     * One run: claims and settles up to {@code batch} rows, stopping at the first temporary outcome, then writes one
-     * note on each case with a row that needs attention. Answers how many rows were attached.
+     * One run: claims and settles up to {@code batch} rows, stopping at the first temporary outcome, then writes the
+     * note each case with a row that needs attention is still owed. Answers how many rows were attached.
      *
      * @throws IllegalStateException if called inside a transaction, where a claim and a remote call would share it
      */
@@ -163,7 +168,6 @@ public class CitizenEvidenceAttachment {
             throw new IllegalStateException("The citizen evidence job must run outside any caller transaction");
         }
         UUID worker = UUID.randomUUID();
-        Map<String, Integer> attention = new LinkedHashMap<>();
         int attached = 0;
         try {
             for (int taken = 0; taken < batch; taken++) {
@@ -173,7 +177,7 @@ public class CitizenEvidenceAttachment {
                 }
                 Claimed row = next.get();
                 Result result = process(row);
-                if (settle(row, worker, result, attention)) {
+                if (settle(row, worker, result)) {
                     attached++;
                 }
                 if (result.kind() == Result.Kind.TEMPORARY) {
@@ -181,12 +185,12 @@ public class CitizenEvidenceAttachment {
                 }
             }
         } finally {
-            attention.forEach(this::note);
+            noteOwedCases();
         }
         return attached;
     }
 
-    private boolean settle(Claimed row, UUID worker, Result result, Map<String, Integer> attention) {
+    private boolean settle(Claimed row, UUID worker, Result result) {
         switch (result.kind()) {
             case ATTACHED -> {
                 if (queue.attached(row.id(), worker)) {
@@ -203,39 +207,47 @@ public class CitizenEvidenceAttachment {
             case TEMPORARY -> {
                 int attempts = row.attempts() + 1;
                 if (attempts >= maxAttempts) {
-                    needsAttention(row, worker, attempts, Outcome.ATTEMPTS_EXHAUSTED, attention);
+                    needsAttention(row, worker, attempts, Outcome.ATTEMPTS_EXHAUSTED);
                 } else if (queue.waitAgain(row.id(), worker, attempts, backOff(attempts, retryAfter, maxRetryAfter))) {
                     LOG.info("Citizen evidence {} will be tried again (attempt {})", row.id(), attempts);
                 } else {
                     lost(row);
                 }
             }
-            case NEEDS_ATTENTION -> needsAttention(row, worker, row.attempts(), result.outcome(), attention);
+            case NEEDS_ATTENTION -> needsAttention(row, worker, row.attempts(), result.outcome());
             default -> throw new IllegalStateException("Unhandled outcome");
         }
         return false;
     }
 
-    private void needsAttention(Claimed row, UUID worker, int attempts, Outcome outcome,
-                                Map<String, Integer> attention) {
+    private void needsAttention(Claimed row, UUID worker, int attempts, Outcome outcome) {
         if (!queue.needsAttention(row.id(), worker, attempts, outcome.name())) {
             lost(row);
             return;
         }
         LOG.warn("Citizen evidence {} needs attention: {}", row.id(), outcome.name());
-        attention.merge(row.caseId(), 1, Integer::sum);
     }
 
     private static void lost(Claimed row) {
         LOG.info("Citizen evidence {} was no longer held by this worker; its outcome was not recorded", row.id());
     }
 
-    private void note(String caseId, int count) {
-        try {
-            notes.createNote(caseId, new CreateNoteInput(noteText(count)));
-        } catch (RuntimeException failure) {
-            LOG.warn("Could not note citizen evidence that needs attention on its case ({})",
-                failure.getClass().getName());
+    /**
+     * Writes the note every case with an owed row is owed, at most {@code batch} cases a run, each on its own.
+     */
+    private void noteOwedCases() {
+        for (String caseId : queue.casesOwedANote(batch)) {
+            try {
+                transaction.executeWithoutResult(status -> {
+                    int count = queue.markNoted(caseId);
+                    if (count > 0) {
+                        notes.createNote(caseId, new CreateNoteInput(noteText(count)));
+                    }
+                });
+            } catch (RuntimeException failure) {
+                LOG.warn("Could not note citizen evidence that needs attention on its case; the next run will try "
+                    + "again ({})", failure.getClass().getName());
+            }
         }
     }
 

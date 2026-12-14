@@ -60,6 +60,9 @@ CREATE TABLE deedpoll_citizen_evidence (
     lease_owner uuid,
     lease_expires_at timestamptz,
     outcome text CHECK (outcome ~ '^[A-Z][A-Z_]{0,63}$'),
+    -- When the case note for this row's NeedsAttention was written; NULL while one is owed. The note and this stamp
+    -- commit together, so a restart between the state change and the note cannot lose the note.
+    noted_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now(),
     CHECK ((lease_owner IS NULL) = (lease_expires_at IS NULL)),
@@ -68,6 +71,8 @@ CREATE TABLE deedpoll_citizen_evidence (
 CREATE INDEX deedpoll_citizen_evidence_due ON deedpoll_citizen_evidence (next_attempt_at)
     WHERE state IN ('Waiting', 'Attaching');
 CREATE INDEX deedpoll_citizen_evidence_case ON deedpoll_citizen_evidence (case_id);
+CREATE INDEX deedpoll_citizen_evidence_note_owed ON deedpoll_citizen_evidence (case_id)
+    WHERE state = 'NeedsAttention' AND noted_at IS NULL;
 CREATE CONSTRAINT TRIGGER deedpoll_deletion_fence AFTER INSERT OR UPDATE ON deedpoll_citizen_evidence
     DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION deedpoll_refuse_fenced_write('case_id');
 
