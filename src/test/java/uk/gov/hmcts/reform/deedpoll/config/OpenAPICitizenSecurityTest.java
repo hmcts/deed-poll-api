@@ -186,6 +186,28 @@ class OpenAPICitizenSecurityTest extends AbstractPostgresContainerTest {
             .path("enum").toString()).contains("HOLDS_PAYMENT");
     }
 
+    @Test
+    @DisplayName("the citizen upload publishes its multipart body, the two field names and a required key")
+    void citizenUploadBodyIsPublished() throws Exception {
+        JsonNode upload = document().path("paths").path("/citizen/applications/{id}/documents").path("post");
+        JsonNode form = upload.path("requestBody").path("content").path("multipart/form-data").path("schema");
+        assertThat(upload.path("requestBody").path("required").asBoolean(false)).isTrue();
+        assertThat(form.path("properties").path("file").path("format").asText()).isEqualTo("binary");
+        List<String> fields = new ArrayList<>();
+        form.path("properties").path("field").path("enum").forEach(value -> fields.add(value.asText()));
+        assertThat(fields).containsExactly(java.util.Arrays.stream(
+            uk.gov.hmcts.reform.deedpoll.domain.staging.EvidenceField.values())
+            .map(uk.gov.hmcts.reform.deedpoll.domain.staging.EvidenceField::wireName).toArray(String[]::new));
+        assertThat(form.path("required").toString()).contains("file").contains("field");
+        boolean keyRequired = false;
+        for (JsonNode parameter : upload.path("parameters")) {
+            if ("Idempotency-Key".equals(parameter.path("name").asText())) {
+                keyRequired = parameter.path("required").asBoolean(false);
+            }
+        }
+        assertThat(keyRequired).as("Idempotency-Key is published required").isTrue();
+    }
+
     /**
      * OpenAPI 3.1 states null as a member of the type array; 3.0 as {@code nullable}.
      */

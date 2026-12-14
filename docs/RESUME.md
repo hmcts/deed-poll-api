@@ -1,5 +1,17 @@
 # Resume state — where the next session picks up
 
+**Plan 20261214-citizen-5a, 2026-12-14:** on `plan/citizen-uploads-api`. V66 adds the `Queued` stage state, the
+consent letter document type and the `deedpoll_citizen_evidence` queue. Three citizen document routes
+(`POST`/`GET /citizen/applications/{id}/documents`, `DELETE …/{documentId}`) hold a draft's evidence as owned stages;
+payment start and submit require it, submit queues it, and `CitizenEvidenceAttachment` attaches it once the case is
+linked. Staff retry with `POST /caseworker/citizen-evidence/{id}/retry` (`REPAIR_CCD`). The chart keeps staging off, so
+the routes answer 503. Next: review and merge; choose `CITIZEN_EVIDENCE_RETRY_AFTER` (`PT1M` gives about 1 h 45 min of
+tries, `PT5M` about 8.5 h); decide whether the staff retry should also reopen a row whose document is `Attached` with
+read-back exhausted, and whether `Failed` rows that never reached CDAM (token/4xx) should be retryable (plan decision 8
+refuses both today, and they block deletion until reviewed SQL); enable staging in AAT via flux; ADR-0008's retention
+sign-off; web phase 5b; refresh admin's and web's copied specs. See [CITIZEN-DOCUMENTS.md](CITIZEN-DOCUMENTS.md) and
+the [plan](plans/20261214-citizen-5a-api-evidence-uploads.md).
+
 **Plan 20261202-rejected-direction-gazette, 2026-12-02:** on `plan/rejected-direction-gazette`. A `Rejected` direction
 takes no `changesToStandardPublication`: it is neither required nor validated, and it is stored as null. `Approved` is
 unchanged. The OpenAPI body requires `decision` only and describes the field as conditional; a rejection's notes omit

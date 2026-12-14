@@ -409,13 +409,15 @@ public class OwnedStaging {
      * {@code Promoting}, in one commit; a {@code Promoting} or {@code Consumed} stage is answered as it stands. The
      * case and type are the ones submit bound, never a caller's.
      *
-     * @throws NotFoundError if the stage is not a draft's, or its case is gone or fenced
-     * @throws ConflictError if the case is not linked to CCD yet, or the stage is in any other state
+     * @throws NotFoundError if its case is gone or fenced
+     * @throws ConflictError if the stage is not a draft's, its document type is missing, the case is not linked to
+     *     CCD yet, or the stage is in any other state
      */
     public QueuedFile reserveQueued(String stageId) {
         outsideTransaction();
         Stage stage = transaction.execute(status -> {
-            StageOwner owner = draftOwnerOf(stageId);
+            // A queued row whose stage is no draft's is a fault, not a wait: a conflict, so the job asks a person.
+            StageOwner owner = queuedOwnerOf(stageId);
             // Lock order everywhere: the case, then the stage. The bound case is read unlocked first; a bound case is
             // never rewritten (V66's trigger), so the stage locked afterwards names the same one.
             String caseId = jdbc.queryForObject("SELECT \"caseId\" FROM deedpoll_ownedstage WHERE id = ?",
@@ -433,7 +435,8 @@ public class OwnedStaging {
             }
             var parent = cases.findById(current.caseId()).orElseThrow(OwnedStaging::missing);
             DocumentStorageRule.requireCaseReady(Optional.ofNullable(parent.getCcdCaseReference()));
-            var type = types.findById(current.typeId()).orElseThrow(OwnedStaging::missing);
+            // Nothing ties a stage to its type (V29 has no foreign key), so a missing one is a fault, never a wait.
+            var type = types.findById(current.typeId()).orElseThrow(OwnedStaging::conflict);
             var document = DocumentUpload.of(current.caseId(), current.typeId(),
                     UploadedFile.of(new byte[0], current.originalName(), current.mimeType()),
                     Optional.empty(), Optional.of(DocumentDirection.Incoming))
@@ -506,6 +509,14 @@ public class OwnedStaging {
             throw missing();
         }
         return found.getFirst();
+    }
+
+    private StageOwner queuedOwnerOf(String stageId) {
+        try {
+            return draftOwnerOf(stageId);
+        } catch (NotFoundError notADraftsStage) {
+            throw conflict();
+        }
     }
 
     private void verifyAndConsume(StageOwner owner, Stage stage) {

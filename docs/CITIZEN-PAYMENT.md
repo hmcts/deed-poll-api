@@ -57,7 +57,9 @@ draft or the case. The description is the fixed `Deed poll application fee`. No 
 Plan `docs/plans/20261213-citizen-representative-branches.md`, decision 6. Before this, a citizen could pay for a draft
 that submit then refused with 400, leaving money taken and no case (an operator refund). Now, on the one path that would
 create a payment (no payment yet, or the newest one ended unpaid), start runs submit's own check
-(`CitizenApplicationCheck`: the answer mapping and the completeness rules, received today in London) first. A refusal is
+(`CitizenApplicationCheck`: the answer mapping and the completeness rules, received today in London, and since plan
+20261214-citizen-5a the required evidence: a live supporting document, and on the on-behalf branch a consent letter,
+`docs/CITIZEN-DOCUMENTS.md`) first. A refusal is
 submit's `400` body (`{error, errors:[{field,message}]}`, journey field names only, never a value), after the draft is
 found and owned and GOV.UK Pay is known to be the chosen gate (otherwise start is `503` first), and before any claim
 row for this draft, fee read or GOV.UK Pay call, so nothing is created for it and nothing audited. (The routine
@@ -68,7 +70,8 @@ its return page can still submit; submit reports any problem itself.
 The claim requires the draft's revision to be the one the check read, under the claim's share lock, so a save that
 commits between the check and the claim refuses the start (503; the citizen starts again and the new answers are
 checked). The draft stays editable after a payment starts (a save checks only the owner and the revision), so a save
-made on the payment page or after paying can still leave a paid draft that submit refuses; preventing that would need
+made on the payment page or after paying, or a file removed after paying, can still leave a paid draft that submit
+refuses; preventing that would need
 drafts frozen once a payment exists, which no plan has decided.
 
 ### Responses

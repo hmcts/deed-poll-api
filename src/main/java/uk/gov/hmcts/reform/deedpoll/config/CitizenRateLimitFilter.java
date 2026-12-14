@@ -63,12 +63,6 @@ public class CitizenRateLimitFilter extends OncePerRequestFilter {
     private final Clock clock;
     private final UploadsInFlight uploadsInFlight;
 
-    /** A filter with its own in-flight upload permits. */
-    public CitizenRateLimitFilter(RateLimitProperties properties, RequestBudgetRepository budget, ObjectMapper json,
-                                  Clock clock) {
-        this(properties, budget, json, clock, new UploadsInFlight(properties.uploadInFlight()));
-    }
-
     /** A filter sharing the pod's in-flight upload permits with the staff upload. */
     public CitizenRateLimitFilter(RateLimitProperties properties, RequestBudgetRepository budget, ObjectMapper json,
                                   Clock clock, UploadsInFlight uploadsInFlight) {

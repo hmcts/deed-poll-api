@@ -247,12 +247,17 @@ alone or a bearer for another client is 401; another service is 403. No role is 
   `answeredBy` matches), then locks the draft and deletes `AND NOT HOLDS_MONEY`, re-asked after the lock because a
   payment claim holds the draft `FOR SHARE`. Still holding money is 409 `HOLDS_PAYMENT`, nothing audited; a failed read
   or no key refuses too, never a 503 and never a delete. `docs/CITIZEN-PAYMENT.md`.
-- **Rate limits** are `CitizenRateLimitFilter` after the chain's authorisation, the `citizen-draft-read` and
-  `citizen-draft-write` buckets (`RateLimitBucket.citizen()`), keyed on the `uid`'s SHA-256 and honouring
-  `RATE_LIMIT_MODE`. `RateLimitFilter` stays on `securityFilterChain` only and never matches a citizen route.
+- **Rate limits** are `CitizenRateLimitFilter` after the chain's authorisation, the `citizen-draft-read`,
+  `citizen-draft-write` and `citizen-document-write` (60 per 10 minutes; upload and remove) buckets
+  (`RateLimitBucket.citizen()`), keyed on the `uid`'s SHA-256 and honouring `RATE_LIMIT_MODE`. A citizen upload also
+  takes the pod's in-flight permit shared with the staff upload (`UploadsInFlight`, 429 `Retry-After: 5`, every mode). `RateLimitFilter` stays on `securityFilterChain` only and never matches a citizen route.
 - **Audit**: `CITIZEN_DRAFT_CREATED` (field names of the first page) and `CITIZEN_DRAFT_DELETED` under
   `AuditActor.citizen(uid)` (the `uid`, the fixed name "Citizen"), `CITIZEN_DRAFT_EXPIRED` under the system actor. No
-  answer value is ever written; a page save is not audited (`save_count` counts them). `CITIZEN_PAYMENT_STARTED`, under
+  answer value is ever written; a page save is not audited (`save_count` counts them). `CITIZEN_DOCUMENT_UPLOADED` and
+  `_REMOVED`, under the citizen, record the upload field's name only, never the file's name, size, type or checksum;
+  `CITIZEN_EVIDENCE_QUEUED`, under the citizen on the draft and owned by the case, records `fileCount` only;
+  `CITIZEN_EVIDENCE_RETRIED`, under the member of staff on the queue row, records `fromState`, `toState` and
+  `outcome`. `CITIZEN_PAYMENT_STARTED`, under
   the citizen, records the field name and allowlisted detail `amountPence` only: never the payment id, reference or
   `nextUrl`.
 - **Published** under `CitizenAuthorization` (the citizen's bearer) and `ServiceAuthorization` together, by
@@ -332,7 +337,11 @@ No CFT Fees & Pay and no webhook. `POST /citizen/applications/{id}/payment` star
   Log only fixed refusal categories, not names, bytes or parser diagnostics. See README for the exact limits.
 - **The CDAM hash token is transient.** Keep it only while `Uploaded`/`AttachUncertain`; never log, project or
   publish it. An uncertain upload gets exactly one fresh upload within the same request (two sends total), then
-  stays uncertain. There is no background retry or operator resume endpoint in 03a.
+  stays uncertain. There is no background retry or operator resume endpoint in 03a. The one exception is queued
+  citizen evidence (plan 20261214-citizen-5a): `CitizenEvidenceAttachment` resubmits the attach event alone on a later
+  run for an `Uploaded`/`AttachUncertain` row (`CdamDocumentUploads.attachQueued`), never a third send, and staff may
+  reopen such a row with `POST /caseworker/citizen-evidence/{id}/retry`. On that path an event that never reached the
+  submission (`NotSubmitted`) leaves the row `Uploaded`, not `Failed`.
 - **`permanent=true` has exactly one sender: staff document deletion** (Steve, 2026-11-25;
   `docs/DOCUMENT-DELETION.md`). `storage/CdamPermanentDelete` sends it, only for a step of a document deletion request
   whose admission has already committed, and **directly, never after a soft delete**: dm-store's lookup hides a

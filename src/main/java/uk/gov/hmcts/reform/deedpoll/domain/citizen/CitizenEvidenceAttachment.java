@@ -253,7 +253,7 @@ public class CitizenEvidenceAttachment {
         try {
             file = staging.reserveQueued(row.stageId());
         } catch (NotFoundError gone) {
-            // The case went or was fenced after the claim: nothing to do now, and nothing spent.
+            // The case was fenced after the claim (a stage or type fault is a conflict): nothing to do, nothing spent.
             return Result.WAIT;
         } catch (ConflictError notReady) {
             return Result.needsAttention(Outcome.UNEXPECTED_STATE);
@@ -301,7 +301,17 @@ public class CitizenEvidenceAttachment {
     }
 
     private Result readBack(OwnedStaging.QueuedFile file) {
-        return switch (staging.readBackQueued(file)) {
+        OwnedStaging.ReadBack answer;
+        try {
+            answer = staging.readBackQueued(file);
+        } catch (ConflictError | NotFoundError changed) {
+            // The document row moved on, or went, between the read and the consume: a person decides.
+            return Result.needsAttention(Outcome.UNEXPECTED_STATE);
+        } catch (RuntimeException failure) {
+            LOG.warn("Citizen evidence {} could not be read back ({})", file.stageId(), failure.getClass().getName());
+            return Result.TEMPORARY;
+        }
+        return switch (answer) {
             case CONSUMED -> Result.ATTACHED;
             case MISMATCH -> Result.needsAttention(Outcome.READ_BACK_MISMATCH);
             case UNREADABLE -> Result.TEMPORARY;

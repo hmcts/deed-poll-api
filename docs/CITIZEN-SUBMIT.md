@@ -14,8 +14,9 @@ completing the form on behalf of an adult who cannot. On the two latter branches
 representative address columns; on the own-name branch they are refused. Everything else is the same on every branch:
 the applicant columns hold the person whose name changes, `submittersemailaddress_email_1` is still the case's
 `applicantEmail` and receives the confirmation (the submitter, who on the two latter branches is the representative or
-helper), and the fee is the same. No column records which branch an application came from. The on-behalf consent letter
-is accepted and not stored, as supporting documents are. The rules are in `docs/CITIZEN-ANSWER-MAPPING.md`.
+helper), and the fee is the same. No column records which branch an application came from. Supporting documents, and on
+the on-behalf branch the consent letter, are required uploads (plan 20261214-citizen-5a): submit queues them for the new
+case (`docs/CITIZEN-DOCUMENTS.md`). The rules are in `docs/CITIZEN-ANSWER-MAPPING.md`.
 
 ## The order of `POST /citizen/applications/{id}/submit`
 

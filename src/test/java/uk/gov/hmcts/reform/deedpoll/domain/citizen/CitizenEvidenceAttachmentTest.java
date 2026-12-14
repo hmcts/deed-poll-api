@@ -222,6 +222,20 @@ class CitizenEvidenceAttachmentTest extends AbstractPostgresContainerTest {
     }
 
     @Test
+    @DisplayName("a stage whose document type is missing needs attention, rather than waiting for ever")
+    void missingTypeNeedsAttention() {
+        String stage = queued(linkedCase(), UUID.randomUUID().toString());
+
+        job.run();
+
+        assertThat(row(stage)).containsEntry("state", "NeedsAttention")
+            .containsEntry("outcome", Outcome.UNEXPECTED_STATE.name());
+        assertThat(stageState(stage)).isEqualTo("Queued");
+        assertThat(payloadKept(stage)).isTrue();
+        assertThat(CDAM.getAllServeEvents()).isEmpty();
+    }
+
+    @Test
     @DisplayName("a clean run uploads, attaches, reads back and consumes, audited under the citizen")
     void cleanRun() {
         String caseId = linkedCase();
@@ -576,6 +590,29 @@ class CitizenEvidenceAttachmentTest extends AbstractPostgresContainerTest {
     }
 
     @Test
+    @DisplayName("staff retry: the statement itself refuses a document no longer safe, whatever was read first")
+    void retryStatementRepeatsTheRule() {
+        final String stage = queued(linkedCase());
+        uploadAnswers();
+        CDAM.stubFor(get(urlPathMatching("/cases/documents/.+/binary")).willReturn(aResponse().withStatus(503)));
+        DATA_STORE.stubFor(post(urlPathMatching("/cases/[0-9]+/events")).willReturn(aResponse().withStatus(503)));
+        job.run();
+        assertThat(documentState(stage)).as("only the attach is missing").isIn("Uploaded", "AttachUncertain");
+        jdbc.update("UPDATE deedpoll_citizen_evidence SET state = 'NeedsAttention' WHERE stage_id = ?", stage);
+        UUID id = (UUID) row(stage).get("id");
+
+        for (String unsafe : List.of("Failed", "UploadUncertain", "Attached", "UploadPending")) {
+            jdbc.update("""
+                UPDATE deedpoll_supportingdocument SET "storageState" = ?, "cdamHashToken" = NULL
+                 WHERE id = (SELECT "documentId" FROM deedpoll_ownedstage WHERE id = ?)
+                """, unsafe, stage);
+            Boolean moved = transactions.execute(status -> queue.retry(id));
+            assertThat(moved).as(unsafe).isFalse();
+            assertThat(row(stage)).containsEntry("state", "NeedsAttention");
+        }
+    }
+
+    @Test
     @DisplayName("staff retry: REPAIR_CCD only, a token required, and an unknown id is 404")
     void retryGate() throws Exception {
         String stage = queued(newCase());
@@ -623,6 +660,10 @@ class CitizenEvidenceAttachmentTest extends AbstractPostgresContainerTest {
      * A submitted draft's file as submit leaves it: a {@code Queued} stage with its payload and a waiting row.
      */
     private String queued(String caseId) {
+        return queued(caseId, typeId);
+    }
+
+    private String queued(String caseId, String documentTypeId) {
         String id = UUID.randomUUID().toString();
         stages.add(id);
         String checksum = StagedPayloads.checksum(BYTES);
@@ -635,7 +676,7 @@ class CitizenEvidenceAttachmentTest extends AbstractPostgresContainerTest {
             VALUES (?, 'DRAFT', ?, ?, ?, ?, 'application/pdf', ?, ?, CURRENT_TIMESTAMP,
                     CURRENT_TIMESTAMP + interval '90 days', 'Queued', ?, ?, ?)
             """, id, UUID.randomUUID().toString(), uid, UUID.randomUUID(), NAME, BYTES.length, checksum,
-            EvidenceField.SUPPORTING_DOCUMENTS.wireName(), caseId, typeId);
+            EvidenceField.SUPPORTING_DOCUMENTS.wireName(), caseId, documentTypeId);
         jdbc.update("""
             INSERT INTO deedpoll_citizen_evidence (id, stage_id, case_id, next_attempt_at)
             VALUES (gen_random_uuid(), ?, ?, now() - interval '1 second')

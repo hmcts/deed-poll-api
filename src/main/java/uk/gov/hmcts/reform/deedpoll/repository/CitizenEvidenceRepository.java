@@ -102,7 +102,11 @@ public class CitizenEvidenceRepository {
 
     /** The claimed row is attached. Answers whether this worker still held it. */
     public boolean attached(UUID id, UUID leaseOwner) {
-        return settle(id, leaseOwner, "state = 'Attached', outcome = NULL");
+        return jdbc.update("""
+            UPDATE deedpoll_citizen_evidence
+               SET state = 'Attached', outcome = NULL, lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
+             WHERE id = ? AND lease_owner = ? AND state = 'Attaching'
+            """, id, leaseOwner) == 1;
     }
 
     /**
@@ -128,12 +132,6 @@ public class CitizenEvidenceRepository {
                    lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
              WHERE id = ? AND lease_owner = ? AND state = 'Attaching'
             """, attempts, outcome, id, leaseOwner) == 1;
-    }
-
-    private boolean settle(UUID id, UUID leaseOwner, String set) {
-        return jdbc.update("UPDATE deedpoll_citizen_evidence SET " + set
-            + ", lease_owner = NULL, lease_expires_at = NULL, updated_at = now()"
-            + " WHERE id = ? AND lease_owner = ? AND state = 'Attaching'", id, leaseOwner) == 1;
     }
 
     /** The document row a promoted stage created, as it stands, or empty if it is gone. */

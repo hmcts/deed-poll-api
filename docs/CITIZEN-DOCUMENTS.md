@@ -20,7 +20,9 @@ an unknown id all get the same 404. The wire is snake_case.
 | `GET /citizen/applications/{id}/documents` | the draft's live files, oldest first, in the same shape |
 | `DELETE /citizen/applications/{id}/documents/{documentId}` | 204, and 204 again for a file already removed |
 
-The routes never publish a checksum, operation id, expiry, subject, stage state or case id.
+The routes never publish a checksum, operation id, expiry, subject, stage state or case id. The upload's OpenAPI
+publishes its multipart body (`file`, and `field` as an enum of the two names below, both required) and
+`Idempotency-Key` as required, because a request without one is always a 400.
 
 `field` takes exactly two values: `ajuploadsupporting_multiupload_1` (filed as "Other Supporting Document") and
 `consentlettertolodgeonbehalfofanadult_multiupload_1` (filed as "Consent letter to lodge on behalf of an adult", V66,
@@ -35,6 +37,10 @@ diagnostic, and nor does any log line.
 | Status | Code | When |
 |---|---|---|
 | 400 | `DOCUMENT_EMPTY`, `DOCUMENT_TYPE`, `DOCUMENT_TOO_LARGE`, `DOCUMENT_CONTENT` | checked before anything is stored: PDF, JPEG, PNG, TIFF or DOCX only (`UploadPolicy`, then `UploadContentPolicy.verify`), at most 7 MB (7,340,032 bytes) |
+| 400 | `DOCUMENT_TOO_LARGE` | a multipart body over the servlet's limit, refused before the handler (`DomainErrorHandler`) |
+| 400 | on `Idempotency-Key` | the header missing, or not a UUID |
+| 404 | | on `DELETE`, a `documentId` that is not a UUID or that this draft never held (one it held and removed is 204) |
+| 429 | | the pod's in-flight upload permit is taken, with `Retry-After: 5`, in every `RATE_LIMIT_MODE` |
 | 409 | `DOCUMENT_LIMIT_FIELD`, `DOCUMENT_LIMIT_DRAFT` | 10 files per field, 20 per draft |
 | 409 | `DOCUMENT_LIMIT_DRAFT` | more than 140 MB on one draft (`DOCUMENT_STAGING_DRAFT_MAX_BYTES`) |
 | 409 | `DOCUMENT_LIMIT_CITIZEN` | more than 210 MB across all of one citizen's drafts (`DOCUMENT_STAGING_CITIZEN_MAX_BYTES`) |
@@ -101,7 +107,7 @@ It decides the outcome by **reading the document row afterwards**, never from th
 | `Failed` | `NeedsAttention` `STORAGE_FAILED` at once |
 | `UploadUncertain` (after its two sends), or `UploadPending` with a send counted (a worker died mid-send) | `NeedsAttention` `UPLOAD_UNCERTAIN` at once; **never a third send** |
 | `Attached` but the bytes read back differently | `NeedsAttention` `READ_BACK_MISMATCH`, bytes kept |
-| a stage or document row in a state the job does not resolve | `NeedsAttention` `UNEXPECTED_STATE` |
+| a stage or document row in a state the job does not resolve, a queued stage that is not a draft's or whose document type is missing, or a document row that moved on or went before read-back | `NeedsAttention` `UNEXPECTED_STATE` |
 | temporary outcomes on every attempt up to `CITIZEN_EVIDENCE_MAX_ATTEMPTS` | `NeedsAttention` `ATTEMPTS_EXHAUSTED` |
 
 On this path, an attach event that never reached CCD (a start-event or token outage) leaves the document row

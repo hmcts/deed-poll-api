@@ -39,6 +39,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.settings.BankHolidays;
 import uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettings;
 import uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettingsService;
 import uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettingsTimes;
+import uk.gov.hmcts.reform.deedpoll.domain.staging.EvidenceField;
 import uk.gov.hmcts.reform.deedpoll.domain.witnesses.WitnessSchemas;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.ConfirmationOutcome;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DocumentDirection;
@@ -144,6 +145,7 @@ public class OpenAPIWriteBodies {
 
     /** The upload route, as it appears in the document's paths. */
     private static final String UPLOAD_PATH = "/caseworker/cases/{id}/documents";
+    private static final String CITIZEN_UPLOAD_PATH = "/citizen/applications/{id}/documents";
 
     @Bean
     public OpenApiCustomizer writeBodyCustomizer() {
@@ -159,6 +161,7 @@ public class OpenAPIWriteBodies {
             describeDirectionBody(openApi);
             describeEmailBodies(openApi);
             describeUploadBody(openApi);
+            describeCitizenUploadBody(openApi);
             describeGazetteSettingsBody(openApi);
             describeGazetteBodies(openApi);
             describeProcessSettingsBody(openApi);
@@ -998,6 +1001,41 @@ public class OpenAPIWriteBodies {
         }
         return "Required of the request, and pre-populated from nothing -- " + slot.requiredBecause()
             + ". An omitted or blank value is a 400 naming this field.";
+    }
+
+    /**
+     * The citizen upload binds the servlet's multipart request, which springdoc cannot describe, so the body is set
+     * here: one file part and one field part naming the question, from {@link EvidenceField}, the one statement of the
+     * two names. The handler binds the Idempotency-Key header optional only to refuse a missing one in its own
+     * words; it is published required, because a request without one is always a 400.
+     */
+    private void describeCitizenUploadBody(OpenAPI openApi) {
+        Operation upload = openApi.getPaths() == null || openApi.getPaths().get(CITIZEN_UPLOAD_PATH) == null
+            ? null
+            : openApi.getPaths().get(CITIZEN_UPLOAD_PATH).getPost();
+        if (upload == null) {
+            return;
+        }
+        ObjectSchema form = new ObjectSchema();
+        form.addProperty("file", new StringSchema().format("binary")
+            .description("The file: PDF, JPEG, PNG, TIFF or DOCX, at most 7 MB."));
+        StringSchema field = new StringSchema();
+        field.setDescription("The upload question the file answers.");
+        Arrays.stream(EvidenceField.values()).map(EvidenceField::wireName).forEach(field::addEnumItemObject);
+        form.addProperty("field", field);
+        form.setRequired(List.of("file", "field"));
+        upload.setRequestBody(new RequestBody()
+            .required(true)
+            .description("One file and the question it answers.")
+            .content(new Content().addMediaType(
+                org.springframework.http.MediaType.MULTIPART_FORM_DATA_VALUE,
+                new MediaType().schema(form))));
+        if (upload.getParameters() != null) {
+            upload.getParameters().stream()
+                .filter(parameter -> "header".equals(parameter.getIn())
+                    && "Idempotency-Key".equals(parameter.getName()))
+                .forEach(parameter -> parameter.setRequired(true));
+        }
     }
 
     /**
