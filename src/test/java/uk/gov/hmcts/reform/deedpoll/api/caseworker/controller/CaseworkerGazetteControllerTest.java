@@ -51,6 +51,7 @@ import static uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteNoticeHistory.M
 class CaseworkerGazetteControllerTest extends AbstractPostgresContainerTest {
 
     private static final String HISTORY = "/caseworker/gazette-notices";
+    private static final String RECIPIENT = "/caseworker/gazette-notices/{batchId}/resend-recipient";
     private static final LocalDateTime SENT_AT = LocalDateTime.of(2026, 10, 6, 10, 30);
     private static final String SENDER_SUBJECT = "private-sender-subject";
     private static final StubIdam IDAM = new StubIdam();
@@ -213,6 +214,37 @@ class CaseworkerGazetteControllerTest extends AbstractPostgresContainerTest {
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("page"));
         authorised(get(HISTORY).param("size", value))
             .andExpect(status().isBadRequest()).andExpect(jsonPath("$.errors[0].field").value("size"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"caseworker-deedpoll-team-leader", "caseworker-deedpoll-delivery-manager"})
+    void readsTheResendRecipientWithExactlyTwoFields(String role) throws Exception {
+        GazetteNoticeBatch batch = batch(SENT_AT, "Historical Sender", "2026/A");
+        IDAM.stubUserInfo(StubIdam.SUBJECT, "Reader", List.of(role));
+        String body = authorised(get(RECIPIENT, batch.getId())).andExpect(status().isOk())
+            .andExpect(jsonPath("$.recipientRevision").isNumber())
+            .andReturn().getResponse().getContentAsString();
+        assertThat(json.readTree(body).fieldNames()).toIterable()
+            .containsExactlyInAnyOrder("recipientEmail", "recipientRevision");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"caseworker-deedpoll", "caseworker-deedpoll-admin"})
+    void refusesTheResendRecipientToOtherStaff(String role) throws Exception {
+        GazetteNoticeBatch batch = batch(SENT_AT, "Historical Sender", "2026/A");
+        IDAM.stubUserInfo(StubIdam.SUBJECT, "Reader", List.of(role));
+        authorised(get(RECIPIENT, batch.getId())).andExpect(status().isForbidden())
+            .andExpect(jsonPath("$.error").value(containsString("ACCESS_GAZETTE")));
+    }
+
+    @Test
+    void refusesTheResendRecipientWithoutAToken() throws Exception {
+        mvc.perform(get(RECIPIENT, UUID.randomUUID())).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void answers404ForAnUnknownBatchsResendRecipient() throws Exception {
+        authorised(get(RECIPIENT, UUID.randomUUID())).andExpect(status().isNotFound());
     }
 
     private ResultActions authorised(MockHttpServletRequestBuilder request) throws Exception {

@@ -23,21 +23,24 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Produces the adult/minor files for one selection, without persistence or remote calls.
+ * Produces the files of one selection, one per non-empty {@link GazetteGroup}, without persistence or remote calls.
  * The future send service must supply a frozen selection and revalidate readiness under its concurrency control.
  * No file is returned if any selected case cannot be classified; cases are never silently dropped.
  */
 @Component
 public class GazetteSpreadsheet {
 
-    /** Files are returned adult first, then minor, omitting absent groups. Input order survives within each file. */
-    public List<GeneratedGazetteSpreadsheet> generate(List<DeedPoll> cases) {
+    /**
+     * Files are returned in {@link GazetteGroup} order, omitting empty groups. Input order survives within each file.
+     * Only tests call this entity entry point; production generates from admission's frozen inputs. The referral
+     * answer is the caller's ({@code referredIds}), never defaulted, so a case cannot silently land in the wrong file.
+     */
+    public List<GeneratedGazetteSpreadsheet> generate(List<DeedPoll> cases, Set<String> referredIds) {
         if (cases == null || cases.isEmpty()) {
             throw new InvalidInputError("Select at least one case for Gazette publication.");
         }
         Set<String> ids = new HashSet<>();
-        List<DeedPoll> adults = new ArrayList<>();
-        List<DeedPoll> minors = new ArrayList<>();
+        List<GazetteInput> inputs = new ArrayList<>();
         for (DeedPoll record : cases) {
             if (record == null || record.getId() == null || record.getId().isBlank() || !ids.add(record.getId())) {
                 throw new InvalidInputError("Gazette selection must contain distinct cases with IDs.");
@@ -46,16 +49,13 @@ public class GazetteSpreadsheet {
                 throw unclassified();
             }
             switch (record.getType()) {
-                case Adult, AdultTransgender -> adults.add(record);
-                case Minor, MinorTransgender -> minors.add(record);
+                case Adult, AdultTransgender, Minor, MinorTransgender ->
+                    inputs.add(GazetteInput.from(record, referredIds.contains(record.getId())));
                 case DeedOfRelinquishment -> throw new ConflictError(
                     "Deeds of Relinquishment cannot be included in Gazette publication.");
                 case Unknown -> throw unclassified();
             }
         }
-        List<GazetteInput> inputs = new ArrayList<>();
-        adults.forEach(row -> inputs.add(GazetteInput.from(row)));
-        minors.forEach(row -> inputs.add(GazetteInput.from(row)));
         return generateInputs(inputs);
     }
 
@@ -65,10 +65,10 @@ public class GazetteSpreadsheet {
             throw new InvalidInputError("Select at least one case for Gazette publication.");
         }
         List<GeneratedGazetteSpreadsheet> files = new ArrayList<>();
-        for (String kind : List.of("adult", "minor")) {
-            List<GazetteInput> group = inputs.stream().filter(input -> kind.equals(input.kind())).toList();
-            if (!group.isEmpty()) {
-                files.add(workbook(group, kind.equals("adult")));
+        for (GazetteGroup group : GazetteGroup.values()) {
+            List<GazetteInput> members = inputs.stream().filter(input -> input.group() == group).toList();
+            if (!members.isEmpty()) {
+                files.add(workbook(members, group));
             }
         }
         return List.copyOf(files);
@@ -78,12 +78,12 @@ public class GazetteSpreadsheet {
         return new ConflictError("Correct unknown or missing case types before Gazette publication.");
     }
 
-    private GeneratedGazetteSpreadsheet workbook(List<GazetteInput> cases, boolean adult) {
+    private GeneratedGazetteSpreadsheet workbook(List<GazetteInput> cases, GazetteGroup group) {
         if (cases.size() >= SpreadsheetVersion.EXCEL2007.getMaxRows()) {
             throw new InvalidInputError("Gazette selection exceeds the Excel row limit.");
         }
-        String kind = adult ? "adult" : "minor";
-        List<GazetteColumn> columns = GazetteColumn.columns(adult);
+        String kind = group.adultLayout() ? "adult" : "minor";
+        List<GazetteColumn> columns = GazetteColumn.columns(group.adultLayout());
         try (InputStream source = template(kind);
              XSSFWorkbook workbook = new XSSFWorkbook(source);
              ByteArrayOutputStream bytes = new ByteArrayOutputStream()) {
@@ -108,7 +108,7 @@ public class GazetteSpreadsheet {
             sheet.getTables().getFirst().setArea(area);
             sheet.getTables().getFirst().getCTTable().getAutoFilter().setRef(area.formatAsString());
             workbook.write(bytes);
-            return new GeneratedGazetteSpreadsheet("gazette-" + kind + ".xlsx", cases.size(), bytes.toByteArray());
+            return new GeneratedGazetteSpreadsheet(group.filename(), cases.size(), bytes.toByteArray());
         } catch (IOException exception) {
             throw new IllegalStateException("Could not generate Gazette spreadsheet.", exception);
         }

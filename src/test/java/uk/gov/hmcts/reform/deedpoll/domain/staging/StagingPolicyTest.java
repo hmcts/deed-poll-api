@@ -14,8 +14,13 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class StagingPolicyTest {
     static StagingPolicy policy(int files, long ownerBytes, int cleanupRows) {
-        return new StagingPolicy(true, 10485760, files, ownerBytes, ownerBytes, Duration.ofHours(1),
-            Duration.ofHours(2), 60000, cleanupRows, 26214400, Duration.ofSeconds(2));
+        return policy(files, ownerBytes, ownerBytes, ownerBytes, Math.max(10485760, ownerBytes), cleanupRows);
+    }
+
+    static StagingPolicy policy(int files, long recordBytes, long draftBytes, long citizenBytes, long draftTotal,
+                                int cleanupRows) {
+        return new StagingPolicy(true, 10485760, files, recordBytes, draftBytes, citizenBytes, draftTotal,
+            Duration.ofHours(1), 60000, cleanupRows, 26214400, Duration.ofSeconds(2));
     }
 
     @Test
@@ -40,7 +45,9 @@ class StagingPolicyTest {
                 "deedpoll.documents.staging.record-max-files=2",
                 "deedpoll.documents.staging.record-max-bytes=1000",
                 "deedpoll.documents.staging.draft-max-bytes=1000",
-                "deedpoll.documents.staging.record-expiry=1h", "deedpoll.documents.staging.draft-expiry=2h",
+                "deedpoll.documents.staging.citizen-max-bytes=1000",
+                "deedpoll.documents.staging.draft-max-total-bytes=1000",
+                "deedpoll.documents.staging.record-expiry=1h",
                 "deedpoll.documents.staging.cleanup-interval-ms=60000",
                 "deedpoll.documents.staging.cleanup-rows=2", "deedpoll.documents.staging.cleanup-bytes=26214400",
                 "deedpoll.documents.staging.cleanup-time=2s")
@@ -53,13 +60,39 @@ class StagingPolicyTest {
 
     @Test
     void everyActivationLimitIsRequired() {
-        for (int missing = 0; missing < 10; missing++) {
+        for (int missing = 0; missing < 12; missing++) {
             int field = missing;
             assertThatThrownBy(() -> new StagingPolicy(true, field == 0 ? 0 : 100, field == 1 ? 0 : 2,
-                field == 2 ? 0 : 100, field == 3 ? 0 : 100, field == 4 ? null : Duration.ofHours(1),
-                field == 5 ? Duration.ZERO : Duration.ofHours(1), field == 6 ? 0 : 100,
-                field == 7 ? 0 : 2, field == 8 ? 0 : 26214400, field == 9 ? null : Duration.ofSeconds(1)))
+                field == 2 ? 0 : 100, field == 3 ? 0 : 100, field == 4 ? 0 : 100, field == 5 ? 0 : 100,
+                field == 6 ? null : field == 7 ? Duration.ZERO : Duration.ofHours(1), field == 8 ? 0 : 100,
+                field == 9 ? 0 : 2, field == 10 ? 0 : 26214400, field == 11 ? null : Duration.ofSeconds(1)))
                 .isInstanceOf(IllegalArgumentException.class);
+        }
+        assertThatThrownBy(() -> policy(2, 100, 100, 1001, 1000, 2)).isInstanceOf(IllegalArgumentException.class);
+        assertThat(policy(2, 100, 100, 1000, 1000, 2).citizenMaxBytes()).isEqualTo(1000);
+        assertThat(new StagingPolicy(false, 0, 0, 0, 0, 0, 0, null, 0, 0, 0, null).enabled()).isFalse();
+    }
+
+    @Test
+    void theShippedDefaultsAreTheAgreedCitizenLimits() {
+        new ApplicationContextRunner().withUserConfiguration(StagingConfiguration.class)
+            .withInitializer(context -> applicationYaml()
+                .forEach(context.getEnvironment().getPropertySources()::addLast))
+            .run(context -> {
+                var policy = context.getBean(StagingPolicy.class);
+                assertThat(policy.enabled()).isFalse();
+                assertThat(policy.draftMaxBytes()).isEqualTo(146800640L);
+                assertThat(policy.citizenMaxBytes()).isEqualTo(220200960L);
+                assertThat(policy.draftMaxTotalBytes()).isEqualTo(2147483648L);
+            });
+    }
+
+    private static java.util.List<org.springframework.core.env.PropertySource<?>> applicationYaml() {
+        try {
+            return new org.springframework.boot.env.YamlPropertySourceLoader()
+                .load("application", new org.springframework.core.io.ClassPathResource("application.yaml"));
+        } catch (java.io.IOException unreadable) {
+            throw new java.io.UncheckedIOException(unreadable);
         }
     }
 
@@ -72,9 +105,10 @@ class StagingPolicyTest {
         assertThatThrownBy(() -> policy.validate(draft, UploadedFile.of(bytes, "file.pdf", "application/pdf")))
             .isInstanceOf(ConflictError.class);
         policy.validate(record, UploadedFile.of(bytes, "file.pdf", "application/pdf"));
-        assertThat(policy.maxFiles(draft)).isEqualTo(10);
+        policy.validate(draft, UploadedFile.of(
+            uk.gov.hmcts.reform.deedpoll.support.DocumentFixtures.paddedPdf(7340032), "file.pdf", "application/pdf"));
+        assertThat(policy.maxFiles(draft)).isEqualTo(20);
         assertThat(policy.maxFiles(record)).isEqualTo(3);
-        assertThat(policy.expiry(draft)).isEqualTo(Duration.ofHours(2));
         for (UploadedFile invalid : new UploadedFile[]{UploadedFile.of(new byte[0], "a.pdf", "application/pdf"),
             new UploadedFile(new byte[1], "a.pdf", "application/pdf", 2),
             UploadedFile.of(new byte[1], "../a.pdf", "application/pdf"),

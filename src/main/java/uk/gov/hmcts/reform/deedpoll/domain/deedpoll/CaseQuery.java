@@ -189,7 +189,7 @@ public record CaseQuery(List<Condition> conditions) {
         if (field == null) {
             throw new BadCondition("names no case field: " + quoted(name));
         }
-        if (!DeedPollFields.readableFields().contains(name)) {
+        if (!DeedPollFields.queryableFields().contains(name)) {
             throw new BadCondition("cannot be queried: " + quoted(name) + " is derived, not stored");
         }
         return field;

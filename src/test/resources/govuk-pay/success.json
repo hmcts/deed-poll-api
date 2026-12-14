@@ -1,0 +1,49 @@
+{
+  "amount": 4200,
+  "description": "Deed poll application fee",
+  "reference": "DP-3f9c1a7e2b5d4c08",
+  "language": "en",
+  "state": {
+    "status": "success",
+    "finished": true
+  },
+  "payment_id": "hu20sqlact5260q2nanm0q8u93",
+  "payment_provider": "sandbox",
+  "provider_id": "reference-from-payment-gateway",
+  "created_date": "2026-12-08T10:15:30.123Z",
+  "return_url": "https://deed-poll-web.aat.platform.hmcts.net/payment/return",
+  "refund_summary": {
+    "status": "available",
+    "amount_available": 4200,
+    "amount_submitted": 0
+  },
+  "settlement_summary": {
+    "capture_submit_time": "2026-12-08T10:17:01.000Z",
+    "captured_date": "2026-12-08"
+  },
+  "card_details": {
+    "last_digits_card_number": "4242",
+    "first_digits_card_number": "424242",
+    "cardholder_name": "Sam Example",
+    "expiry_date": "04/29",
+    "card_brand": "Visa",
+    "card_type": "debit"
+  },
+  "delayed_capture": false,
+  "moto": false,
+  "authorisation_mode": "web",
+  "_links": {
+    "self": {
+      "href": "https://publicapi.payments.service.gov.uk/v1/payments/hu20sqlact5260q2nanm0q8u93",
+      "method": "GET"
+    },
+    "events": {
+      "href": "https://publicapi.payments.service.gov.uk/v1/payments/hu20sqlact5260q2nanm0q8u93/events",
+      "method": "GET"
+    },
+    "refunds": {
+      "href": "https://publicapi.payments.service.gov.uk/v1/payments/hu20sqlact5260q2nanm0q8u93/refunds",
+      "method": "GET"
+    }
+  }
+}

@@ -133,6 +133,25 @@ public class DocumentStorageStates {
         return claim;
     }
 
+    /**
+     * Claims a row for its attach alone: {@code Uploaded} or {@code AttachUncertain}, the two states whose bytes are
+     * in CDAM and whose hash token is still on the row. Nothing is counted, because no upload is sent.
+     *
+     * @throws ConflictError if the case is not ready, or the row is in any other state
+     */
+    @Transactional
+    public Claim claimAttach(String caseId, String documentId) {
+        DeedPoll parent = deedPolls.findById(caseId).orElseThrow(() -> new NotFoundError("DeedPoll not found"));
+        DocumentOwner owner = DocumentOwner.of(parent);
+        DocumentStorageRule.requireCaseReady(owner.ccdCaseReference());
+        Claim claim = new Claim(caseId, documentId, owner);
+        if (!DocumentStorageRule.mayAttach(lock(claim).getStorageState())) {
+            throw new ConflictError("This document is not awaiting its attach. "
+                + "Its storage outcome must be resolved before it can be used.");
+        }
+        return claim;
+    }
+
     /** The upload's answer was lost: it may have reached CDAM. */
     @Transactional
     public void uploadUncertain(Claim claim) {

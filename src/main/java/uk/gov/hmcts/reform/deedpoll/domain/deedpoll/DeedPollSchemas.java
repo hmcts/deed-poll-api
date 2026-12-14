@@ -5,6 +5,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.FieldError;
 import uk.gov.hmcts.reform.deedpoll.domain.InvalidInputError;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollState;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType;
+import uk.gov.hmcts.reform.deedpoll.entity.enums.GazettePublication;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.MaritalStatus;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.MasterDecision;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.Nationality;
@@ -243,10 +244,34 @@ public final class DeedPollSchemas {
             }
         });
 
+        settleGazetteChoice(accepted, errors);
+
         if (!errors.isEmpty()) {
             throw new InvalidInputError("Case payload is not valid", errors);
         }
         return DeedPollPatch.of(accepted);
+    }
+
+    /**
+     * Makes a patch that names the Gazette choice carry the boolean beside it, or refuses a contradiction.
+     *
+     * <p>The choice is derived from two columns, and every gate and rule reads the merged record's
+     * {@code publishToLondonGazette}. A patch saying only {@code gazettePublication: DoNotPublish} would leave
+     * that boolean at its old value in the merge, so the notice-date gate would not fire. Expanding it here, once,
+     * where the patch is born, keeps every later reader on the one fact. A patch carrying both names that
+     * disagree is a caller's mistake and is answered on {@code gazettePublication}, the field being asserted.
+     */
+    private static void settleGazetteChoice(Map<String, Object> accepted, List<FieldError> errors) {
+        if (!(accepted.get("gazettePublication") instanceof GazettePublication choice)) {
+            return;
+        }
+        Object boolPublish = accepted.get("publishToLondonGazette");
+        if (boolPublish == null) {
+            accepted.put("publishToLondonGazette", choice.publishes());
+        } else if (!boolPublish.equals(choice.publishes())) {
+            errors.add(new FieldError("gazettePublication",
+                "gazettePublication contradicts publishToLondonGazette; send one, or two that agree"));
+        }
     }
 
     private static Object coerce(String field, Object value, Rule rule) {
@@ -517,6 +542,8 @@ public final class DeedPollSchemas {
         schema.put("dateDecisionDirectionsReceived", nullish(Kind.ISO_DATE_STRING));
         schema.put("referralNotes", narrativeText());
         schema.put("publishToLondonGazette", notNull(Kind.BOOLEAN));
+        schema.put("gazettePublication", requiredEnum(GazettePublication.class));
+        schema.put("gazetteDetails", notNull(Kind.OPTION_SET));
 
         // --- Return / refund ---
         schema.put("returnReason", narrativeText());

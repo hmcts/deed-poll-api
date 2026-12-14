@@ -173,8 +173,9 @@ class RemainingWriteAuditTest extends AbstractPostgresContainerTest {
             referrals.decide(caseId, referralId,
                              new DirectionInput(MasterDecision.Approved, Optional.of("Proceed"), false), JUDGE);
 
+            // A rejection takes no Gazette answer, so the parser hands the service null (Steve, 2026-12-02).
             referrals.reviseDirection(caseId, referralId,
-                                      new DirectionInput(MasterDecision.Rejected, Optional.of("Refuse"), true),
+                                      new DirectionInput(MasterDecision.Rejected, Optional.of("Refuse"), null),
                                       JUDGE);
 
             List<Event> events = referralEvents(caseId).subList(1, 4);
@@ -194,9 +195,35 @@ class RemainingWriteAuditTest extends AbstractPostgresContainerTest {
                 .containsEntry("from_state", null)
                 .containsEntry("to_state", null);
             assertThat(events.get(2).values()).containsExactly(
-                List.of("changesToStandardPublication", "false", "true"),
+                Arrays.asList("changesToStandardPublication", "false", null),
                 List.of("decision", "Approved", "Rejected"),
                 List.of("directionsText", "Proceed", "Refuse"));
+        }
+
+        @Test
+        @DisplayName("revising Approved with changes to Rejected clears the answer; back to Approved records it again")
+        void revisedToARejectionAndBack() {
+            String caseId = createdCase();
+            String referralId = raised(caseId);
+            referrals.claim(caseId, referralId, JUDGE);
+            referrals.decide(caseId, referralId,
+                             new DirectionInput(MasterDecision.Approved, Optional.of("Last name only"), true), JUDGE);
+
+            referrals.reviseDirection(caseId, referralId,
+                                      new DirectionInput(MasterDecision.Rejected, Optional.empty(), null), JUDGE);
+            referrals.reviseDirection(caseId, referralId,
+                                      new DirectionInput(MasterDecision.Approved, Optional.empty(), false), JUDGE);
+
+            List<Event> events = referralEvents(caseId).subList(2, 5);
+            assertThat(events).extracting(event -> event.row().get("action"))
+                .containsExactly("REFERRAL_DIRECTED", "REFERRAL_DIRECTION_REVISED", "REFERRAL_DIRECTION_REVISED");
+            assertThat(events.get(1).values()).containsExactly(
+                Arrays.asList("changesToStandardPublication", "true", null),
+                List.of("decision", "Approved", "Rejected"),
+                Arrays.asList("directionsText", "Last name only", null));
+            assertThat(events.get(2).values()).containsExactly(
+                Arrays.asList("changesToStandardPublication", null, "false"),
+                List.of("decision", "Rejected", "Approved"));
         }
 
         @Test
@@ -210,7 +237,7 @@ class RemainingWriteAuditTest extends AbstractPostgresContainerTest {
 
             referrals.withdrawDirection(caseId, referralId, JUDGE);
             referrals.decide(caseId, referralId,
-                             new DirectionInput(MasterDecision.Rejected, Optional.of("Refuse"), true), JUDGE);
+                             new DirectionInput(MasterDecision.Rejected, Optional.of("Refuse"), null), JUDGE);
 
             List<Event> events = referralEvents(caseId).subList(1, 5);
             assertThat(events).extracting(event -> event.row().get("action"))
@@ -233,7 +260,6 @@ class RemainingWriteAuditTest extends AbstractPostgresContainerTest {
                 Arrays.asList("directionsText", "Proceed", null),
                 List.of("state", "Decided", "Claimed"));
             assertThat(events.get(3).values()).containsExactly(
-                Arrays.asList("changesToStandardPublication", null, "true"),
                 Arrays.asList("decision", null, "Rejected"),
                 Arrays.asList("directionsText", null, "Refuse"),
                 List.of("state", "Claimed", "Decided"));

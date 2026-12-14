@@ -120,6 +120,9 @@ class CaseworkerReadControllerTest extends AbstractPostgresContainerTest {
     private DeedPollRepository deedPolls;
 
     @Autowired
+    private org.springframework.transaction.PlatformTransactionManager transactions;
+
+    @Autowired
     private DeedPollNoteRepository notes;
 
     @Autowired
@@ -317,6 +320,27 @@ class CaseworkerReadControllerTest extends AbstractPostgresContainerTest {
                 .andExpect(jsonPath("$.total").value(2))
                 .andExpect(jsonPath("$.totalPages").value(2))
                 .andExpect(jsonPath("$.cases[0].id").value(oldest.getId()));
+        }
+
+        @Test
+        void publicationReadyListCarriesTheDirectionFlagAndItReordersNothing() throws Exception {
+            IDAM.stubUserInfo(StubIdam.SUBJECT, "Manager", List.of(Role.DELIVERY_MANAGER.claimValue()));
+            final DeedPoll flagged = backdated(queryCase("Ada", "publishToLondonGazette", true,
+                "state", DeedPollState.Enroled, "dateEnroled", LocalDateTime.of(2026, 5, 1, 0, 0)),
+                LocalDateTime.of(2026, 8, 1, 0, 0));
+            final DeedPoll plain = backdated(queryCase("Zoe", "publishToLondonGazette", true,
+                "state", DeedPollState.Enroled, "dateEnroled", LocalDateTime.of(2026, 3, 1, 0, 0)),
+                LocalDateTime.of(2026, 6, 1, 0, 0));
+            new org.springframework.transaction.support.TransactionTemplate(transactions)
+                .executeWithoutResult(status -> deedPolls.writePublicationChangesDirected(flagged.getId(), true));
+
+            authorised(get("/caseworker/cases").param("filter", "readyForPublication"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.cases[0].id").value(plain.getId()))
+                .andExpect(jsonPath("$.cases[0].publicationChangesDirected").value(false))
+                .andExpect(jsonPath("$.cases[1].id").value(flagged.getId()))
+                .andExpect(jsonPath("$.cases[1].publicationChangesDirected").value(true));
         }
 
         @Test

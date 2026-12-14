@@ -1,5 +1,6 @@
 package uk.gov.hmcts.reform.deedpoll.domain.gazette;
 
+import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -30,8 +31,10 @@ import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Supplier;
 
@@ -41,16 +44,20 @@ import java.util.function.Supplier;
  */
 @Service
 public class GazetteRequestLedger {
+    private static final String SEND_OUTCOME_UNKNOWN = "SEND_OUTCOME_UNKNOWN";
+
     private final GazetteRequestRepository requests;
     private final DeedPollRepository cases;
     private final NoteService notes;
     private final GazetteConfiguration configuration;
     private final TransactionTemplate transaction;
     private final AuditTrail audit;
+    private final GazetteFileRetention retention;
 
     public GazetteRequestLedger(GazetteRequestRepository requests, DeedPollRepository cases, NoteService notes,
                                 PlatformTransactionManager transactions, GazetteConfiguration configuration,
-                                AuditTrail audit) {
+                                AuditTrail audit, GazetteFileRetention retention) {
+        this.retention = retention;
         this.requests = requests;
         this.cases = cases;
         this.notes = notes;
@@ -93,23 +100,26 @@ public class GazetteRequestLedger {
                 }
                 // Null when a deletion request fenced the case since the preview: the lock is native and sees the
                 // row, the JPA read does not, and ready refuses it as not ready rather than as a 500.
-                DeedPoll record = cases.findById(id).orElse(null);
-                GazetteSelection.ready(id, record, requests.reserved(id));
-                members.add(record);
+                DeedPoll deedPoll = cases.findById(id).orElse(null);
+                GazetteSelection.ready(id, deedPoll, requests.reserved(id));
+                members.add(deedPoll);
             }
-            List<GazetteInput> inputs = members.stream().map(GazetteInput::from)
+            // Under the case locks taken above, as a plain read: see GazetteRequestRepository.referred.
+            Set<String> referred = requests.referred(members);
+            List<GazetteInput> inputs = members.stream()
+                .map(member -> GazetteInput.from(member, referred.contains(member.getId())))
                 .sorted(GazettePreviews.order()).toList();
             GazetteConfirmation.verify(fingerprint, inputs);
             int adults = (int) inputs.stream().filter(input -> input.kind().equals("adult")).count();
             GazetteDeliveryConfiguration frozenConfiguration = Objects.requireNonNull(
-                configuration.forGroups(adults, inputs.size() - adults));
+                configuration.forBatch());
             LocalDateTime now = AuditClock.now();
             GazetteRequest row = new GazetteRequest(UUID.randomUUID(), key, identity, subject, caller.name(), now,
                 settings.recipientEmail(), settings.revision(), adults, members.size() - adults, frozenConfiguration,
                 UUID.randomUUID(), now.plusMinutes(5), GazetteRequestState.Preparing, null, null, null);
             requests.insert(row, fingerprint);
             for (GazetteInput input : inputs) {
-                requests.member(row.id(), input.caseId(), input.referenceNumber(), input.kind());
+                requests.member(row.id(), input.caseId(), input.referenceNumber(), input.group().key());
                 note(input.caseId(), row, "London Gazette publication request submitted.");
             }
             return new Reservation(row, new Claim(row.id(), row.owner()), inputs);
@@ -147,20 +157,41 @@ public class GazetteRequestLedger {
         return requests.read(id, false).orElseThrow(() -> new NotFoundError("Gazette request not found"));
     }
 
-    /** Commits send authority once, after every required file has been prepared. */
-    public boolean startSend(Claim claim, List<GazetteFileEvidence> files) {
+    /**
+     * Commits send authority once, after every required file has been prepared. The files' bytes are stored in the
+     * same transaction, so a batch that reaches Sending always has them and one that cannot store them never sends.
+     */
+    public boolean startSend(Claim claim, List<GeneratedGazetteSpreadsheet> files) {
+        if (files == null || files.stream().anyMatch(Objects::isNull)) {
+            throw new IllegalArgumentException("Missing Gazette files");
+        }
+        List<GazetteFileEvidence> evidence = files.stream().map(GazetteFileEvidence::of).toList();
         return commit(() -> {
             GazetteRequest row = owned(claim);
             if (!active(row, GazetteRequestState.Preparing)) {
                 return false;
             }
-            requireFiles(row, files);
-            for (GazetteFileEvidence file : files) {
-                requests.file(row.id(), file);
+            requireFiles(evidence, requests.groupCounts(row.id()));
+            LocalDateTime now = AuditClock.now();
+            try {
+                for (int index = 0; index < evidence.size(); index++) {
+                    requests.file(row.id(), evidence.get(index));
+                    requests.fileContent(row.id(), evidence.get(index).kind(), files.get(index).content(),
+                        evidence.get(index).sha256(), retention.expiryFrom(now));
+                }
+            } catch (DataAccessException unstorable) {
+                throw new FilesNotStored();
             }
-            requests.start(row.id(), AuditClock.now());
+            requests.start(row.id(), now);
             return true;
         });
+    }
+
+    /** The files could not be stored; the transaction rolled back, so nothing was sent and nothing can be. */
+    public static final class FilesNotStored extends RuntimeException {
+        FilesNotStored() {
+            super("Gazette files could not be stored");
+        }
     }
 
     public boolean preparationFailed(Claim claim) {
@@ -195,7 +226,7 @@ public class GazetteRequestLedger {
             if (!active(row, GazetteRequestState.Sending)) {
                 return false;
             }
-            fail(row, GazetteRequestState.Uncertain, "SEND_OUTCOME_UNKNOWN");
+            fail(row, GazetteRequestState.Uncertain, SEND_OUTCOME_UNKNOWN);
             return true;
         });
     }
@@ -211,44 +242,46 @@ public class GazetteRequestLedger {
         if (version != null && version < 1) {
             throw new IllegalArgumentException("Invalid provider template version");
         }
-        return commit(() -> {
-            GazetteRequest row = owned(claim);
-            if (row == null) {
-                return false;
-            }
-            if (row.providerNotificationId() != null && (!providerId.equals(row.providerNotificationId())
-                || !Objects.equals(version, row.templateVersion()))) {
-                throw new ConflictError("Conflicting Gazette provider receipt; investigate before any resend.");
-            }
-            if (row.state() == GazetteRequestState.Sent) {
-                return true;
-            }
-            if (row.state() == GazetteRequestState.Sending && !row.leaseUntil().isAfter(AuditClock.now())) {
-                fail(row, GazetteRequestState.Uncertain, "SEND_OUTCOME_UNKNOWN");
-                requests.receipt(row.id(), providerId, version);
-                return false;
-            }
-            if (row.state() == GazetteRequestState.Uncertain) {
-                requests.receipt(row.id(), providerId, version);
-                return false;
-            }
-            if (!active(row, GazetteRequestState.Sending)) {
-                return false;
-            }
-            LocalDateTime now = AuditClock.now();
-            requests.receipt(row.id(), providerId, version);
-            requests.sentEvidence(row, now);
-            for (String id : requests.members(row.id())) {
-                note(id, row, "Notice of publication sent to the London Gazette.");
-                audit.record(AuditEntry.of(AuditAction.GAZETTE_NOTICE_SENT,
-                                           new AuditActor(row.submittedById(), row.submittedByName(), false),
-                                           AuditEntities.GAZETTE_REQUEST, row.id().toString(), id)
-                                 .withDetail("batchId", row.id().toString()),
-                             List.of());
-            }
-            requests.finish(row.id(), GazetteRequestState.Sent, null, now);
+        return commit(() -> settleProviderReceipt(claim, providerId, version));
+    }
+
+    private boolean settleProviderReceipt(Claim claim, UUID providerId, Integer version) {
+        GazetteRequest row = owned(claim);
+        if (row == null) {
+            return false;
+        }
+        if (row.providerNotificationId() != null && (!providerId.equals(row.providerNotificationId())
+            || !Objects.equals(version, row.templateVersion()))) {
+            throw new ConflictError("Conflicting Gazette provider receipt; investigate before any resend.");
+        }
+        if (row.state() == GazetteRequestState.Sent) {
             return true;
-        });
+        }
+        if (row.state() == GazetteRequestState.Sending && !row.leaseUntil().isAfter(AuditClock.now())) {
+            fail(row, GazetteRequestState.Uncertain, SEND_OUTCOME_UNKNOWN);
+            requests.receipt(row.id(), providerId, version);
+            return false;
+        }
+        if (row.state() == GazetteRequestState.Uncertain) {
+            requests.receipt(row.id(), providerId, version);
+            return false;
+        }
+        if (!active(row, GazetteRequestState.Sending)) {
+            return false;
+        }
+        LocalDateTime now = AuditClock.now();
+        requests.receipt(row.id(), providerId, version);
+        requests.sentEvidence(row, now);
+        for (String id : requests.members(row.id())) {
+            note(id, row, "Notice of publication sent to the London Gazette.");
+            audit.record(AuditEntry.of(AuditAction.GAZETTE_NOTICE_SENT,
+                                       new AuditActor(row.submittedById(), row.submittedByName(), false),
+                                       AuditEntities.GAZETTE_REQUEST, row.id().toString(), id)
+                             .withDetail("batchId", row.id().toString()),
+                         List.of());
+        }
+        requests.finish(row.id(), GazetteRequestState.Sent, null, now);
+        return true;
     }
 
     /** One idempotent recovery transition, with the lease rechecked under a row lock. */
@@ -263,7 +296,7 @@ public class GazetteRequestLedger {
                 return true;
             }
             if (row.state() == GazetteRequestState.Sending) {
-                fail(row, GazetteRequestState.Uncertain, "SEND_OUTCOME_UNKNOWN");
+                fail(row, GazetteRequestState.Uncertain, SEND_OUTCOME_UNKNOWN);
                 return true;
             }
             return false;
@@ -299,17 +332,17 @@ public class GazetteRequestLedger {
         return transaction.execute(status -> action.get());
     }
 
-    private static void requireFiles(GazetteRequest row, List<GazetteFileEvidence> files) {
+    /** Exactly one file per non-empty group, each holding that group's members. */
+    private static void requireFiles(List<GazetteFileEvidence> files, Map<String, Integer> groups) {
         if (files == null || files.stream().anyMatch(Objects::isNull)) {
             throw new IllegalArgumentException("Missing Gazette file evidence");
         }
-        int required = (row.adultCount() > 0 ? 1 : 0) + (row.minorCount() > 0 ? 1 : 0);
-        if (files.size() != required || files.stream().map(GazetteFileEvidence::kind).distinct().count() != required) {
+        if (files.size() != groups.size() || files.stream().map(GazetteFileEvidence::kind).distinct().count()
+            != groups.size()) {
             throw new IllegalArgumentException("Prepare every required Gazette file exactly once");
         }
         for (GazetteFileEvidence file : files) {
-            int expected = file.kind().equals("adult") ? row.adultCount() : row.minorCount();
-            if (file.caseCount() != expected) {
+            if (!Integer.valueOf(file.caseCount()).equals(groups.get(file.kind()))) {
                 throw new IllegalArgumentException("Gazette file membership does not match the request");
             }
         }
