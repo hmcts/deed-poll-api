@@ -253,6 +253,44 @@ class CitizenPaymentControllerTest extends CitizenSubmitTestBase {
     }
 
     @Test
+    @DisplayName("a draft submit would refuse is 400 naming journey fields only; nothing is sent or written")
+    void unmappableDraftRefused() throws Exception {
+        ObjectNode answers = completeAnswers();
+        answers.put("legalrepresentative_text_1", "Priya Natarajan");
+        UUID draft = createDraft(answers);
+        answers.remove("ajnewname_text_3");
+        jdbc.update("UPDATE deedpoll_citizen_application SET answers = ?::jsonb WHERE id = ?",
+            JSON.writeValueAsString(answers), draft);
+
+        String body = mvc.perform(as(post(PATH + "/" + draft + "/payment"))).andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.error").isString())
+            .andReturn().getResponse().getContentAsString();
+
+        List<String> fields = JsonPath.read(body, "$.errors[*].field");
+        assertThat(fields).contains("legalrepresentative_text_1", "ajnewname_text_3");
+        assertThat(body).doesNotContain("Priya", "Natarajan", "Okonkwo", "a.okonkwo@example.com");
+        PAY.verify(0, anyRequestedFor(anyUrl()));
+        assertThat(rows()).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_audit_event "
+            + "WHERE action = 'CITIZEN_PAYMENT_STARTED' AND entity_id = ?", Integer.class, draft.toString())).isZero();
+    }
+
+    @Test
+    @DisplayName("a draft already paid is answered paid even when its answers no longer map")
+    void paidDraftIsNotChecked() throws Exception {
+        UUID draft = createDraft(completeAnswers());
+        answerCreate("pay-0000000009");
+        start(draft, 201);
+        answerGet("pay-0000000009", "success", true);
+        jdbc.update("UPDATE deedpoll_citizen_application SET answers = '{}'::jsonb WHERE id = ?", draft);
+
+        String body = start(draft, 200);
+
+        assertThat((String) JsonPath.read(body, "$.state")).isEqualTo("success");
+        assertThat(creates()).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("with no fee set, start is 503, nothing is sent to GOV.UK Pay and nothing is written")
     void feeUnset() throws Exception {
         UUID draft = createDraft(completeAnswers());

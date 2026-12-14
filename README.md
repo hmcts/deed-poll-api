@@ -452,16 +452,17 @@ median, never a count or a date. Any other `include` is 400. See
 
 A sixth operation, `POST /citizen/applications/{id}/submit`, turns a paid draft into a case and queues one confirmation
 email on its own ledger. Payment is a fail-closed seam (`PaymentGate`); prod
-stays off. The case's Fee reference is the verified GOV.UK Pay payment ID (not the `DP-` merchant reference), and
+stays off. Adult applications only: the applicant's own name, a legal representative's, or one made on behalf of an
+adult who cannot complete the form, whose "Your details" answers fill the case's `representative*` columns. The case's Fee reference is the verified GOV.UK Pay payment ID (not the `DP-` merchant reference), and
 staff cannot change it on that case. See [docs/CITIZEN-SUBMIT.md](docs/CITIZEN-SUBMIT.md) and
 [docs/CITIZEN-ANSWER-MAPPING.md](docs/CITIZEN-ANSWER-MAPPING.md).
 
 Two more, `POST` and `GET /citizen/applications/{id}/payment`, start and read the draft's GOV.UK Pay payment directly
 (no CFT Fees & Pay, no webhook), for the fee the Delivery Manager sets (`feeAmountPence`), frozen onto each payment.
 With a GOV.UK Pay key the submit's gate is `GovUkPayPaymentGate`, which asks GOV.UK Pay itself; with no key every start
-and submit is refused 503. Starting a payment is audited as `CITIZEN_PAYMENT_STARTED`, the amount in pence only. A
-draft whose payment may have taken money is never deleted, by expiry or by the citizen, whose `DELETE` is then a 409
-`HOLDS_PAYMENT`. See
+and submit is refused 503. Start refuses with submit's 400 (journey field names only) a draft submit would refuse,
+before any payment is created, and the claim requires the revision it checked, so a citizen is not charged for answers that cannot become a case as they stand at start (the draft stays editable afterwards; `docs/CITIZEN-PAYMENT.md`). Starting a payment is audited as `CITIZEN_PAYMENT_STARTED`, the amount in pence only. A
+draft whose payment may have taken money is never deleted by expiry. See
 [docs/CITIZEN-PAYMENT.md](docs/CITIZEN-PAYMENT.md).
 
 ## Authentication

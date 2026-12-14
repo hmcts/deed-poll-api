@@ -1,9 +1,6 @@
 package uk.gov.hmcts.reform.deedpoll.domain.citizen;
 
-import com.fasterxml.jackson.core.JsonProcessingException;
-import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import com.fasterxml.jackson.databind.node.NullNode;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
@@ -12,15 +9,12 @@ import org.springframework.transaction.support.TransactionSynchronizationManager
 import org.springframework.transaction.support.TransactionTemplate;
 import uk.gov.hmcts.reform.deedpoll.ccd.CcdLinkOnCreate;
 import uk.gov.hmcts.reform.deedpoll.domain.ConflictError;
-import uk.gov.hmcts.reform.deedpoll.domain.FieldError;
 import uk.gov.hmcts.reform.deedpoll.domain.InvalidInputError;
 import uk.gov.hmcts.reform.deedpoll.domain.NotFoundError;
 import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditActor;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollPatch;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollService;
-import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollValidation;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.OnlineCaseFields;
-import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.ValidationInput;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.WriteContext;
 import uk.gov.hmcts.reform.deedpoll.entity.DeedPoll;
 import uk.gov.hmcts.reform.deedpoll.notify.NotificationOutbox;
@@ -31,9 +25,6 @@ import uk.gov.hmcts.reform.deedpoll.repository.CitizenSubmissionRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenSubmissionRepository.Payment;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenSubmissionRepository.Submission;
 
-import java.time.LocalDate;
-import java.time.ZoneId;
-import java.util.List;
 import java.util.UUID;
 
 /**
@@ -56,8 +47,6 @@ public class CitizenSubmitService {
 
     /** Confirmation rows drained on the submit's own thread; the timer takes the rest. */
     private static final int REQUEST_PATH_CONFIRMATIONS = 3;
-
-    private static final ZoneId LONDON = ZoneId.of("Europe/London");
 
     private final CitizenApplicationRepository drafts;
     private final CitizenSubmissionRepository submissions;
@@ -127,7 +116,7 @@ public class CitizenSubmitService {
         if (!creationEnabled) {
             throw new CitizenSubmitUnavailableError();
         }
-        DeedPollPatch patch = checkedPatch(draft);
+        DeedPollPatch patch = CitizenApplicationCheck.patchOf(draft, json);
 
         VerifiedPayment payment = gate.verify(uid, draftId);
 
@@ -146,22 +135,6 @@ public class CitizenSubmitService {
             afterCommit(created.caseId());
         }
         return created.answer();
-    }
-
-    /** The mapped patch, once the answers map and the case they make is complete. Field names only. */
-    private DeedPollPatch checkedPatch(Draft draft) {
-        JsonNode answers = parse(draft.answers());
-        JsonNode citizenship = draft.citizenship() == null ? NullNode.instance : parse(draft.citizenship());
-        DeedPollPatch patch = CitizenApplicationMapper.toPatch(answers, citizenship, LocalDate.now(LONDON));
-        DeedPoll candidate = new DeedPoll();
-        patch.copy().coerceDates().applyTo(candidate);
-        List<FieldError> missing = DeedPollValidation.validate(ValidationInput.from(candidate));
-        if (!missing.isEmpty()) {
-            throw new InvalidInputError("The application is not complete", missing.stream()
-                .map(error -> new FieldError(CitizenApplicationMapper.journeyField(error.field()), error.message()))
-                .distinct().toList());
-        }
-        return patch;
     }
 
     private Created persist(CitizenCaller caller, UUID draftId, Draft seen, DeedPollPatch patch,
@@ -228,14 +201,6 @@ public class CitizenSubmitService {
         } catch (RuntimeException failure) {
             log.warn("The confirmation drain after a citizen's submit failed: {}",
                 failure.getClass().getSimpleName());
-        }
-    }
-
-    private JsonNode parse(String text) {
-        try {
-            return json.readTree(text);
-        } catch (JsonProcessingException e) {
-            throw new IllegalStateException("A stored draft column is not JSON", e);
         }
     }
 }

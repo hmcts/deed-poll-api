@@ -1,8 +1,12 @@
 {
-  "source": "hmcts/deed-poll-web libs/deed-poll-journey/src/journey/pages/*.ts at origin/master 2022503831c4a4a931a59db9931eadcde199dd30 (2026-12-07)",
+  "source": "hmcts/deed-poll-web libs/deed-poll-journey/src/journey/pages/*.ts at origin/master 2022503831c4a4a931a59db9931eadcde199dd30 (2026-12-07), plus legalrepresentative_text_1, legalrepresentative_email_1, legalrepresentative_address_1 and consentlettertolodgeonbehalfofanadult_multiupload_1 from deed-poll-web's plan docs/plans/20261213-representative-branches.md (not yet on web master)",
   "fields": [
     "journeytype_radios_1",
     "ajyourself_radios_1",
+    "consentlettertolodgeonbehalfofanadult_multiupload_1",
+    "legalrepresentative_text_1",
+    "legalrepresentative_email_1",
+    "legalrepresentative_address_1",
     "ajnewname_text_1",
     "ajnewname_text_2",
     "ajnewname_text_3",
