@@ -21,8 +21,11 @@ import java.util.UUID;
 @Repository
 public class CitizenApplicationRepository {
 
-    /** The most live drafts one citizen may hold. */
-    public static final int MAX_DRAFTS = 10;
+    /**
+     * The most live (unsubmitted, unexpired) drafts one citizen may hold: 3 (plan 20261214-citizen-5a, decision 4,
+     * Steve), because each may hold up to 140 MB of uploaded files. Submitted applications do not count.
+     */
+    public static final int MAX_DRAFTS = 3;
 
     private final JdbcTemplate jdbc;
 
@@ -150,7 +153,7 @@ public class CitizenApplicationRepository {
         if (locked.isEmpty()) {
             return List.of();
         }
-        return jdbc.query(connection -> {
+        List<UUID> deleted = jdbc.query(connection -> {
             var statement = connection.prepareStatement("""
                 DELETE FROM deedpoll_citizen_application a WHERE a.id = ANY (?) AND NOT %s
                 RETURNING a.id
@@ -158,6 +161,38 @@ public class CitizenApplicationRepository {
             statement.setArray(1, connection.createArrayOf("uuid", locked.toArray()));
             return statement;
         }, (rs, i) -> rs.getObject("id", UUID.class));
+        discardStagedFiles(deleted);
+        return deleted;
+    }
+
+    /**
+     * Discards every {@code Staged} file the given drafts own (plan 20261214-citizen-5a, decision 5): the stage
+     * becomes {@code Removed} and its payload is deleted, in the transaction that deletes the drafts, so a file never
+     * outlives its draft. A {@code Queued} or later stage belongs to a case and is left alone; no submitted draft is
+     * ever deleted here in any case. Works whether staging is enabled or not, so a switched-off environment still
+     * lets go of a citizen's bytes.
+     */
+    private void discardStagedFiles(List<UUID> draftIds) {
+        if (draftIds.isEmpty()) {
+            return;
+        }
+        String[] owners = draftIds.stream().map(UUID::toString).toArray(String[]::new);
+        List<String> stages = jdbc.query(connection -> {
+            var statement = connection.prepareStatement("""
+                UPDATE deedpoll_ownedstage SET state = 'Removed'
+                 WHERE "ownerKind" = 'DRAFT' AND "ownerId" = ANY (?) AND state = 'Staged' RETURNING id
+                """);
+            statement.setArray(1, connection.createArrayOf("text", owners));
+            return statement;
+        }, (rs, i) -> rs.getString("id"));
+        if (stages.isEmpty()) {
+            return;
+        }
+        jdbc.update(connection -> {
+            var statement = connection.prepareStatement("DELETE FROM deedpoll_stagedpayload WHERE id = ANY (?)");
+            statement.setArray(1, connection.createArrayOf("text", stages.toArray()));
+            return statement;
+        });
     }
 
     /**
@@ -214,7 +249,11 @@ public class CitizenApplicationRepository {
         int deleted = jdbc.update("""
             DELETE FROM deedpoll_citizen_application a WHERE a.id = ? AND a.owner_uid = ? AND NOT %s
             """.formatted(HOLDS_MONEY), id, ownerUid);
-        return deleted > 0 ? DeleteOutcome.DELETED : DeleteOutcome.HOLDS_MONEY;
+        if (deleted == 0) {
+            return DeleteOutcome.HOLDS_MONEY;
+        }
+        discardStagedFiles(List.of(id));
+        return DeleteOutcome.DELETED;
     }
 
     /**

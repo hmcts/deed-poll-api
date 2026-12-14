@@ -39,8 +39,12 @@ import java.util.Optional;
  * body, parameters or query string: the bucket is decided by method and path alone. It honours
  * {@code RATE_LIMIT_MODE} exactly as the staff filter does ({@code off} counts nothing, {@code observe} counts and
  * logs, {@code enforce} refuses with 429), and a counter that cannot answer admits the request. Only the citizen
- * buckets are matched, and the staff filter matches none of them. There is no upload bucket: no citizen upload exists
- * (Task 4 of the plan was skipped).
+ * buckets are matched, and the staff filter matches none of them.
+ *
+ * <p>A citizen's upload ({@code POST} under {@link RateLimitBucket#CITIZEN_DOCUMENT_WRITE}) also takes the pod's
+ * in-flight upload permit, shared with the staff upload ({@link UploadsInFlight}), in every mode, {@code off}
+ * included, after the budget and only for a verified citizen: 429 with {@code Retry-After: 5} when none is free, the
+ * permit released in {@code finally}. Nothing here reads the multipart body.
  *
  * <p>Not a bean, for {@link RateLimitFilter}'s reason: Boot would register it on every path.
  */
@@ -57,13 +61,22 @@ public class CitizenRateLimitFilter extends OncePerRequestFilter {
     private final RequestBudgetRepository budget;
     private final ObjectMapper json;
     private final Clock clock;
+    private final UploadsInFlight uploadsInFlight;
 
+    /** A filter with its own in-flight upload permits. */
     public CitizenRateLimitFilter(RateLimitProperties properties, RequestBudgetRepository budget, ObjectMapper json,
                                   Clock clock) {
+        this(properties, budget, json, clock, new UploadsInFlight(properties.uploadInFlight()));
+    }
+
+    /** A filter sharing the pod's in-flight upload permits with the staff upload. */
+    public CitizenRateLimitFilter(RateLimitProperties properties, RequestBudgetRepository budget, ObjectMapper json,
+                                  Clock clock, UploadsInFlight uploadsInFlight) {
         this.properties = properties;
         this.budget = budget;
         this.json = json;
         this.clock = clock;
+        this.uploadsInFlight = uploadsInFlight;
     }
 
     @Override
@@ -72,18 +85,40 @@ public class CitizenRateLimitFilter extends OncePerRequestFilter {
 
         Optional<RateLimitBucket> bucket = bucketOf(request);
         Optional<CitizenCaller> caller = bucket.isPresent() ? callerOf() : Optional.empty();
-        if (bucket.isPresent() && caller.isPresent() && properties.mode() != RateLimitProperties.Mode.OFF) {
+        if (bucket.isEmpty() || caller.isEmpty()) {
+            chain.doFilter(request, response);
+            return;
+        }
+        if (properties.mode() != RateLimitProperties.Mode.OFF) {
             Optional<Duration> refusal = spend(caller.get(), bucket.get());
             if (refusal.isPresent() && properties.mode() == RateLimitProperties.Mode.ENFORCE) {
-                response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
-                response.setHeader(HttpHeaders.RETRY_AFTER,
-                    Long.toString(RateLimitFilter.retryAfterSeconds(refusal.get())));
-                response.setContentType(MediaType.APPLICATION_JSON_VALUE);
-                json.writeValue(response.getOutputStream(), ApiError.of(RateLimitFilter.REFUSAL));
+                refuse(response, refusal.get());
                 return;
             }
         }
-        chain.doFilter(request, response);
+        if (bucket.get() != RateLimitBucket.CITIZEN_DOCUMENT_WRITE || !"POST".equalsIgnoreCase(request.getMethod())) {
+            chain.doFilter(request, response);
+            return;
+        }
+        if (!uploadsInFlight.tryAcquire()) {
+            LOG.warn("rate_limit bucket={} mode={} subject={} count={} limit={}", RateLimitFilter.UPLOAD_IN_FLIGHT,
+                     RateLimitProperties.Mode.ENFORCE.key(), caller.get().logId(), uploadsInFlight.permits() + 1,
+                     uploadsInFlight.permits());
+            refuse(response, RateLimitFilter.UPLOAD_RETRY_AFTER);
+            return;
+        }
+        try {
+            chain.doFilter(request, response);
+        } finally {
+            uploadsInFlight.release();
+        }
+    }
+
+    private void refuse(HttpServletResponse response, Duration untilWindowEnds) throws IOException {
+        response.setStatus(HttpStatus.TOO_MANY_REQUESTS.value());
+        response.setHeader(HttpHeaders.RETRY_AFTER, Long.toString(RateLimitFilter.retryAfterSeconds(untilWindowEnds)));
+        response.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        json.writeValue(response.getOutputStream(), ApiError.of(RateLimitFilter.REFUSAL));
     }
 
     private Optional<Duration> spend(CitizenCaller caller, RateLimitBucket bucket) {

@@ -36,7 +36,7 @@ class OpenAPICitizenSecurityTest extends AbstractPostgresContainerTest {
     }
 
     @Test
-    @DisplayName("the eight citizen operations need CitizenAuthorization and ServiceAuthorization together")
+    @DisplayName("the eleven citizen operations need CitizenAuthorization and ServiceAuthorization together")
     void citizenOperationsNeedBothCredentials() throws Exception {
         JsonNode document = document();
         List<String> published = new ArrayList<>();
@@ -59,7 +59,9 @@ class OpenAPICitizenSecurityTest extends AbstractPostgresContainerTest {
         assertThat(published).containsExactlyInAnyOrder("POST /citizen/applications", "GET /citizen/applications",
             "GET /citizen/applications/{id}", "PATCH /citizen/applications/{id}",
             "DELETE /citizen/applications/{id}", "POST /citizen/applications/{id}/submit",
-            "POST /citizen/applications/{id}/payment", "GET /citizen/applications/{id}/payment");
+            "POST /citizen/applications/{id}/payment", "GET /citizen/applications/{id}/payment",
+            "POST /citizen/applications/{id}/documents", "GET /citizen/applications/{id}/documents",
+            "DELETE /citizen/applications/{id}/documents/{documentId}");
 
         JsonNode submit = document.path("paths").path("/citizen/applications/{id}/submit").path("post");
         for (String code : List.of("200", "201", "400", "402", "404", "409", "503")) {

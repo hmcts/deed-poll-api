@@ -55,7 +55,8 @@ import java.util.concurrent.Semaphore;
  *
  * <p><strong>The in-flight upload cap enforces in every mode, {@code off} included</strong>, because it protects this
  * pod's heap rather than anybody's throughput: each upload can hold 25 MB in memory. It is per pod, one
- * {@link Semaphore} per filter, and there is one filter per pod. An upload within its budget takes a permit without
+ * {@link Semaphore} ({@link UploadsInFlight}) shared with the citizen upload's filter. An upload within its budget
+ * takes a permit without
  * waiting, or is refused with 429 and {@code Retry-After: 5}; the permit is released in {@code finally}, so a
  * controller that throws gives it back. It is taken after the budget, so an upload the budget refuses holds none,
  * and only by a verified caller, so an anonymous upload still gets the chain's 401. Its log line has decision 6's
@@ -80,7 +81,7 @@ public class RateLimitFilter extends OncePerRequestFilter {
     /**
      * Decision 7's fixed {@code Retry-After} for the in-flight cap: an upload in progress is over in seconds.
      */
-    private static final Duration UPLOAD_RETRY_AFTER = Duration.ofSeconds(5);
+    static final Duration UPLOAD_RETRY_AFTER = Duration.ofSeconds(5);
 
     private static final Logger LOG = LoggerFactory.getLogger(RateLimitFilter.class);
 
@@ -90,15 +91,22 @@ public class RateLimitFilter extends OncePerRequestFilter {
     private final RequestBudgetRepository budget;
     private final ObjectMapper json;
     private final Clock clock;
-    private final Semaphore uploadsInFlight;
+    private final UploadsInFlight uploadsInFlight;
 
+    /** A filter with its own in-flight permits. */
     public RateLimitFilter(RateLimitProperties properties, RequestBudgetRepository budget, ObjectMapper json,
                            Clock clock) {
+        this(properties, budget, json, clock, new UploadsInFlight(properties.uploadInFlight()));
+    }
+
+    /** A filter sharing the pod's in-flight permits with the citizen upload. */
+    public RateLimitFilter(RateLimitProperties properties, RequestBudgetRepository budget, ObjectMapper json,
+                           Clock clock, UploadsInFlight uploadsInFlight) {
         this.properties = properties;
         this.budget = budget;
         this.json = json;
         this.clock = clock;
-        this.uploadsInFlight = new Semaphore(properties.uploadInFlight());
+        this.uploadsInFlight = uploadsInFlight;
     }
 
     @Override
@@ -125,8 +133,8 @@ public class RateLimitFilter extends OncePerRequestFilter {
         }
         if (!uploadsInFlight.tryAcquire()) {
             LOG.warn("rate_limit bucket={} mode={} subject={} count={} limit={}", UPLOAD_IN_FLIGHT,
-                     RateLimitProperties.Mode.ENFORCE.key(), subject.get(), properties.uploadInFlight() + 1,
-                     properties.uploadInFlight());
+                     RateLimitProperties.Mode.ENFORCE.key(), subject.get(), uploadsInFlight.permits() + 1,
+                     uploadsInFlight.permits());
             refuse(response, UPLOAD_RETRY_AFTER);
             return;
         }

@@ -38,6 +38,7 @@ import java.util.List;
 import java.util.Objects;
 import java.util.Optional;
 import java.util.UUID;
+import java.util.function.Consumer;
 
 /** Internal seam: adapters must authenticate owner and authorise its target case before calling. */
 @Slf4j
@@ -114,6 +115,45 @@ public class OwnedStaging {
      * names no field and keeps the shared limits.
      */
     public Receipt admit(StageOwner owner, EvidenceField field, UUID operation, UploadedFile submitted) {
+        return admitStage(owner, field, operation, submitted, () -> { }).stage().receipt();
+    }
+
+    /**
+     * A draft's live file as its owner may see it: never its checksum, operation, expiry, subject or state.
+     */
+    public record DraftFile(String id, EvidenceField field, String originalName, String mimeType, int size) {
+        @Override
+        public String toString() {
+            return "DraftFile[" + id + "]";
+        }
+    }
+
+    /**
+     * What a draft admission did: the file, whether this was a replay of the same operation, and whether the file a
+     * replay names is still live (a replay of a file since removed is not).
+     */
+    public record DraftAdmission(DraftFile file, boolean replayed, boolean live) { }
+
+    /**
+     * A citizen adapter's admission (plan 20261214-citizen-5a, decision 1): {@link #admit}'s rules, answering the
+     * file and whether it was a replay. {@code whenAdmitted} runs inside the admission's own transaction, only when a
+     * new stage was written, so its audit event commits or rolls back with the stage.
+     *
+     * @throws StagingOperationReusedError when {@code operation} already names a different file on this draft
+     */
+    public DraftAdmission admitDraft(StageOwner owner, EvidenceField field, UUID operation, UploadedFile submitted,
+                                     Runnable whenAdmitted) {
+        Objects.requireNonNull(field);
+        Admission admission = admitStage(owner, field, operation, submitted, whenAdmitted);
+        Stage stage = admission.stage();
+        return new DraftAdmission(new DraftFile(stage.id(), field, stage.originalName(), stage.mimeType(),
+            stage.size()), admission.replayed(), stage.state().equals("Staged"));
+    }
+
+    private record Admission(Stage stage, boolean replayed) { }
+
+    private Admission admitStage(StageOwner owner, EvidenceField field, UUID operation, UploadedFile submitted,
+                                 Runnable whenAdmitted) {
         outsideTransaction();
         Objects.requireNonNull(operation);
         if ((owner.kind() == StageOwner.Kind.DRAFT) != (field != null)) {
@@ -140,9 +180,9 @@ public class OwnedStaging {
                 if (!stage.originalName().equals(file.originalName()) || !stage.mimeType().equals(file.mimeType())
                     || stage.size() != file.size() || !Objects.equals(stage.field(), fieldName)
                     || !stage.checksum().equals(StagedPayloads.checksum(file.content()))) {
-                    throw conflict();
+                    throw new StagingOperationReusedError();
                 }
-                return stage.receipt();
+                return new Admission(stage, true);
             }
             if (owner.kind() == StageOwner.Kind.DRAFT) {
                 checkDraftLimits(owner, fieldName, file.size());
@@ -173,8 +213,57 @@ public class OwnedStaging {
                 """, id, owner.kind().name(), owner.id(), owner.subject(), operation,
                 file.originalName(), file.mimeType(),
                 file.size(), checksum, Timestamp.from(now), Timestamp.from(expiry), fieldName);
-            return new Receipt(id, expiry, "Staged");
+            whenAdmitted.run();
+            return new Admission(new Stage(id, file.originalName(), file.mimeType(), file.size(), checksum, expiry,
+                "Staged", null, null, null, fieldName), false);
         });
+    }
+
+    /**
+     * A draft's live ({@code Staged}) files in upload order. The caller has already established that the draft is
+     * the owner's own live one; this reads only stages bound to that owner and subject.
+     */
+    public List<DraftFile> draftFiles(StageOwner owner) {
+        policy.requireEnabled();
+        if (owner.kind() != StageOwner.Kind.DRAFT) {
+            throw new IllegalArgumentException("Only a draft lists its files");
+        }
+        return jdbc.query("""
+            SELECT id, field, "originalName", "mimeType", "sizeBytes" FROM deedpoll_ownedstage
+             WHERE "ownerKind" = 'DRAFT' AND "ownerId" = ? AND subject = ? AND state = 'Staged'
+             ORDER BY "createdOn", id
+            """, (row, index) -> new DraftFile(row.getString("id"),
+                EvidenceField.of(row.getString("field")).orElseThrow(), row.getString("originalName"),
+                row.getString("mimeType"), row.getInt("sizeBytes")), owner.id(), owner.subject());
+    }
+
+    /**
+     * Removes one of a live draft's files, locking the draft first ({@code FOR SHARE}, admission's order), so a
+     * submit or a delete of the draft cannot interleave. A file already removed is answered {@code false} and nothing
+     * changes; {@code whenRemoved} runs inside the removal's transaction, given the file's field, only when a file was
+     * removed.
+     *
+     * @throws NotFoundError when the draft is not the owner's live draft, or the file is not one of its stages
+     */
+    public boolean removeDraftFile(StageOwner owner, String id, Consumer<EvidenceField> whenRemoved) {
+        outsideTransaction();
+        if (owner.kind() != StageOwner.Kind.DRAFT) {
+            throw new IllegalArgumentException("Only a draft removes its files this way");
+        }
+        Boolean removed = transaction.execute(status -> {
+            lockDraft(owner);
+            Stage stage = lock(owner, id);
+            if (stage.state().equals("Removed") || stage.state().equals("Expired")) {
+                return false;
+            }
+            if (!stage.state().equals("Staged")) {
+                throw conflict();
+            }
+            discard(id, "Removed");
+            whenRemoved.accept(EvidenceField.of(stage.field()).orElseThrow());
+            return true;
+        });
+        return Boolean.TRUE.equals(removed);
     }
 
     /**

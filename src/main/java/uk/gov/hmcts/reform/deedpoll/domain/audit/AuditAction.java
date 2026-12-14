@@ -87,6 +87,13 @@ public enum AuditAction {
      * {@code uid}.
      */
     CITIZEN_PAYMENT_STARTED,
+    /**
+     * A citizen uploaded a file to their draft (plan 20261214-citizen-5a, decision 10). The upload question's field
+     * name only; never the file's name, size, type or checksum. The actor is the citizen's {@code uid}.
+     */
+    CITIZEN_DOCUMENT_UPLOADED,
+    /** A citizen removed a file from their draft. The field name only, as for an upload. */
+    CITIZEN_DOCUMENT_REMOVED,
     CASE_VIEWED(true),
     DOCUMENT_DOWNLOADED(true),
     DOCUMENT_PREVIEWED(true);

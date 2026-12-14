@@ -45,7 +45,8 @@ public class CitizenApplicationController {
     }
 
     @Operation(operationId = "createCitizenApplication", summary = "Start a draft application with its first page",
-        description = "At most 10 drafts per citizen: an eleventh is 409 TOO_MANY_DRAFTS.")
+        description = "At most 3 open drafts per citizen: a fourth is 409 TOO_MANY_DRAFTS. Submitted applications "
+            + "do not count.")
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
     public ApplicationResponse create(@RequestBody CreateApplicationRequest request) {
@@ -59,7 +60,7 @@ public class CitizenApplicationController {
     static final String INCLUDE_SUBMITTED = "submitted";
 
     @Operation(operationId = "listCitizenApplications", summary = "The caller's applications, newest first",
-        description = "Without include: the caller's unsubmitted, unexpired drafts (at most 10), exactly as before "
+        description = "Without include: the caller's unsubmitted, unexpired drafts (at most 3), exactly as before "
             + "the dashboard. With include=submitted: those drafts and the caller's submitted applications (at most "
             + "100, newest first), each with a citizen status. An application being deleted, or deleted, is not "
             + "listed. Ordered by updated_at, or submitted_at for a submitted application, newest first, then id. "

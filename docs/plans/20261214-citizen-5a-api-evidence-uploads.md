@@ -204,14 +204,29 @@ git diff --check
   shared cap. `DOCUMENT_STAGING_DRAFT_EXPIRY` is gone. Tests: `DraftStagingTest`.
 
 ### Task 2: The citizen routes
-- [ ] The three document routes (decision 1), the field check, the content checks and refusal codes (decisions 2 and 3),
+- [x] The three document routes (decision 1), the field check, the content checks and refusal codes (decisions 2 and 3),
   idempotency by `Idempotency-Key`, the 503 while staging is off, and the 3-draft limit on create (decision 4).
-- [ ] Draft delete and expiry discard the draft's `Staged` files (decision 5).
-- [ ] The rate-limit bucket and the semaphore (decision 11); the audit actions (decision 10).
-- [ ] Tests: another citizen's draft, a submitted draft and an expired one are 404 on all three routes; S2S alone is
+- [x] Draft delete and expiry discard the draft's `Staged` files (decision 5).
+- [x] The rate-limit bucket and the semaphore (decision 11); the audit actions (decision 10).
+- [x] Tests: another citizen's draft, a submitted draft and an expired one are 404 on all three routes; S2S alone is
   401; a crafted `field` is 400; a renamed `.exe` declared as PDF is 400 `DOCUMENT_CONTENT`; a replay is 200 and a
   reused key with other bytes is 409; the fourth draft is 409 and a submitted one does not count; delete and expiry
   leave no payload; no file name in any log line or audit row (captured logs and the audit tables).
+  Done as: `CitizenDocumentController` over `domain/citizen/CitizenDocumentService`, which checks in a fixed order
+  (staging on, else 503 `DOCUMENT_UPLOAD_UNAVAILABLE`; the caller's live draft; the key; the field; empty, type, 7 MB,
+  `UploadContentPolicy`) and answers `DocumentError {error, code}` from `CitizenDocumentRefusal`. A file name is made
+  storable rather than refused (last path segment, no control characters, at most 255, else "document"). The key is
+  optional at binding so a missing one is the same 400 on `Idempotency-Key` as a malformed one, after the 503. A
+  replay of a key whose file was since removed is 409 `OPERATION_REUSED`, not a 200 for a file that is gone.
+  `OwnedStaging` gains `admitDraft` (the replay flag, and an audit hook inside the admission's transaction),
+  `draftFiles` and `removeDraftFile` (draft locked `FOR SHARE` first); the replay mismatch is
+  `StagingOperationReusedError`, still a `ConflictError` for record owners. `CitizenApplicationRepository` discards a
+  deleted or expired draft's `Staged` files in the delete's own statements; `MAX_DRAFTS` is 3. `MaxUploadSizeExceeded`
+  on `/citizen/**` answers `DOCUMENT_TOO_LARGE`. The semaphore is now `config/UploadsInFlight`, one bean shared by
+  both chains' filters. Tests: `CitizenDocumentControllerTest`, `CitizenUploadInFlightTest`, plus the 503 and the
+  draft limit in `CitizenApplicationControllerTest`; route counts in `RateLimitRoutesTest`,
+  `OpenAPICitizenSecurityTest` and `OpenAPIPublisherTest` restated; dashboard and submit tests no longer open more
+  than three drafts for one citizen.
 
 ### Task 3: Submit queues the evidence
 - [ ] `persist` queues the files and writes the queue rows in its transaction; a replay queues nothing; the required

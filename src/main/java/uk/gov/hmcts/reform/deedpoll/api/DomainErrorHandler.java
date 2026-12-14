@@ -15,6 +15,7 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.multipart.MaxUploadSizeExceededException;
 import org.springframework.web.multipart.MultipartException;
+import uk.gov.hmcts.reform.deedpoll.api.citizen.dto.DocumentError;
 import uk.gov.hmcts.reform.deedpoll.api.citizen.dto.DraftError;
 import uk.gov.hmcts.reform.deedpoll.auth.SecurityEvents;
 import uk.gov.hmcts.reform.deedpoll.domain.ConflictError;
@@ -25,6 +26,8 @@ import uk.gov.hmcts.reform.deedpoll.domain.InvalidInputError;
 import uk.gov.hmcts.reform.deedpoll.domain.NotFoundError;
 import uk.gov.hmcts.reform.deedpoll.domain.UnauthorizedError;
 import uk.gov.hmcts.reform.deedpoll.domain.UpstreamFailureError;
+import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenDocumentError;
+import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenDocumentRefusal;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenDraftConflictError;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenPaymentUnavailableError;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenSubmitUnavailableError;
@@ -206,6 +209,16 @@ public class DomainErrorHandler {
             .body(DraftError.from(error));
     }
 
+    /**
+     * A citizen document operation refused with a fixed code (plan 20261214-citizen-5a): its own status, fixed words,
+     * never the file's name, size or bytes.
+     */
+    @ExceptionHandler(CitizenDocumentError.class)
+    public ResponseEntity<DocumentError> citizenDocument(CitizenDocumentError error) {
+        return ResponseEntity.status(error.refusal().status()).cacheControl(CacheControl.noStore())
+            .contentType(MediaType.APPLICATION_JSON).body(DocumentError.from(error));
+    }
+
     /** Words of a submit refused for want of an acceptable payment; the reason is not told. */
     public static final String PAYMENT_REQUIRED = "We could not find a payment for this application.";
 
@@ -312,8 +325,22 @@ public class DomainErrorHandler {
      * compile, never fire, and answer 500.
      */
     @ExceptionHandler(MaxUploadSizeExceededException.class)
+    public ResponseEntity<?> uploadTooLarge(HttpServletRequest request) {
+        if (citizen(request)) {
+            // A citizen's limit is 7 MB, not the staff 25 MB, and their refusals carry a code.
+            return citizenDocument(new CitizenDocumentError(CitizenDocumentRefusal.DOCUMENT_TOO_LARGE));
+        }
+        return uploadTooLarge();
+    }
+
+    /** The staff answer to an over-size file. */
     public ResponseEntity<ApiError> uploadTooLarge() {
         return invalidInput(UploadPolicy.uploadLimitRejection("LIMIT_FILE_SIZE"));
+    }
+
+    private static boolean citizen(HttpServletRequest request) {
+        String path = request.getRequestURI().substring(request.getContextPath().length());
+        return path.startsWith("/citizen/");
     }
 
     /**

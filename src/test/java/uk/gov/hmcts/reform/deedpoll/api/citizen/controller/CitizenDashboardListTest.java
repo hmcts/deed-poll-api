@@ -331,7 +331,7 @@ class CitizenDashboardListTest extends CitizenSubmitTestBase {
         UUID full = createDraft(named("Adult", " Ann ", "Marie", "Lee"));
         UUID partial = createDraft(named("Minor", null, "  ", "Lee"));
         UUID nothing = createDraft(named("Somebody else", null, null, null));
-        UUID none = createDraft(JSON.createObjectNode());
+        UUID none = storedDraft(JSON.createObjectNode());
 
         String body = list(PATH);
 
@@ -350,6 +350,18 @@ class CitizenDashboardListTest extends CitizenSubmitTestBase {
         assertThat(line(list(SUBMITTED), draft)).containsEntry("kind", "minor").containsEntry("title", "Robin Ash");
     }
 
+    /**
+     * A draft written straight to the table, for a test that needs more of one citizen's drafts on the list than the
+     * three a citizen may create (plan 20261214-citizen-5a, decision 4).
+     */
+    private UUID storedDraft(ObjectNode answers) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO deedpoll_citizen_application (id, owner_uid, answers, created_at, updated_at, expires_at)
+            VALUES (?, ?, ?::jsonb, now(), now(), now() + interval '30 days')""", id, uid, answers.toString());
+        return id;
+    }
+
     // --- deletable and paid ----------------------------------------------------------------------------------------
 
     @Test
@@ -358,8 +370,8 @@ class CitizenDashboardListTest extends CitizenSubmitTestBase {
         final UUID noPayment = createDraft(JSON.createObjectNode());
         UUID endedUnpaid = createDraft(JSON.createObjectNode());
         UUID started = createDraft(JSON.createObjectNode());
-        final UUID paid = createDraft(JSON.createObjectNode());
-        final UUID claiming = createDraft(JSON.createObjectNode());
+        final UUID paid = storedDraft(JSON.createObjectNode());
+        final UUID claiming = storedDraft(JSON.createObjectNode());
         payment(endedUnpaid, "failed", Instant.now().minusSeconds(60));
         payment(endedUnpaid, "not_created", Instant.now());
         payment(started, "started", Instant.now());

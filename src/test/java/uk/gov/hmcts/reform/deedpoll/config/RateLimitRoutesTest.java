@@ -62,7 +62,7 @@ class RateLimitRoutesTest extends AbstractPostgresContainerTest {
             }
         }
 
-        assertThat(routes()).hasSize(15).allSatisfy(route -> assertThat(mapped).contains(route));
+        assertThat(routes()).hasSize(18).allSatisfy(route -> assertThat(mapped).contains(route));
     }
 
     @Test
