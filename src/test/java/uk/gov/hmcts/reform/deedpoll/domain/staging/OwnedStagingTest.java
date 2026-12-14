@@ -516,7 +516,9 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
         String preparation = UUID.randomUUID().toString();
         stages.add(preparation);
         new TransactionTemplate(transactions).executeWithoutResult(status -> payloads.retain(preparation, new byte[3]));
-        long used = jdbc.queryForObject("SELECT sum(\"sizeBytes\") FROM deedpoll_stagedpayload", Long.class);
+        // Measured as the cap measures it: draft payloads other tests left behind are outside the shared pool.
+        long used = new TransactionTemplate(transactions)
+            .execute(status -> payloads.used(StagedPayloads.Pool.SHARED));
         var bounded = new OwnedStaging(jdbc, transactions, StagingPolicyTest.policy(2, 6, 2),
             new StagedPayloads(jdbc, used + 3), cases, documents, types, Optional.of(remote), reader,
             uploadAudit, clock);

@@ -94,6 +94,11 @@ public enum AuditAction {
     CITIZEN_DOCUMENT_UPLOADED,
     /** A citizen removed a file from their draft. The field name only, as for an upload. */
     CITIZEN_DOCUMENT_REMOVED,
+    /**
+     * A citizen's submit queued their draft's files for the new case (plan 20261214-citizen-5a, decision 10). The
+     * count only ({@code fileCount}), on the draft and owned by the case; the actor is the citizen's {@code uid}.
+     */
+    CITIZEN_EVIDENCE_QUEUED,
     CASE_VIEWED(true),
     DOCUMENT_DOWNLOADED(true),
     DOCUMENT_PREVIEWED(true);

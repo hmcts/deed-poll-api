@@ -21,6 +21,7 @@ import uk.gov.hmcts.reform.deedpoll.govukpay.GovUkPayUnavailable;
 import uk.gov.hmcts.reform.deedpoll.govukpay.GovUkPayment;
 import uk.gov.hmcts.reform.deedpoll.govukpay.NewGovUkPayment;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository;
+import uk.gov.hmcts.reform.deedpoll.repository.CitizenEvidenceRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository.Draft;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenPaymentRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenPaymentRepository.PaymentRow;
@@ -86,6 +87,7 @@ public class CitizenPaymentService {
     private final AuditTrail audit;
     private final TransactionTemplate transaction;
     private final ObjectMapper json;
+    private final CitizenEvidenceRepository evidence;
     /**
      * Whether submit's gate is GOV.UK Pay. While the stand-in is chosen or no key is set, submit would never
      * accept a GOV.UK Pay payment, so none is started or read: a citizen must not pay for a submit that refuses it.
@@ -95,7 +97,7 @@ public class CitizenPaymentService {
     public CitizenPaymentService(CitizenApplicationRepository drafts, CitizenPaymentRepository payments,
                                  ProcessSettingsService settings, GovUkPayClient pay, GovUkPayProperties properties,
                                  AuditTrail audit, PlatformTransactionManager transactions, Environment environment,
-                                 ObjectMapper json) {
+                                 ObjectMapper json, CitizenEvidenceRepository evidence) {
         this.govUkPayChosen = PaymentGateChoice.of(environment) == PaymentGateChoice.GOVUK_PAY;
         this.drafts = drafts;
         this.payments = payments;
@@ -105,6 +107,7 @@ public class CitizenPaymentService {
         this.audit = audit;
         this.transaction = new TransactionTemplate(transactions);
         this.json = json;
+        this.evidence = evidence;
     }
 
     private void requireGovUkPayChosen() {
@@ -168,7 +171,7 @@ public class CitizenPaymentService {
             }
         }
         // Only a create is checked: a paid draft must still reach submit, which reports any problem itself.
-        CitizenApplicationCheck.patchOf(draft, json);
+        CitizenApplicationCheck.patchOf(draft, json, evidence.heldFields(draftId, caller.uid()));
         // The fee and the return page are needed only to create: a paid or in-progress payment is answered without.
         final int fee = settings.feeAmountPence().orElseThrow(() -> unavailable("no fee is set"));
         if (!properties.returnUrlConfigured()) {

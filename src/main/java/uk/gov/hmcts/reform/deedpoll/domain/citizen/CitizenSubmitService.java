@@ -11,7 +11,10 @@ import uk.gov.hmcts.reform.deedpoll.ccd.CcdLinkOnCreate;
 import uk.gov.hmcts.reform.deedpoll.domain.ConflictError;
 import uk.gov.hmcts.reform.deedpoll.domain.InvalidInputError;
 import uk.gov.hmcts.reform.deedpoll.domain.NotFoundError;
+import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditAction;
 import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditActor;
+import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditEntry;
+import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditTrail;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollPatch;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollService;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.OnlineCaseFields;
@@ -19,12 +22,14 @@ import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.WriteContext;
 import uk.gov.hmcts.reform.deedpoll.entity.DeedPoll;
 import uk.gov.hmcts.reform.deedpoll.notify.NotificationOutbox;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository;
+import uk.gov.hmcts.reform.deedpoll.repository.CitizenEvidenceRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.DeedPollRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository.Draft;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenSubmissionRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenSubmissionRepository.Payment;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenSubmissionRepository.Submission;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -34,8 +39,9 @@ import java.util.UUID;
  * earlier submission (the same reference, nothing re-verified, nothing created); the creation switch; the answers
  * mapped and the case checked complete, both refused 400 naming fields before any payment is asked about; the
  * {@link PaymentGate}; and then one transaction that locks the draft, rechecks it, creates the case through
- * {@link DeedPollService#createDeedPoll}, records the payment evidence, queues the confirmation email and marks the
- * draft submitted. The CCD link and
+ * {@link DeedPollService#createDeedPoll}, records the payment evidence, queues the confirmation email, queues the
+ * draft's uploaded files for the case (plan 20261214-citizen-5a, decision 6) and marks the draft submitted. The CCD
+ * link and
  * the outbox drain run after that commits, outside any transaction, and never change the answer.
  *
  * <p><strong>Nothing here may run inside a caller's transaction</strong>: the gate is remote and the link must see a
@@ -50,6 +56,8 @@ public class CitizenSubmitService {
 
     private final CitizenApplicationRepository drafts;
     private final CitizenSubmissionRepository submissions;
+    private final CitizenEvidenceRepository evidence;
+    private final AuditTrail audit;
     private final PaymentGate gate;
     private final DeedPollService deedPolls;
     private final DeedPollRepository cases;
@@ -62,14 +70,16 @@ public class CitizenSubmitService {
     private final boolean creationEnabled;
 
     public CitizenSubmitService(CitizenApplicationRepository drafts, CitizenSubmissionRepository submissions,
-                                PaymentGate gate, DeedPollService deedPolls, DeedPollRepository cases,
-                                CcdLinkOnCreate ccdLink,
+                                CitizenEvidenceRepository evidence, AuditTrail audit, PaymentGate gate,
+                                DeedPollService deedPolls, DeedPollRepository cases, CcdLinkOnCreate ccdLink,
                                 NotificationOutbox outbox, CitizenConfirmationTransactions confirmations,
                                 CitizenConfirmationDelivery confirmationDelivery, ObjectMapper json,
                                 PlatformTransactionManager transactions,
                                 @Value("${deedpoll.cases.creation-enabled:true}") boolean creationEnabled) {
         this.drafts = drafts;
         this.submissions = submissions;
+        this.evidence = evidence;
+        this.audit = audit;
         this.gate = gate;
         this.deedPolls = deedPolls;
         this.cases = cases;
@@ -116,7 +126,7 @@ public class CitizenSubmitService {
         if (!creationEnabled) {
             throw new CitizenSubmitUnavailableError();
         }
-        DeedPollPatch patch = CitizenApplicationCheck.patchOf(draft, json);
+        DeedPollPatch patch = CitizenApplicationCheck.patchOf(draft, json, evidence.heldFields(draftId, uid));
 
         VerifiedPayment payment = gate.verify(uid, draftId);
 
@@ -151,6 +161,8 @@ public class CitizenSubmitService {
             throw new CitizenDraftConflictError(CitizenDraftRefusal.STALE_REVISION,
                 "This application has changed since you opened it. Reload it and try again.");
         }
+        // Admission and removal lock the draft FOR SHARE, so under this lock the draft's files cannot change.
+        CitizenApplicationCheck.requireEvidence(locked, json, evidence.heldFields(draftId, uid));
         if (submissions.paymentUsed(payment.reference())) {
             throw paymentUsed();
         }
@@ -169,6 +181,13 @@ public class CitizenSubmitService {
         }
         // The confirmation commits with the case or not at all; it is sent only after this transaction commits.
         confirmations.enqueue(created.getId());
+        // The files go to the case with it, or not at all; the attachment job takes them from the queue.
+        int queued = evidence.queue(draftId, uid, created.getId());
+        if (queued > 0) {
+            audit.record(AuditEntry.of(AuditAction.CITIZEN_EVIDENCE_QUEUED, AuditActor.citizen(uid),
+                    CitizenDraftService.AUDIT_ENTITY, draftId.toString(), created.getId())
+                .withDetail(AuditEntry.FILE_COUNT, Integer.toString(queued)), List.of());
+        }
         drafts.markSubmitted(draftId, uid, created.getId());
         return new Created(new Submitted(created.getDisplayReference(), true), created.getId());
     }

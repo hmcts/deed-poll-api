@@ -22,8 +22,8 @@ import java.util.UUID;
  * <p>Nothing here is applicant data, which is why the event row is kept for seven years while its values are disposed
  * with the case. {@link #detail} is the one free-form part, so its keys are an allowlist of identifiers: a state, a
  * template id, an outcome, a batch id, a document type id, an application deletion's reason, note and request id,
- * a document deletion's reason and request id, and a citizen payment's amount in pence, which are typed and
- * checked here. A value never goes in it --
+ * a document deletion's reason and request id, a citizen payment's amount in pence and a count of files, which are
+ * typed and checked here. A value never goes in it --
  * that is what {@link AuditValue} and its own table are for.
  *
  * @param caseId the owning case, or null for an entity no case owns (a saved query, the Gazette settings)
@@ -58,13 +58,16 @@ public record AuditEntry(AuditAction action, AuditActor actor, String entityType
     /** A citizen payment's frozen amount, in whole pence: digits only. */
     public static final String AMOUNT_PENCE = "amountPence";
 
+    /** How many files an event concerns, in digits: never which files. */
+    public static final String FILE_COUNT = "fileCount";
+
     /**
      * The only keys {@link #detail} may carry.
      */
     public static final Set<String> DETAIL_KEYS =
         Set.of("fromState", "toState", "templateId", "outcome", "batchId", "documentTypeId",
                DELETION_REASON, DELETION_NOTE, DELETION_REQUEST_ID, DOCUMENT_DELETION_REASON,
-               DOCUMENT_DELETION_REQUEST_ID, AMOUNT_PENCE);
+               DOCUMENT_DELETION_REQUEST_ID, AMOUNT_PENCE, FILE_COUNT);
 
     public AuditEntry {
         Objects.requireNonNull(action, "action");
@@ -134,6 +137,7 @@ public record AuditEntry(AuditAction action, AuditActor actor, String entityType
             case DOCUMENT_DELETION_REASON -> DocumentDeletionReason.isParsed(value);
             case DELETION_NOTE -> isParsedNote(value);
             case AMOUNT_PENCE -> value.matches("[1-9][0-9]{0,8}");
+            case FILE_COUNT -> value.matches("[1-9][0-9]{0,3}");
             default -> true;
         };
         if (!valid) {

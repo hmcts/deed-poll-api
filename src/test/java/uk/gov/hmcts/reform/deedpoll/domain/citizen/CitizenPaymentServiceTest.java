@@ -12,6 +12,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.InvalidInputError;
 import uk.gov.hmcts.reform.deedpoll.domain.NotFoundError;
 import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditTrail;
 import uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettingsService;
+import uk.gov.hmcts.reform.deedpoll.domain.staging.EvidenceField;
 import uk.gov.hmcts.reform.deedpoll.govukpay.GovUkPayClient;
 import uk.gov.hmcts.reform.deedpoll.govukpay.GovUkPayProperties;
 import uk.gov.hmcts.reform.deedpoll.govukpay.GovUkPayStatus;
@@ -19,11 +20,13 @@ import uk.gov.hmcts.reform.deedpoll.govukpay.GovUkPayUnavailable;
 import uk.gov.hmcts.reform.deedpoll.govukpay.GovUkPayment;
 import uk.gov.hmcts.reform.deedpoll.govukpay.NewGovUkPayment;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository;
+import uk.gov.hmcts.reform.deedpoll.repository.CitizenEvidenceRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository.Draft;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenPaymentRepository;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.util.EnumSet;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -67,6 +70,7 @@ class CitizenPaymentServiceTest {
     private final ProcessSettingsService settings = mock(ProcessSettingsService.class);
     private final GovUkPayClient pay = mock(GovUkPayClient.class);
     private final AuditTrail audit = mock(AuditTrail.class);
+    private final CitizenEvidenceRepository evidence = mock(CitizenEvidenceRepository.class);
     private final PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
 
     @BeforeEach
@@ -74,6 +78,7 @@ class CitizenPaymentServiceTest {
         draftWith(COMPLETE);
         when(settings.feeAmountPence()).thenReturn(Optional.of(4200));
         when(pay.configured()).thenReturn(true);
+        when(evidence.heldFields(DRAFT, CALLER.uid())).thenReturn(EnumSet.of(EvidenceField.SUPPORTING_DOCUMENTS));
         when(payments.latest(DRAFT, CALLER.uid())).thenReturn(Optional.empty());
         when(payments.claim(any(), anyString(), any(), anyInt(), anyString(), anyInt())).thenReturn(true);
     }
@@ -90,7 +95,7 @@ class CitizenPaymentServiceTest {
     private CitizenPaymentService service(String returnUrl, MockEnvironment environment) {
         return new CitizenPaymentService(drafts, payments, settings, pay,
             new GovUkPayProperties(null, "key", returnUrl, Duration.ofSeconds(1), Duration.ofSeconds(1)), audit,
-            transactions, environment, new ObjectMapper());
+            transactions, environment, new ObjectMapper(), evidence);
     }
 
     private CitizenPaymentService service() {
@@ -139,6 +144,34 @@ class CitizenPaymentServiceTest {
 
         assertThatThrownBy(() -> service().start(CALLER, DRAFT)).isInstanceOf(InvalidInputError.class);
         verify(payments, never()).claim(any(), anyString(), any(), anyInt(), anyString(), anyInt());
+    }
+
+    @Test
+    @DisplayName("a draft holding no supporting documents is 400 on that field, before anything is claimed or sent")
+    void noSupportingDocuments() {
+        when(evidence.heldFields(DRAFT, CALLER.uid())).thenReturn(EnumSet.noneOf(EvidenceField.class));
+
+        assertThatThrownBy(() -> service().start(CALLER, DRAFT)).isInstanceOfSatisfying(InvalidInputError.class,
+            refused -> assertThat(refused.errors()).extracting(FieldError::field)
+                .containsExactly("ajuploadsupporting_multiupload_1"));
+        verify(payments, never()).claim(any(), anyString(), any(), anyInt(), anyString(), anyInt());
+        verify(pay, never()).create(any());
+    }
+
+    @Test
+    @DisplayName("the on-behalf branch needs its consent letter too; supporting documents alone are 400 on the letter")
+    void onBehalfNeedsConsentLetter() {
+        draftWith(COMPLETE.replace("Yes, I am changing my own name", CitizenApplicationMapper.ON_BEHALF)
+            .replace("\"contacttelephonenumber_number_1\"", """
+                "legalrepresentative_text_1": "Sam Carer", "legalrepresentative_email_1": "sam@example.com",
+                "legalrepresentative_address_1": {"address_line_one": "1 High St", "city": "Leeds",
+                  "postcode": "LS1 1AA", "country": "England"},
+                "contacttelephonenumber_number_1\""""));
+
+        assertThatThrownBy(() -> service().start(CALLER, DRAFT)).isInstanceOfSatisfying(InvalidInputError.class,
+            refused -> assertThat(refused.errors()).extracting(FieldError::field)
+                .containsExactly("consentlettertolodgeonbehalfofanadult_multiupload_1"));
+        verify(pay, never()).create(any());
     }
 
     @Test

@@ -229,10 +229,28 @@ git diff --check
   than three drafts for one citizen.
 
 ### Task 3: Submit queues the evidence
-- [ ] `persist` queues the files and writes the queue rows in its transaction; a replay queues nothing; the required
+- [x] `persist` queues the files and writes the queue rows in its transaction; a replay queues nothing; the required
   evidence check in `CitizenApplicationCheck` (decision 6).
-- [ ] Tests: a submit that fails after the gate queues nothing and leaves the files `Staged`; payment start and submit
+- [x] Tests: a submit that fails after the gate queues nothing and leaves the files `Staged`; payment start and submit
   each refuse a route missing its required field; the on-behalf route needs both fields and the own-name route only one.
+  Done as: `repository/CitizenEvidenceRepository` (`heldFields`, and `queue`: one statement moving the draft's
+  `Staged` stages to `Queued` with the case id and `EvidenceField`'s type, inserting a `Waiting` row each, `MANDATORY`).
+  The journey, read from deed-poll-web origin/master 545b921 (2026-12-14): every adult branch reaches
+  `/ajuploadsupporting` (via `/citizenshipsection` and `/ajuploadsupportinginfo`), and only `/ajyourself`'s on-behalf
+  answer reaches `/consentlettertolodgeonbehalfofanadult` (the minor branch reaches supporting too, but minors are
+  refused). So `CitizenApplicationCheck.patchOf(draft, json, held)` requires supporting documents always and the consent
+  letter on the on-behalf branch, each a 400 "Upload at least one file" on its field, merged with the completeness
+  errors; payment start and submit both pass the held fields. The rule is unconditional: with staging off no draft can
+  hold a file, so no citizen can pay or submit until staging is on (web already stops these routes at check your
+  answers). Submit re-asks the evidence rule under its `FOR UPDATE` draft lock (removal locks `FOR SHARE`), then
+  queues after the confirmation row and records `CITIZEN_EVIDENCE_QUEUED` on the draft, owned by the case, with the new
+  allowlisted `fileCount` detail only. Every live file is queued, including a consent letter left on a branch that no
+  longer needs it, as decision 6 says. `CitizenAnswerMapping` and `docs/CITIZEN-ANSWER-MAPPING.md`/`CITIZEN-SUBMIT.md`
+  no longer say drafts hold no documents. Tests: `CitizenSubmitEvidenceTest` (queueing, replay, a forced failure of the
+  transaction's last write, `PAYMENT_ALREADY_USED`, every branch's requirement), a payment-start refusal in
+  `CitizenPaymentControllerTest` and `CitizenPaymentServiceTest`; `CitizenSubmitTestBase.createDraft` now stages the
+  route's evidence directly. `OwnedStagingTest`'s shared-cap test now measures the shared pool as the cap does, since
+  draft payloads left by other tests are outside it.
 
 ### Task 4: The attachment job
 - [ ] `CitizenEvidenceAttachment` and the attach-only entry point in `CdamDocumentUploads` (decision 8).

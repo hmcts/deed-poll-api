@@ -26,12 +26,17 @@ is accepted and not stored, as supporting documents are. The rules are in `docs/
 4. Map the answers (`docs/CITIZEN-ANSWER-MAPPING.md`), check the correspondence email and the existing submission
    completeness rules: 400 naming fields only, before any payment is verified and before anything is written. This is
    `CitizenApplicationCheck`, the same check payment start runs before creating a payment, so a draft that reaches here
-   paid normally maps; it can still refuse if the draft changed after payment.
+   paid normally maps; it can still refuse if the draft changed after payment. It also requires the evidence the route
+   needs (plan 20261214-citizen-5a, decision 6): a live uploaded file under `ajuploadsupporting_multiupload_1` on every
+   branch, and under `consentlettertolodgeonbehalfofanadult_multiupload_1` on the on-behalf branch, each missing one a
+   400 on that field. Submit asks again under the draft lock, because a file removal locks the draft too.
 5. `PaymentGate.verify(uid, draftId)`. A refusal is 402 (no acceptable payment), 409 (`PAYMENT_ALREADY_USED`) or 503 (gate not onboarded, or GOV.UK Pay could not be asked: unreachable, a non-2xx including 404, or an unreadable body), as decision 11 states; a request never carries evidence.
 6. One transaction: the case (`DeedPollService.createDeedPoll`, so it gets a reference, with its Fee reference set to the
    verified payment's GOV.UK Pay payment ID; see below), `deedpoll_citizen_submission`
-   (V62: payment evidence, origin `Online`, draft-to-case link), the draft marked submitted, and the confirmation row
-   (V63). Any failure rolls back all of it.
+   (V62: payment evidence, origin `Online`, draft-to-case link), the draft marked submitted, the confirmation row
+   (V63), and the draft's evidence queued for the case: every `Staged` file moves to `Queued`, bound to the case and its
+   field's document type, with one `Waiting` row in `deedpoll_citizen_evidence` (V66) and one `CITIZEN_EVIDENCE_QUEUED`
+   event (the count only). Any failure rolls back all of it, leaving the files `Staged`; a replay queues nothing.
 7. After commit, outside any transaction: the CCD link (`CcdLinkOnCreate`) and the confirmation drain. Neither changes
    the answer; a failure leaves the case persisted and the email owed.
 
