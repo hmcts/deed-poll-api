@@ -9,8 +9,6 @@ import uk.gov.hmcts.reform.deedpoll.entity.DeletionFenceSql;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DocumentStorageState;
 
 import java.time.Duration;
-import java.util.ArrayList;
-import java.util.Collections;
 import java.util.EnumSet;
 import java.util.List;
 import java.util.Optional;
@@ -26,14 +24,6 @@ import java.util.UUID;
  */
 @Repository
 public class CitizenEvidenceRepository {
-
-    /**
-     * {@code CASE field} with one {@code WHEN ? THEN ?} per {@link EvidenceField}, bound in declaration order, so no
-     * field can be queued with a null type (which V66's shape CHECK would refuse, failing the whole submit).
-     * Placeholders only, never values.
-     */
-    private static final String TYPE_BY_FIELD = "CASE field "
-        + String.join(" ", Collections.nCopies(EvidenceField.values().length, "WHEN ? THEN ?")) + " END";
 
     private final JdbcTemplate jdbc;
 
@@ -62,26 +52,26 @@ public class CitizenEvidenceRepository {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public int queue(UUID draftId, String ownerUid, String caseId) {
-        List<Object> arguments = new ArrayList<>();
-        arguments.add(caseId);
-        for (EvidenceField field : EvidenceField.values()) {
-            arguments.add(field.wireName());
-            arguments.add(field.documentTypeId());
+        // Every EvidenceField's name and type, bound as two parallel arrays, so the statement stays constant and no
+        // field can be queued with a null type (which V66's shape CHECK would refuse, failing the whole submit).
+        EvidenceField[] fields = EvidenceField.values();
+        String[] names = new String[fields.length];
+        String[] types = new String[fields.length];
+        for (int i = 0; i < fields.length; i++) {
+            names[i] = fields[i].wireName();
+            types[i] = fields[i].documentTypeId();
         }
-        arguments.add(draftId.toString());
-        arguments.add(ownerUid);
-        arguments.add(caseId);
         return jdbc.update("""
             WITH queued AS (
                 UPDATE deedpoll_ownedstage
                    SET state = 'Queued', "caseId" = ?,
-                       "documentTypeId" =\s""" + TYPE_BY_FIELD + """
-
+                       "documentTypeId" = (SELECT m.type FROM unnest(?::text[], ?::text[]) AS m(name, type)
+                                            WHERE m.name = field)
                  WHERE "ownerKind" = 'DRAFT' AND "ownerId" = ? AND subject = ? AND state = 'Staged'
                 RETURNING id)
             INSERT INTO deedpoll_citizen_evidence (id, stage_id, case_id)
             SELECT gen_random_uuid(), id, ? FROM queued
-            """, arguments.toArray());
+            """, caseId, names, types, draftId.toString(), ownerUid, caseId);
     }
 
     /**
