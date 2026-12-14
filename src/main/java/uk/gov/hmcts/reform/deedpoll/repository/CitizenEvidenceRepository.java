@@ -5,8 +5,13 @@ import org.springframework.stereotype.Repository;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import uk.gov.hmcts.reform.deedpoll.domain.staging.EvidenceField;
+import uk.gov.hmcts.reform.deedpoll.entity.DeletionFenceSql;
+import uk.gov.hmcts.reform.deedpoll.entity.enums.DocumentStorageState;
 
+import java.time.Duration;
 import java.util.EnumSet;
+import java.util.List;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 
@@ -60,5 +65,83 @@ public class CitizenEvidenceRepository {
             SELECT gen_random_uuid(), id, ? FROM queued
             """, caseId, supporting.wireName(), supporting.documentTypeId(), consent.wireName(),
             consent.documentTypeId(), draftId.toString(), ownerUid, caseId);
+    }
+
+    /**
+     * One queue row claimed by the attachment job (decision 8): its id, its stage, its case and the attempts it had
+     * spent when claimed. Ids only.
+     */
+    public record Claimed(UUID id, String stageId, String caseId, int attempts) { }
+
+    /** A document row's storage state and how many uploads it has sent. */
+    public record DocumentRow(DocumentStorageState state, int uploadAttempts) { }
+
+    /**
+     * Claims the next due row, in its own statement, with a lease: a {@code Waiting} row whose time has come, or an
+     * {@code Attaching} row whose lease has expired (a worker that died mid-promotion), and only on a live case that
+     * is linked to CCD. An unlinked case's rows are not claimed at all, so waiting costs them nothing. {@code SKIP
+     * LOCKED}, so two pods never claim one row; the row's state then says it is held.
+     */
+    public Optional<Claimed> claimNext(UUID leaseOwner, Duration lease) {
+        List<Claimed> claimed = jdbc.query("""
+            UPDATE deedpoll_citizen_evidence e
+               SET state = 'Attaching', lease_owner = ?,
+                   lease_expires_at = now() + make_interval(secs => ?), updated_at = now()
+             WHERE e.id = (
+                SELECT q.id FROM deedpoll_citizen_evidence q JOIN deedpoll_deedpoll d ON d.id = q.case_id
+                 WHERE ((q.state = 'Waiting' AND q.next_attempt_at <= now())
+                        OR (q.state = 'Attaching' AND q.lease_expires_at <= now()))
+                   AND d."ccdCaseReference" IS NOT NULL AND\s""" + DeletionFenceSql.UNFENCED_CASE + """
+                 ORDER BY q.next_attempt_at, q.id
+                 LIMIT 1 FOR UPDATE OF q SKIP LOCKED)
+            RETURNING e.id, e.stage_id, e.case_id, e.attempts
+            """, (row, index) -> new Claimed(row.getObject(1, UUID.class), row.getString(2), row.getString(3),
+                row.getInt(4)), leaseOwner, (double) lease.toMillis() / 1000);
+        return claimed.stream().findFirst();
+    }
+
+    /** The claimed row is attached. Answers whether this worker still held it. */
+    public boolean attached(UUID id, UUID leaseOwner) {
+        return settle(id, leaseOwner, "state = 'Attached', outcome = NULL");
+    }
+
+    /**
+     * The claimed row goes back to {@code Waiting} until {@code after} has passed, with {@code attempts} spent (the
+     * same number for a wait that costs nothing).
+     */
+    public boolean waitAgain(UUID id, UUID leaseOwner, int attempts, Duration after) {
+        return jdbc.update("""
+            UPDATE deedpoll_citizen_evidence
+               SET state = 'Waiting', attempts = ?, next_attempt_at = now() + make_interval(secs => ?),
+                   lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
+             WHERE id = ? AND lease_owner = ? AND state = 'Attaching'
+            """, attempts, (double) after.toMillis() / 1000, id, leaseOwner) == 1;
+    }
+
+    /**
+     * The claimed row needs a person: {@code outcome} is a fixed code, never a message.
+     */
+    public boolean needsAttention(UUID id, UUID leaseOwner, int attempts, String outcome) {
+        return jdbc.update("""
+            UPDATE deedpoll_citizen_evidence
+               SET state = 'NeedsAttention', attempts = ?, outcome = ?,
+                   lease_owner = NULL, lease_expires_at = NULL, updated_at = now()
+             WHERE id = ? AND lease_owner = ? AND state = 'Attaching'
+            """, attempts, outcome, id, leaseOwner) == 1;
+    }
+
+    private boolean settle(UUID id, UUID leaseOwner, String set) {
+        return jdbc.update("UPDATE deedpoll_citizen_evidence SET " + set
+            + ", lease_owner = NULL, lease_expires_at = NULL, updated_at = now()"
+            + " WHERE id = ? AND lease_owner = ? AND state = 'Attaching'", id, leaseOwner) == 1;
+    }
+
+    /** The document row a promoted stage created, as it stands, or empty if it is gone. */
+    public Optional<DocumentRow> documentRow(String caseId, String documentId) {
+        return jdbc.query("""
+            SELECT "storageState", "storageUploadAttempts" FROM deedpoll_supportingdocument
+             WHERE id = ? AND "deedPollId" = ?
+            """, (row, index) -> new DocumentRow(DocumentStorageState.valueOf(row.getString(1)), row.getInt(2)),
+            documentId, caseId).stream().findFirst();
     }
 }

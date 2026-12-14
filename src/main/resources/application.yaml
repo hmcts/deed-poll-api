@@ -334,6 +334,19 @@ deedpoll:
       enabled: ${CITIZEN_DRAFT_EXPIRY_ENABLED:true}
       interval: ${CITIZEN_DRAFT_EXPIRY_INTERVAL:PT15M}
       batch-size: ${CITIZEN_DRAFT_EXPIRY_BATCH_SIZE:100}
+    # The job that attaches a submitted application's evidence to its case (CitizenEvidenceAttachment, plan
+    # 20261214-citizen-5a decision 8). It exists only while deedpoll.documents.staging.enabled is true, on every pod.
+    # A run claims at most attach-batch rows and stops at its first temporary outcome; that outcome waits retry-after
+    # times its attempts, capped at max-retry-after, and the max-attempts'th is NeedsAttention. A claim's lease must
+    # outlast one file's upload, attach and read-back. A case not linked to CCD waits without spending an attempt.
+    evidence:
+      attach-interval: ${CITIZEN_EVIDENCE_ATTACH_INTERVAL:PT1M}
+      attach-initial-delay: ${CITIZEN_EVIDENCE_ATTACH_INITIAL_DELAY:PT1M}
+      attach-batch: ${CITIZEN_EVIDENCE_ATTACH_BATCH:25}
+      retry-after: ${CITIZEN_EVIDENCE_RETRY_AFTER:PT1M}
+      max-retry-after: ${CITIZEN_EVIDENCE_MAX_RETRY_AFTER:PT1H}
+      max-attempts: ${CITIZEN_EVIDENCE_MAX_ATTEMPTS:15}
+      lease: ${CITIZEN_EVIDENCE_LEASE:PT10M}
   # GOV.UK Pay's public API, which a citizen's fee is paid through directly (plan 20261208; no CFT Fees & Pay). One URL
   # serves sandbox and live: the key chooses the account, so GOVUK_PAY_API_KEY (from the vault, sandbox outside prod)
   # is the only difference. No key, the default, means the client sends nothing. The return URL is deed-poll-web's

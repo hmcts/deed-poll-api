@@ -253,13 +253,30 @@ git diff --check
   draft payloads left by other tests are outside it.
 
 ### Task 4: The attachment job
-- [ ] `CitizenEvidenceAttachment` and the attach-only entry point in `CdamDocumentUploads` (decision 8).
-- [ ] Tests (WireMock for CCD and CDAM, Postgres): an unlinked case waits without spending an attempt; a clean run
+- [x] `CitizenEvidenceAttachment` and the attach-only entry point in `CdamDocumentUploads` (decision 8).
+- [x] Tests (WireMock for CCD and CDAM, Postgres): an unlinked case waits without spending an attempt; a clean run
   attaches, verifies and consumes; CDAM timing out on both sends ends `NeedsAttention` with no third send; CDAM
   refusing is `NeedsAttention` at once; an attach that fails is retried by resubmitting the event without resending the
   file; the run stops at the first temporary outcome; the back-off schedule and the cap; a lease that expired
   mid-promotion; two pods racing one row (one wins); one WARN and one case note per case per run; the read-back
   mismatch keeps the bytes.
+  Done as: `domain/citizen/CitizenEvidenceAttachment` (bean only while staging is on; `deedpoll.citizen.evidence.*`:
+  `attach-interval`, `attach-initial-delay`, `attach-batch`, `retry-after`, `max-retry-after`, `max-attempts` and
+  `lease`, PT10M, so a claim outlasts one file's upload, attach and read-back). It claims one row at a time
+  (`CitizenEvidenceRepository.claimNext`: `Waiting` and due, or `Attaching` with an expired lease, only on a live case
+  with a CCD reference, `FOR UPDATE OF q SKIP LOCKED`), so an unlinked case's rows are never claimed and spend
+  nothing. Every settle is conditional on the lease owner and `Attaching`. `OwnedStaging` gains `reserveQueued`
+  (case then stage, `Queued` to `Promoting` with an `UploadPending` row, `DOCUMENT_UPLOADED` under
+  `AuditActor.citizen`; `reserve` now uses the citizen actor for any draft owner too), `uploadQueued` and
+  `readBackQueued` (`CONSUMED`, `MISMATCH` keeping the payload, `UNREADABLE` as temporary). `CdamDocumentUploads`
+  gains `uploadQueued` and `attachQueued` (claims only `Uploaded`/`AttachUncertain`, via
+  `DocumentStorageStates.claimAttach`, and never sends the file); on these two paths an event that never reached
+  the submission (`NotSubmitted`, a CCD start or token outage) leaves the row `Uploaded` instead of `Failed`, so a CCD
+  outage between upload and attach is retried rather than needing a person. Outcome codes: `STORAGE_FAILED`,
+  `UPLOAD_UNCERTAIN`, `READ_BACK_MISMATCH`, `ATTEMPTS_EXHAUSTED`, `UNEXPECTED_STATE`. Note: with the decided
+  `PT1M` retry-after and `PT1H` cap, 15 attempts span about 1 h 45 min, not the 8.5 hours decision 8 states (that
+  figure is CCD linking's, whose retry-after is `PT5M`); `CITIZEN_EVIDENCE_RETRY_AFTER=PT5M` gives 8.5 hours.
+  Tests: `CitizenEvidenceAttachmentTest` (14, including an unsubmitted attach kept and an unreadable read-back).
 
 ### Task 5: Staff retry, deletion and the published contract
 - [ ] The retry operation and its 409 (decision 8); application deletion's refusal (decision 12).

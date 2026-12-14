@@ -15,6 +15,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.NotFoundError;
 import uk.gov.hmcts.reform.deedpoll.domain.UpstreamFailureError;
 import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditActor;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenDraftService;
+import uk.gov.hmcts.reform.deedpoll.domain.documents.DocumentDownload;
 import uk.gov.hmcts.reform.deedpoll.domain.documents.DocumentUpload;
 import uk.gov.hmcts.reform.deedpoll.domain.documents.DocumentUploadAudit;
 import uk.gov.hmcts.reform.deedpoll.domain.documents.UploadedFile;
@@ -367,12 +368,144 @@ public class OwnedStaging {
         document.setStorageState(DocumentStorageState.UploadPending);
         documents.saveAndFlush(document);
         // The promoting owner is the uploader; the event commits with the reservation, before any remote work.
-        uploadAudit.uploaded(document, new AuditActor(owner.subject(), owner.subject(), false));
+        uploadAudit.uploaded(document, uploader(owner));
         jdbc.update("""
             UPDATE deedpoll_ownedstage SET state = 'Promoting', "caseId" = ?, "documentId" = ?,
                 "documentTypeId" = ? WHERE id = ?
             """, caseId, document.getId(), typeId, id);
         return lock(owner, id);
+    }
+
+    /**
+     * A draft's file was uploaded by its citizen, whose {@code uid} never goes in the name column.
+     */
+    private static AuditActor uploader(StageOwner owner) {
+        return owner.kind() == StageOwner.Kind.DRAFT
+            ? AuditActor.citizen(owner.subject())
+            : new AuditActor(owner.subject(), owner.subject(), false);
+    }
+
+    /**
+     * A queued citizen file as the attachment job sees it (plan 20261214-citizen-5a, decision 8): where its stage has
+     * got to, and the case and document row it is bound to. Never its name, bytes or checksum in {@code toString}.
+     */
+    public record QueuedFile(String stageId, String state, String caseId, String documentId) { }
+
+    /** What reading a promoted file back from the store found. */
+    public enum ReadBack {
+        /**
+         * The stored bytes are the stage's: the stage is {@code Consumed} and its payload gone.
+         */
+        CONSUMED,
+        /** The store answered with other bytes: the payload is kept. */
+        MISMATCH,
+        /** The store could not be read: nothing is decided, and the payload is kept. */
+        UNREADABLE
+    }
+
+    /**
+     * Reserves a submitted draft's queued file for promotion: under the case's lock, a {@code Queued} stage gets its
+     * document row ({@code UploadPending}, nothing sent, the upload audited under the citizen) and moves to
+     * {@code Promoting}, in one commit; a {@code Promoting} or {@code Consumed} stage is answered as it stands. The
+     * case and type are the ones submit bound, never a caller's.
+     *
+     * @throws NotFoundError if the stage is not a draft's, or its case is gone or fenced
+     * @throws ConflictError if the case is not linked to CCD yet, or the stage is in any other state
+     */
+    public QueuedFile reserveQueued(String stageId) {
+        outsideTransaction();
+        Stage stage = transaction.execute(status -> {
+            StageOwner owner = draftOwnerOf(stageId);
+            // Lock order everywhere: the case, then the stage. The bound case is read unlocked first; a bound case is
+            // never rewritten (V66's trigger), so the stage locked afterwards names the same one.
+            String caseId = jdbc.queryForObject("SELECT \"caseId\" FROM deedpoll_ownedstage WHERE id = ?",
+                String.class, stageId);
+            if (caseId == null) {
+                throw conflict();
+            }
+            cases.lockUnfencedForDeedPreparation(caseId).orElseThrow(OwnedStaging::missing);
+            Stage current = lock(owner, stageId);
+            if (current.state().equals("Promoting") || current.state().equals("Consumed")) {
+                return current;
+            }
+            if (!current.state().equals("Queued")) {
+                throw conflict();
+            }
+            var parent = cases.findById(current.caseId()).orElseThrow(OwnedStaging::missing);
+            DocumentStorageRule.requireCaseReady(Optional.ofNullable(parent.getCcdCaseReference()));
+            var type = types.findById(current.typeId()).orElseThrow(OwnedStaging::missing);
+            var document = DocumentUpload.of(current.caseId(), current.typeId(),
+                    UploadedFile.of(new byte[0], current.originalName(), current.mimeType()),
+                    Optional.empty(), Optional.of(DocumentDirection.Incoming))
+                .newRow(parent, type);
+            document.setSizeBytes(current.size());
+            document.setStorageState(DocumentStorageState.UploadPending);
+            documents.saveAndFlush(document);
+            uploadAudit.uploaded(document, AuditActor.citizen(owner.subject()));
+            jdbc.update("UPDATE deedpoll_ownedstage SET state = 'Promoting', \"documentId\" = ? WHERE id = ?",
+                document.getId(), stageId);
+            return lock(owner, stageId);
+        });
+        return new QueuedFile(stage.id(), stage.state(), stage.caseId(), stage.documentId());
+    }
+
+    /**
+     * Sends a reserved file's retained bytes and attaches them, through the job's entry point, which never sends a
+     * file twice from one claim and keeps an unsubmitted attach retryable. Throws whatever stopped it; the caller
+     * decides by reading the document row.
+     */
+    public void uploadQueued(QueuedFile file) {
+        outsideTransaction();
+        StageOwner owner = transaction.execute(status -> draftOwnerOf(file.stageId()));
+        Stage stage = transaction.execute(status -> lock(owner, file.stageId()));
+        List<byte[]> retained = jdbc.query("SELECT content FROM deedpoll_stagedpayload WHERE id = ?",
+            (row, index) -> row.getBytes(1), stage.id());
+        if (retained.isEmpty() || !stage.state().equals("Promoting")) {
+            throw conflict();
+        }
+        DocumentUpload upload = DocumentUpload.of(stage.caseId(), stage.typeId(),
+            UploadedFile.of(retained.getFirst(), stage.originalName(), stage.mimeType()), Optional.empty(),
+            Optional.of(DocumentDirection.Incoming));
+        uploads.orElseThrow().uploadQueued(stage.caseId(), stage.documentId(), upload);
+    }
+
+    /**
+     * Reads a promoted file back from the store and, only when the bytes are the stage's own and the row is
+     * {@code Attached}, consumes the stage. A mismatch or an unreadable store keeps the payload.
+     */
+    public ReadBack readBackQueued(QueuedFile file) {
+        outsideTransaction();
+        StageOwner owner = transaction.execute(status -> draftOwnerOf(file.stageId()));
+        Stage stage = transaction.execute(status -> lock(owner, file.stageId()));
+        if (stage.state().equals("Consumed")) {
+            return ReadBack.CONSUMED;
+        }
+        DocumentDownload download;
+        byte[] bytes;
+        try {
+            download = reader.downloadDocument(stage.caseId(), stage.documentId());
+            try (var stream = download.stream()) {
+                bytes = stream.readNBytes(stage.size() + 1);
+            }
+        } catch (IOException | RuntimeException unreadable) {
+            return ReadBack.UNREADABLE;
+        }
+        if (bytes.length != stage.size() || !StagedPayloads.checksum(bytes).equals(stage.checksum())) {
+            return ReadBack.MISMATCH;
+        }
+        consume(owner, stage, download);
+        return ReadBack.CONSUMED;
+    }
+
+    /** The draft owner a stage was admitted under, read from the stage itself: the job holds no request. */
+    private StageOwner draftOwnerOf(String stageId) {
+        List<StageOwner> found = jdbc.query("""
+            SELECT "ownerId", subject FROM deedpoll_ownedstage WHERE id = ? AND "ownerKind" = 'DRAFT'
+            """, (row, index) -> new StageOwner(StageOwner.Kind.DRAFT, row.getString(1), row.getString(2)), stageId);
+        if (found.isEmpty()) {
+            throw missing();
+        }
+        return found.getFirst();
     }
 
     private void verifyAndConsume(StageOwner owner, Stage stage) {
@@ -385,6 +518,10 @@ public class OwnedStaging {
         } catch (IOException failure) {
             throw new UpstreamFailureError("Stored upload verification failed; staging bytes were kept");
         }
+        consume(owner, stage, download);
+    }
+
+    private void consume(StageOwner owner, Stage stage, DocumentDownload download) {
         transaction.executeWithoutResult(status -> {
             Stage current = lock(owner, stage.id());
             var document = documents.findUnfencedByIdAndDeedPollIdForUpdate(stage.documentId(), stage.caseId())
