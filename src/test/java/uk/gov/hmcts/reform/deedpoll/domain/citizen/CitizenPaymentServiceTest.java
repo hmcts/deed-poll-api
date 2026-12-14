@@ -1,6 +1,7 @@
 package uk.gov.hmcts.reform.deedpoll.domain.citizen;
 
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,8 @@ import uk.gov.hmcts.reform.deedpoll.repository.CitizenPaymentRepository;
 
 import java.time.Duration;
 import java.time.Instant;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.EnumSet;
 import java.util.Optional;
 import java.util.UUID;
@@ -405,5 +408,87 @@ class CitizenPaymentServiceTest {
     @DisplayName("references are random")
     void referencesDiffer() {
         assertThat(CitizenPaymentService.newReference()).isNotEqualTo(CitizenPaymentService.newReference());
+    }
+
+    // --- The minor route (plan 20261214-citizen-minor-journey) ---
+
+    /** A complete minor's application, made by one parent, with this date of birth, as stored. */
+    private static ObjectNode minor(LocalDate dateOfBirth) {
+        ObjectNode node = new ObjectMapper().createObjectNode();
+        node.put("journeytype_radios_1", "Minor");
+        node.put("parentsdetails_text_5", "Jane");
+        node.put("parentsdetails_text_4", "Smith");
+        node.put("parentsdetails_text_2", "Mother");
+        node.putObject("parentsdetails_address_1").put("address_line_one", "3 Elm Street").put("city", "York")
+            .put("postcode", "YO1 7HH").put("country", "England");
+        node.put("parentsdetails_radios_1", "No");
+        node.put("minorsnewname_text_1", "Sam");
+        node.put("minorsnewname_text_3", "Smith");
+        node.put("minorsoldname_text_1", "Samuel");
+        node.put("minorsoldname_text_3", "Brown");
+        node.put("minorsmaritalstatus_radios_1", "No");
+        node.putObject(CitizenApplicationMapper.MINOR_DATE_OF_BIRTH_FIELD)
+            .put("day", Integer.toString(dateOfBirth.getDayOfMonth()))
+            .put("month", Integer.toString(dateOfBirth.getMonthValue()))
+            .put("year", Integer.toString(dateOfBirth.getYear()));
+        node.put("ajnationality_radios_1", "British citizen");
+        node.putArray("onbehalfofminordeclaration_checkboxes_1").add(CitizenApplicationMapper.MINOR_DECLARATION);
+        node.putArray("ajconsent_checkboxes_1").add(CitizenApplicationMapper.DECLARATION);
+        node.put("submittersemailaddress_email_1", "j.smith@example.com");
+        node.put("contacttelephonenumber_number_1", "01904 000000");
+        return node;
+    }
+
+    private static LocalDate today() {
+        return LocalDate.now(ZoneId.of("Europe/London"));
+    }
+
+    private void refusedOn(String field) {
+        assertThatThrownBy(() -> service().start(CALLER, DRAFT)).isInstanceOfSatisfying(InvalidInputError.class,
+            refused -> assertThat(refused.errors()).extracting(FieldError::field).as(field).containsExactly(field));
+        verify(payments, never()).claim(any(), anyString(), any(), anyInt(), anyString(), anyInt());
+        verify(pay, never()).create(any());
+        verifyNoInteractions(audit);
+    }
+
+    @Test
+    @DisplayName("a married minor is the 400 submit gives, before anything is claimed or sent")
+    void marriedMinor() {
+        draftWith(minor(today().minusYears(12)).put("minorsmaritalstatus_radios_1", "Yes").toString());
+
+        refusedOn("minorsmaritalstatus_radios_1");
+    }
+
+    @Test
+    @DisplayName("a subject aged 18 on the day is the 400 submit gives, before anything is claimed or sent")
+    void eighteen() {
+        draftWith(minor(today().minusYears(18)).toString());
+
+        refusedOn(CitizenApplicationMapper.MINOR_DATE_OF_BIRTH_FIELD);
+    }
+
+    @Test
+    @DisplayName("a minor aged 16 without the minor's consent letter is 400 on the letter, nothing claimed or sent")
+    void sixteenWithoutTheLetter() {
+        draftWith(minor(today().minusYears(16)).toString());
+
+        refusedOn(EvidenceField.MINOR_CONSENT_LETTER.wireName());
+    }
+
+    @Test
+    @DisplayName("a complete minor's draft starts: a 16-year-old with the letter, a 10-year-old without")
+    void completeMinorStarts() {
+        when(pay.create(any())).thenAnswer(call -> created(((NewGovUkPayment) call.getArgument(0)).reference(),
+            4200));
+        when(payments.bind(any(), anyString(), anyString())).thenReturn(true);
+        when(evidence.heldFields(DRAFT, CALLER.uid())).thenReturn(
+            EnumSet.of(EvidenceField.SUPPORTING_DOCUMENTS, EvidenceField.MINOR_CONSENT_LETTER));
+        draftWith(minor(today().minusYears(16)).toString());
+        assertThat(service().start(CALLER, DRAFT).created()).isTrue();
+
+        when(evidence.heldFields(DRAFT, CALLER.uid())).thenReturn(EnumSet.of(EvidenceField.SUPPORTING_DOCUMENTS));
+        draftWith(minor(today().minusYears(10)).toString());
+        assertThat(service().start(CALLER, DRAFT).created()).isTrue();
+        verify(pay, times(2)).create(any());
     }
 }

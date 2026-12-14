@@ -1006,7 +1006,7 @@ public class OpenAPIWriteBodies {
     /**
      * The citizen upload binds the servlet's multipart request, which springdoc cannot describe, so the body is set
      * here: one file part and one field part naming the question, from {@link EvidenceField}, the one statement of the
-     * two names. The handler binds the Idempotency-Key header optional only to refuse a missing one in its own
+     * upload field names. The handler binds the Idempotency-Key header optional only to refuse a missing one in its own
      * words; it is published required, because a request without one is always a 400.
      */
     private void describeCitizenUploadBody(OpenAPI openApi) {

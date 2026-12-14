@@ -18,6 +18,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MvcResult;
 import uk.gov.hmcts.reform.deedpoll.auth.StubIdam;
+import uk.gov.hmcts.reform.deedpoll.domain.staging.EvidenceField;
 
 import java.io.IOException;
 import java.io.InputStream;
@@ -287,6 +288,43 @@ class CitizenPaymentControllerTest extends CitizenSubmitTestBase {
             .containsExactly("ajuploadsupporting_multiupload_1");
         PAY.verify(0, anyRequestedFor(anyUrl()));
         assertThat(rows()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a married minor, an 18-year-old and a 16-year-old without the letter are submit's 400; none sent")
+    void minorRefusals() throws Exception {
+        ObjectNode married = completeMinorAnswers(today().minusYears(12));
+        married.put("minorsmaritalstatus_radios_1", "Yes");
+        Map<String, UUID> drafts = Map.of(
+            "minorsmaritalstatus_radios_1", createDraft(married),
+            "minorsdateofbirthandstatus_date_1",
+            createDraft(completeMinorAnswers(today().minusYears(18).minusMonths(1))),
+            "minorsconsentletter_multiupload_1",
+            createDraftWithoutEvidence(completeMinorAnswers(today().minusYears(16).minusMonths(1))));
+        holdFile(drafts.get("minorsconsentletter_multiupload_1"), EvidenceField.SUPPORTING_DOCUMENTS);
+
+        for (Map.Entry<String, UUID> refused : drafts.entrySet()) {
+            String body = mvc.perform(as(post(PATH + "/" + refused.getValue() + "/payment")))
+                .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
+            assertThat(JsonPath.<List<String>>read(body, "$.errors[*].field")).as(refused.getKey())
+                .containsExactly(refused.getKey());
+            assertThat(body).doesNotContain("Smith", "example.com");
+        }
+        PAY.verify(0, anyRequestedFor(anyUrl()));
+        assertThat(rows()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a complete minor's draft starts a payment as an adult's does")
+    void minorStarts() throws Exception {
+        UUID draft = createDraft(completeMinorAnswers(today().minusYears(17).minusMonths(1)));
+        answerCreate("pay-0000000020");
+
+        String body = start(draft, 201);
+
+        assertThat((String) JsonPath.read(body, "$.state")).isEqualTo("created");
+        assertThat(creates()).isEqualTo(1);
+        assertThat(rows()).hasSize(1);
     }
 
     @Test

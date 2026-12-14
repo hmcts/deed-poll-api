@@ -272,24 +272,30 @@ public class CitizenApplicationRepository {
 
     /**
      * The owner's unsubmitted, unexpired drafts, newest first; at most {@link #MAX_DRAFTS} exist. One statement, no
-     * per-draft query.
+     * per-draft query. A draft's title is the new name of the person whose name changes:
+     * {@code minorsnewname_text_1..3} when {@code journeytype_radios_1} is {@code Minor}, else
+     * {@code ajnewname_text_1..3}, each only when it is a JSON string
+     * (plan 20261214-citizen-minor-journey, decision 14).
      */
     public List<Summary> list(String ownerUid) {
         return jdbc.query("""
             SELECT a.id, a.created_at, a.updated_at, a.expires_at,
                    CASE WHEN jsonb_typeof(a.answers -> 'journeytype_radios_1') = 'string'
                         THEN a.answers ->> 'journeytype_radios_1' END AS journey_type,
-                   CASE WHEN jsonb_typeof(a.answers -> 'ajnewname_text_1') = 'string'
-                        THEN a.answers ->> 'ajnewname_text_1' END AS new_forename,
-                   CASE WHEN jsonb_typeof(a.answers -> 'ajnewname_text_2') = 'string'
-                        THEN a.answers ->> 'ajnewname_text_2' END AS new_middle_name,
-                   CASE WHEN jsonb_typeof(a.answers -> 'ajnewname_text_3') = 'string'
-                        THEN a.answers ->> 'ajnewname_text_3' END AS new_surname,
+                   CASE WHEN jsonb_typeof(a.answers -> (t.name_field || '1')) = 'string'
+                        THEN a.answers ->> (t.name_field || '1') END AS new_forename,
+                   CASE WHEN jsonb_typeof(a.answers -> (t.name_field || '2')) = 'string'
+                        THEN a.answers ->> (t.name_field || '2') END AS new_middle_name,
+                   CASE WHEN jsonb_typeof(a.answers -> (t.name_field || '3')) = 'string'
+                        THEN a.answers ->> (t.name_field || '3') END AS new_surname,
                    NOT %s AS deletable,
                    COALESCE((SELECT p.status = 'success' FROM deedpoll_citizen_payment p
                               WHERE p.draft_id = a.id AND p.owner_uid = a.owner_uid AND p.status <> 'not_created'
                               ORDER BY p.created_at DESC, p.id DESC LIMIT 1), false) AS paid
               FROM deedpoll_citizen_application a
+             CROSS JOIN LATERAL (SELECT CASE WHEN jsonb_typeof(a.answers -> 'journeytype_radios_1') = 'string'
+                                              AND a.answers ->> 'journeytype_radios_1' = 'Minor'
+                                             THEN 'minorsnewname_text_' ELSE 'ajnewname_text_' END AS name_field) t
              WHERE a.owner_uid = ? AND a.expires_at > now() AND a.submitted_at IS NULL
              ORDER BY a.updated_at DESC, a.id
             """.formatted(HOLDS_MONEY), (rs, i) -> new Summary(rs.getObject("id", UUID.class),

@@ -134,6 +134,19 @@ class CaseWriteAuditTest extends AbstractPostgresContainerTest {
         }
 
         @Test
+        @DisplayName("create records a value for each write-only parent field, though no staff read shows them")
+        void createAuditsTheWriteOnlyParentFields() {
+            String id = createdCase(patch("dateReceived", RECEIVED, "newForename", "Ada",
+                "parentRelationship", "Mother", "secondParentName", "John Smith",
+                "secondParentRelationship", "Father"));
+
+            assertThat(onlyEvent(id).values()).contains(
+                Arrays.asList("parentRelationship", null, "Mother"),
+                Arrays.asList("secondParentName", null, "John Smith"),
+                Arrays.asList("secondParentRelationship", null, "Father"));
+        }
+
+        @Test
         @DisplayName("update records the request's fields and values only for the fields that changed")
         void update() {
             String id = createdCase(patch("dateReceived", RECEIVED, "newForename", "Ada", "newSurname", "Wren"));

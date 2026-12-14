@@ -25,6 +25,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.citizen.StandInPayments;
 import uk.gov.hmcts.reform.deedpoll.repository.CitizenApplicationRepository;
 
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -142,6 +143,56 @@ class CitizenSubmitControllerTest extends CitizenSubmitTestBase {
             .containsEntry("name", "Priya Shah").containsEntry("email", "p.shah@example.com")
             .containsEntry("a1", "1 Chambers Lane").containsEntry("a2", "Temple").containsEntry("town", "London")
             .containsEntry("postcode", "EC4A 1AA").containsEntry("applicant", "a.okonkwo@example.com");
+    }
+
+    @Test
+    @DisplayName("a parent's paid draft for a minor becomes a Minor case holding the minor and the parent")
+    void minor() throws Exception {
+        LocalDate born = today().minusYears(10).minusMonths(3);
+        UUID draft = createDraft(completeMinorAnswers(born));
+        pay(draft, "stand-in-0020");
+
+        submit(draft, 201);
+
+        assertThat(cases()).isEqualTo(1);
+        String detail = caseDetailAsStaff();
+        assertThat((String) JsonPath.read(detail, "$.type")).isEqualTo("Minor");
+        assertThat((String) JsonPath.read(detail, "$.newForename")).isEqualTo("Sam");
+        assertThat((String) JsonPath.read(detail, "$.newSurname")).isEqualTo("Smith");
+        assertThat((String) JsonPath.read(detail, "$.oldForename")).isEqualTo("Samuel");
+        assertThat((String) JsonPath.read(detail, "$.oldSurname")).isEqualTo("Brown");
+        assertThat((String) JsonPath.read(detail, "$.parents")).isEqualTo("Jane Smith");
+        assertThat((Integer) JsonPath.read(detail, "$.ageOfMinor")).isEqualTo(10);
+        assertThat((String) JsonPath.read(detail, "$.minorDateOfBirth")).startsWith(born.toString());
+        assertThat((String) JsonPath.read(detail, "$.applicantAddress1")).isEqualTo("3 Elm Street");
+        assertThat((String) JsonPath.read(detail, "$.applicantPostcode")).isEqualTo("YO1 7HH");
+        assertThat((String) JsonPath.read(detail, "$.applicantEmail")).isEqualTo("j.smith@example.com");
+        // The confirmation is queued for the case, and goes to its applicant email: the submitting parent's.
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_citizen_confirmation WHERE deed_poll_id = ?",
+            Integer.class, caseId())).isEqualTo(1);
+    }
+
+    @Test
+    @DisplayName("a married minor's and an 18-year-old's paid drafts are 400s naming their field, creating nothing")
+    void minorRefusals() throws Exception {
+        ObjectNode married = completeMinorAnswers(today().minusYears(12));
+        married.put("minorsmaritalstatus_radios_1", "Yes");
+        ObjectNode adult = completeMinorAnswers(today().minusYears(18).minusMonths(1));
+        for (var refused : List.of(
+            new Object[] {married, "minorsmaritalstatus_radios_1"},
+            new Object[] {adult, "minorsdateofbirthandstatus_date_1"})) {
+            signIn("citizen-" + UUID.randomUUID());
+            UUID draft = createDraft((ObjectNode) refused[0]);
+            pay(draft, "stand-in-" + UUID.randomUUID());
+
+            String body = submit(draft, 400);
+
+            assertThat(JsonPath.<List<String>>read(body, "$.errors[*].field")).as((String) refused[1])
+                .containsExactly((String) refused[1]);
+            assertThat(body).doesNotContain("Smith").doesNotContain("example.com");
+        }
+        assertThat(cases()).isZero();
+        assertThat(submissions()).isZero();
     }
 
     @Test

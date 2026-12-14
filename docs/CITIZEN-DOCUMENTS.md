@@ -21,12 +21,14 @@ an unknown id all get the same 404. The wire is snake_case.
 | `DELETE /citizen/applications/{id}/documents/{documentId}` | 204, and 204 again for a file already removed |
 
 The routes never publish a checksum, operation id, expiry, subject, stage state or case id. The upload's OpenAPI
-publishes its multipart body (`file`, and `field` as an enum of the two names below, both required) and
+publishes its multipart body (`file`, and `field` as an enum of the three names below, both required) and
 `Idempotency-Key` as required, because a request without one is always a 400.
 
-`field` takes exactly two values: `ajuploadsupporting_multiupload_1` (filed as "Other Supporting Document") and
+`field` takes exactly three values: `ajuploadsupporting_multiupload_1` (filed as "Other Supporting Document"),
 `consentlettertolodgeonbehalfofanadult_multiupload_1` (filed as "Consent letter to lodge on behalf of an adult", V66,
-`6f0d2c1e-4b8a-5e37-9a51-3c2d7e8f9b40`). Anything else is 400 on `field`. `domain/staging/EvidenceField` is the only
+`6f0d2c1e-4b8a-5e37-9a51-3c2d7e8f9b40`) and `minorsconsentletter_multiupload_1` (filed as "Minors Consent Letter
+(16-17 years)", the V47 type the Power App uses, `84a9c547-5ea7-5413-b032-fca38c2113ba`; V67 widened the stage's field
+CHECK for it). Every value is accepted on any draft: the route is not branch-aware. Anything else is 400 on `field`. `domain/staging/EvidenceField` is the only
 place that maps a field to its document type.
 
 ### Refusals
@@ -65,8 +67,11 @@ Nothing moves `expiresOn`. Under ADR-0008 this retention needs the product reten
 ## Submit queues the files
 
 The evidence rule is in `CitizenApplicationCheck`, which payment start and submit share. Every accepted branch needs
-at least one supporting document. The on-behalf branch of `/ajyourself` also needs a consent letter. A missing file
-is a 400 on its field. Submit asks the rule again under its draft lock. Then, in the transaction that creates the
+at least one supporting document. The adult on-behalf branch of `/ajyourself` also needs a consent letter
+(`consentlettertolodgeonbehalfofanadult_multiupload_1`). A minor aged 16 or 17 on the day received (the case's
+`ageOfMinor`) also needs the minor's consent letter (`minorsconsentletter_multiupload_1`), and a minor is never asked
+for the adult one. A missing file is a 400 on its field. A file held under a field the route does not need is not
+refused, and is queued with the rest. Submit asks the rule again under its draft lock. Then, in the transaction that creates the
 case, it moves every `Staged` file to `Queued` and binds each to the case and its document type. It writes one
 `Waiting` row per file to `deedpoll_citizen_evidence` (V66) and records `CITIZEN_EVIDENCE_QUEUED`, with
 `fileCount` only. If that transaction fails, nothing is queued. A replayed submit queues nothing new. A `Queued` file

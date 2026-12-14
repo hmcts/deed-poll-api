@@ -1,5 +1,14 @@
 # Resume state — where the next session picks up
 
+**Plan 20261214-citizen-minor-journey, 2026-12-14:** on `plan/citizen-minor-journey-api`. Payment start and submit now
+accept a parent's application for a minor, always as a `Minor` case. The parent is the contact on the applicant and
+representative columns. `parents` holds the names only, and the relationships and second parent go to three writable
+columns that are not yet readable. V67 widens the stage field CHECK for `minorsconsentletter_multiupload_1`, which a
+minor aged 16 or 17 on the day received must provide. The dashboard titles a minor's draft with the minor's new name.
+Next: review and merge; refresh web's copied spec for the `field` enum; web's minor journey waits for this deploy; open
+points 4 (which day fixes the age) and 5 (the confirmation wording for a minor). See [CITIZEN-SUBMIT.md](CITIZEN-SUBMIT.md)
+and the [plan](plans/20261214-citizen-minor-journey.md).
+
 **Plan 20261214-citizen-5a, 2026-12-14:** on `plan/citizen-uploads-api`. V66 adds the `Queued` stage state, the
 consent letter document type and the `deedpoll_citizen_evidence` queue. Three citizen document routes
 (`POST`/`GET /citizen/applications/{id}/documents`, `DELETE …/{documentId}`) hold a draft's evidence as owned stages;

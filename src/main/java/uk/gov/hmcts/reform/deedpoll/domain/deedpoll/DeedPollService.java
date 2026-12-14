@@ -644,7 +644,7 @@ public class DeedPollService {
      */
     private void audit(AuditAction action, AuditActor actor, DeedPoll saved, DeedPollPatch dto, DeedPollPatch data,
                        Map<String, Object> before, DeedPollState fromState) {
-        final Map<String, Object> after = DeedPollFields.readAll(saved);
+        final Map<String, Object> after = DeedPollFields.auditValues(saved);
         Set<String> changed = new LinkedHashSet<>(dto.fields());
         changed.addAll(data.fields());
         changed.add("displayReference");

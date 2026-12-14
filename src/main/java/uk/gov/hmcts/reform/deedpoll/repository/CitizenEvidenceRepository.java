@@ -52,19 +52,26 @@ public class CitizenEvidenceRepository {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public int queue(UUID draftId, String ownerUid, String caseId) {
-        EvidenceField supporting = EvidenceField.SUPPORTING_DOCUMENTS;
-        EvidenceField consent = EvidenceField.CONSENT_LETTER;
+        // Every EvidenceField's name and type, bound as two parallel arrays, so the statement stays constant and no
+        // field can be queued with a null type (which V66's shape CHECK would refuse, failing the whole submit).
+        EvidenceField[] fields = EvidenceField.values();
+        String[] names = new String[fields.length];
+        String[] types = new String[fields.length];
+        for (int i = 0; i < fields.length; i++) {
+            names[i] = fields[i].wireName();
+            types[i] = fields[i].documentTypeId();
+        }
         return jdbc.update("""
             WITH queued AS (
                 UPDATE deedpoll_ownedstage
                    SET state = 'Queued', "caseId" = ?,
-                       "documentTypeId" = CASE field WHEN ? THEN ? WHEN ? THEN ? END
+                       "documentTypeId" = (SELECT m.type FROM unnest(?::text[], ?::text[]) AS m(name, type)
+                                            WHERE m.name = field)
                  WHERE "ownerKind" = 'DRAFT' AND "ownerId" = ? AND subject = ? AND state = 'Staged'
                 RETURNING id)
             INSERT INTO deedpoll_citizen_evidence (id, stage_id, case_id)
             SELECT gen_random_uuid(), id, ? FROM queued
-            """, caseId, supporting.wireName(), supporting.documentTypeId(), consent.wireName(),
-            consent.documentTypeId(), draftId.toString(), ownerUid, caseId);
+            """, caseId, names, types, draftId.toString(), ownerUid, caseId);
     }
 
     /**

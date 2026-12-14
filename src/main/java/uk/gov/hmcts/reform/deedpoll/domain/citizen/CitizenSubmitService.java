@@ -162,7 +162,7 @@ public class CitizenSubmitService {
                 "This application has changed since you opened it. Reload it and try again.");
         }
         // Admission and removal lock the draft FOR SHARE, so under this lock the draft's files cannot change.
-        CitizenApplicationCheck.requireEvidence(locked, json, evidence.heldFields(draftId, uid));
+        CitizenApplicationCheck.requireEvidence(locked, json, patch, evidence.heldFields(draftId, uid));
         if (submissions.paymentUsed(payment.reference())) {
             throw paymentUsed();
         }
