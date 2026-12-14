@@ -144,6 +144,12 @@ class CitizenDraftDeleteTest extends CitizenSubmitTestBase {
             String.class, paymentId);
     }
 
+    /** The draft's current revision, which a payment claim must name (plan 20261213, #311). */
+    private int revision(UUID draft) {
+        return jdbc.queryForObject("SELECT revision FROM deedpoll_citizen_application WHERE id = ?", Integer.class,
+            draft);
+    }
+
     private boolean stored(UUID draft) {
         return jdbc.queryForObject("SELECT count(*) FROM deedpoll_citizen_application WHERE id = ?", Integer.class,
             draft) == 1;
@@ -321,7 +327,8 @@ class CitizenDraftDeleteTest extends CitizenSubmitTestBase {
             public void recordStatus(UUID id, String status) {
                 super.recordStatus(id, status);
                 // The refresh has freed the draft; a start claims its next payment before the delete locks it.
-                assertThat(claim(UUID.randomUUID(), uid, draft, "DP-" + UUID.randomUUID(), 4200)).isTrue();
+                assertThat(claim(UUID.randomUUID(), uid, draft, revision(draft), "DP-" + UUID.randomUUID(), 4200))
+                    .isTrue();
             }
         };
         CitizenDraftService service = serviceWith(racing, new GovUkPayClient(new GovUkPayProperties(
@@ -340,13 +347,15 @@ class CitizenDraftDeleteTest extends CitizenSubmitTestBase {
     void claimHoldingTheLock() throws Exception {
         final UUID draft = draft();
         final String owner = uid;
+        final int revision = revision(draft);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         CountDownLatch claimed = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         try {
             final TransactionTemplate inTransaction = new TransactionTemplate(transactions);
             final Future<?> claim = pool.submit(() -> inTransaction.executeWithoutResult(status -> {
-                assertThat(paymentRows.claim(UUID.randomUUID(), owner, draft, "DP-" + UUID.randomUUID(), 4200))
+                assertThat(paymentRows.claim(UUID.randomUUID(), owner, draft, revision, "DP-" + UUID.randomUUID(),
+                    4200))
                     .isTrue();
                 claimed.countDown();
                 try {
