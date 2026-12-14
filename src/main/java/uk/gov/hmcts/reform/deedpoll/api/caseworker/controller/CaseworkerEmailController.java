@@ -62,8 +62,12 @@ import java.util.UUID;
  * allowlist, so a route is protected by having been written rather than by having been remembered.
  */
 @RestController
-@RequestMapping("/caseworker/cases/{id}/emails")
+@RequestMapping(CaseworkerEmailController.EMAILS_PATH)
 public class CaseworkerEmailController {
+
+    public static final String EMAILS_PATH = "/caseworker/cases/{id}/emails";
+    public static final String SEND_MAPPING = "/{template}";
+    public static final String PREVIEW_MAPPING = SEND_MAPPING + "/preview";
 
     /**
      * The header a send identifies its compose journey with.
@@ -117,7 +121,7 @@ public class CaseworkerEmailController {
      * there is no such template -- and the service reports that its dependency refused. The {@code GET} above
      * publishes {@code provisioned} so a tab can say so instead of offering a button that cannot work.
      */
-    @PostMapping("/{template}/preview")
+    @PostMapping(PREVIEW_MAPPING)
     public EmailPreviewResponse preview(@PathVariable("id") String id,
                                         @PathVariable("template") String template,
                                         @RequestBody(required = false) PreviewEmailRequest request) {
@@ -163,7 +167,7 @@ public class CaseworkerEmailController {
      * every retry a new send, which is the behaviour this replaced.
      */
     @AuditedAs(AuditAction.EMAIL_SENT)
-    @PostMapping("/{template}")
+    @PostMapping(SEND_MAPPING)
     public SentEmailResponse send(@PathVariable("id") String id,
                                   @PathVariable("template") String template,
                                   @RequestHeader(IDEMPOTENCY_KEY) UUID requestId,
