@@ -149,9 +149,9 @@ git diff --check
 ## Implementation Steps
 
 ### Task 1: The status mapping
-- [ ] `domain/citizen/CitizenApplicationStatus` (decision 2's wire values) and `CitizenStatuses.of(DeedPoll)` (or of the few
+- [x] `domain/citizen/CitizenApplicationStatus` (decision 2's wire values) and `CitizenStatuses.of(DeedPoll)` (or of the few
   fields it needs), exhaustive over `DeedPollState`, confirmation wait first.
-- [ ] Tests: one per `DeedPollState`, the confirmation wait beating `Returned`, `AwaitingFurtherDocs`, `ReadyForMaster` with
+- [x] Tests: one per `DeedPollState`, the confirmation wait beating `Returned`, `AwaitingFurtherDocs`, `ReadyForMaster` with
   `awaitingFurtherDocsInfo` set reading `RECEIVED`, and a walk over `DeedPollState.values()`.
 
 ### Task 2: The view model and the list
