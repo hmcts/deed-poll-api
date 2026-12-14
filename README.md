@@ -453,8 +453,11 @@ median, never a count or a date. Any other `include` is 400. See
 
 A sixth operation, `POST /citizen/applications/{id}/submit`, turns a paid draft into a case and queues one confirmation
 email on its own ledger. Payment is a fail-closed seam (`PaymentGate`); prod
-stays off. Adult applications only: the applicant's own name, a legal representative's, or one made on behalf of an
-adult who cannot complete the form, whose "Your details" answers fill the case's `representative*` columns. The case's Fee reference is the verified GOV.UK Pay payment ID (not the `DP-` merchant reference), and
+stays off. It takes adult applications (the applicant's own name, a legal representative's, or one made on behalf of an
+adult who cannot complete the form, whose "Your details" answers fill the case's `representative*` columns) and a
+parent's application for a minor: always a `Minor` case, with the person with parental responsibility as the contact on
+the applicant and representative columns. A married minor, one aged 18 or over on the day received, or a future date
+of birth is refused, and a minor aged 16 or 17 needs the minor's consent letter. The case's Fee reference is the verified GOV.UK Pay payment ID (not the `DP-` merchant reference), and
 staff cannot change it on that case. See [docs/CITIZEN-SUBMIT.md](docs/CITIZEN-SUBMIT.md) and
 [docs/CITIZEN-ANSWER-MAPPING.md](docs/CITIZEN-ANSWER-MAPPING.md).
 

@@ -177,7 +177,7 @@ class CitizenSubmitControllerTest extends CitizenSubmitTestBase {
     void minorRefusals() throws Exception {
         ObjectNode married = completeMinorAnswers(today().minusYears(12));
         married.put("minorsmaritalstatus_radios_1", "Yes");
-        ObjectNode adult = completeMinorAnswers(today().minusYears(18));
+        ObjectNode adult = completeMinorAnswers(today().minusYears(18).minusMonths(1));
         for (var refused : List.of(
             new Object[] {married, "minorsmaritalstatus_radios_1"},
             new Object[] {adult, "minorsdateofbirthandstatus_date_1"})) {

@@ -58,8 +58,11 @@ Plan `docs/plans/20261213-citizen-representative-branches.md`, decision 6. Befor
 that submit then refused with 400, leaving money taken and no case (an operator refund). Now, on the one path that would
 create a payment (no payment yet, or the newest one ended unpaid), start runs submit's own check
 (`CitizenApplicationCheck`: the answer mapping and the completeness rules, received today in London, and since plan
-20261214-citizen-5a the required evidence: a live supporting document, and on the on-behalf branch a consent letter,
-`docs/CITIZEN-DOCUMENTS.md`) first. A refusal is
+20261214-citizen-5a the required evidence: a live supporting document, on the adult on-behalf branch the adult consent
+letter, and since plan 20261214-citizen-minor-journey, for a minor aged 16 or 17 on the day received, the minor's consent
+letter, `docs/CITIZEN-DOCUMENTS.md`) first. A married minor, one aged 18 or over, or a future date of birth is refused
+here too. A minor who turns 18 between payment start and submit is refused at submit after paying
+(`docs/CITIZEN-SUBMIT.md`). A refusal is
 submit's `400` body (`{error, errors:[{field,message}]}`, journey field names only, never a value), after the draft is
 found and owned and GOV.UK Pay is known to be the chosen gate (otherwise start is `503` first), and before any claim
 row for this draft, fee read or GOV.UK Pay call, so nothing is created for it and nothing audited. (The routine

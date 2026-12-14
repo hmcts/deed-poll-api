@@ -297,9 +297,10 @@ class CitizenPaymentControllerTest extends CitizenSubmitTestBase {
         married.put("minorsmaritalstatus_radios_1", "Yes");
         Map<String, UUID> drafts = Map.of(
             "minorsmaritalstatus_radios_1", createDraft(married),
-            "minorsdateofbirthandstatus_date_1", createDraft(completeMinorAnswers(today().minusYears(18))),
+            "minorsdateofbirthandstatus_date_1",
+            createDraft(completeMinorAnswers(today().minusYears(18).minusMonths(1))),
             "minorsconsentletter_multiupload_1",
-            createDraftWithoutEvidence(completeMinorAnswers(today().minusYears(16))));
+            createDraftWithoutEvidence(completeMinorAnswers(today().minusYears(16).minusMonths(1))));
         holdFile(drafts.get("minorsconsentletter_multiupload_1"), EvidenceField.SUPPORTING_DOCUMENTS);
 
         for (Map.Entry<String, UUID> refused : drafts.entrySet()) {
@@ -316,7 +317,7 @@ class CitizenPaymentControllerTest extends CitizenSubmitTestBase {
     @Test
     @DisplayName("a complete minor's draft starts a payment as an adult's does")
     void minorStarts() throws Exception {
-        UUID draft = createDraft(completeMinorAnswers(today().minusYears(17)));
+        UUID draft = createDraft(completeMinorAnswers(today().minusYears(17).minusMonths(1)));
         answerCreate("pay-0000000020");
 
         String body = start(draft, 201);

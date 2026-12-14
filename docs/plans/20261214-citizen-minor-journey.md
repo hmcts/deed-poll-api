@@ -419,7 +419,8 @@ Settled by Steve on 2026-12-14 and written into the decisions above: the parent 
    start and submit is refused after paying. Measuring at payment start instead would need the start day stored.
 5. **The confirmation email for a minor** (and a representative): `applicant_name` is the new name of the person whose
    name changes, sent to the submitter. Check the Notify template's wording reads correctly; no code change expected.
-6. **Coordination with web's plan**, to check once it exists: the 21 field names; the declaration sentence's exact
+6. **Coordination with web's plan** (settled 2026-12-14: checked against web's plan, which agrees on each point; see
+   Task 5's Done-as). The points were: the 20 field names; the declaration sentence's exact
    text; that the minor route does not show `/dateofbirth` (else every minor submit is refused on
    `dateofbirth_date_1`); that `minorsdateofbirthandstatus_number_1` and `_radios_1` are not built; that
    `parentsdetails_radios_1` and `minorsmaritalstatus_radios_1` post exactly `Yes`/`No`; and that the date composite is

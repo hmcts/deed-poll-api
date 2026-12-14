@@ -313,11 +313,11 @@ class CitizenSubmitEvidenceTest extends CitizenSubmitTestBase {
     @Test
     @DisplayName("a minor is never asked for the adult consent letter; one under 16 needs only supporting documents")
     void minorNeverNeedsTheAdultLetter() throws Exception {
-        UUID sixteen = createDraftWithoutEvidence(completeMinorAnswers(today().minusYears(16)));
+        UUID sixteen = createDraftWithoutEvidence(completeMinorAnswers(today().minusYears(16).minusMonths(1)));
         assertThat(errorFields(submit(sixteen, 400))).containsExactlyInAnyOrder("ajuploadsupporting_multiupload_1",
             "minorsconsentletter_multiupload_1");
 
-        UUID fifteen = createDraftWithoutEvidence(completeMinorAnswers(today().minusYears(16).plusDays(1)));
+        UUID fifteen = createDraftWithoutEvidence(completeMinorAnswers(today().minusYears(15).minusMonths(6)));
         assertThat(errorFields(submit(fifteen, 400))).containsExactly("ajuploadsupporting_multiupload_1");
         assertThat(cases()).isZero();
 

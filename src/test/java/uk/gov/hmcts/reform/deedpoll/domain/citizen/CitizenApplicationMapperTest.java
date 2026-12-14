@@ -516,6 +516,13 @@ class CitizenApplicationMapperTest {
         assertThat(two.get("representativeName")).isEqualTo("Jane Mary Smith");
         assertThat(two.get("secondParentName")).isEqualTo("John Smith");
         assertThat(two.get("secondParentRelationship")).isEqualTo("Father");
+        DeedPoll candidate = new DeedPoll();
+        two.copy().coerceDates().applyTo(candidate);
+        assertThat(candidate.getParents()).isEqualTo("Jane Mary Smith and John Smith");
+        assertThat(candidate.getParentRelationship()).isEqualTo("Mother");
+        assertThat(candidate.getSecondParentName()).isEqualTo("John Smith");
+        assertThat(candidate.getSecondParentRelationship()).isEqualTo("Father");
+        assertThat(candidate.getRepresentativeName()).isEqualTo("Jane Mary Smith");
 
         ObjectNode bothMiddle = withSecondParent(minorAnswers(AGED_TEN));
         bothMiddle.put("additionalparentdetails_text_2", " Paul  James ");
@@ -692,6 +699,21 @@ class CitizenApplicationMapperTest {
         "additionalparentdetails_text_4", "minorsnewname_text_1", "minorsnewname_text_2", "minorsnewname_text_3",
         "minorsoldname_text_1", "minorsoldname_text_2", "minorsoldname_text_3", "minorsmaritalstatus_radios_1",
         "minorsdateofbirthandstatus_date_1", "onbehalfofminordeclaration_checkboxes_1");
+
+    @Test
+    void theRouteListsAreTheMappingTablesRouteOnlyFields() {
+        assertThat(routeOnly("Adult route only; refused on the minor route.")).containsExactlyInAnyOrderElementsOf(
+            ADULT_ONLY);
+        assertThat(routeOnly("Minor route only; refused on the adult route.")).containsExactlyInAnyOrderElementsOf(
+            MINOR_ONLY);
+    }
+
+    private static List<String> routeOnly(String marker) {
+        return CitizenAnswerMapping.entries().values().stream()
+            .filter(entry -> entry.rule().contains(marker))
+            .map(CitizenAnswerMapping.Entry::field)
+            .toList();
+    }
 
     @Test
     void eachRouteRefusesTheOtherRoutesAnswersByName() {
