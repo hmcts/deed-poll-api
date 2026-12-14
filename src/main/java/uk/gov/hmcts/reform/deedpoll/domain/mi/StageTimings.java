@@ -129,7 +129,9 @@ public class StageTimings {
             return new Cached(Collections.unmodifiableMap(medians), now.plus(FRESH_FOR));
         } catch (RuntimeException failure) {
             LOG.warn("Citizen step timings could not be computed: {}", failure.getClass().getName());
-            return new Cached(Map.of(), now.plus(FAILURE_FRESH_FOR));
+            // From when it failed, not when it started: a query that ran to MI_STATEMENT_TIMEOUT (which may be over a
+            // minute) would otherwise be cached already expired, and the next list would run it again at once.
+            return new Cached(Map.of(), clock.instant().plus(FAILURE_FRESH_FOR));
         }
     }
 

@@ -177,6 +177,26 @@ class StageTimingsTest {
     }
 
     @Test
+    @DisplayName("a failure is cached for a minute from when it failed, so a slow timeout is not retried at once")
+    void failureCachedFromWhenItFailed() {
+        when(repository.stageTimings(any(), any()))
+            .thenAnswer(invocation -> {
+                clock.advance(Duration.ofSeconds(65));
+                throw new QueryTimeoutException("timed out");
+            })
+            .thenReturn(List.of(new StageTimingRow(RECEIVED_TO_READY_FOR_MASTER, 30, 4.0)));
+        StageTimings timings = timings(20);
+
+        assertThat(timings.medianDays(RECEIVED_TO_READY_FOR_MASTER)).isEmpty();
+        clock.advance(Duration.ofSeconds(59));
+        assertThat(timings.medianDays(RECEIVED_TO_READY_FOR_MASTER)).isEmpty();
+        verify(repository, times(1)).stageTimings(any(), any());
+
+        clock.advance(Duration.ofSeconds(1));
+        assertThat(timings.medianDays(RECEIVED_TO_READY_FOR_MASTER)).contains(4.0);
+    }
+
+    @Test
     @DisplayName("a failing statement timeout is a failure too, never thrown")
     void timeoutFailure() {
         doThrow(new IllegalStateException("no")).when(timeout).apply();
