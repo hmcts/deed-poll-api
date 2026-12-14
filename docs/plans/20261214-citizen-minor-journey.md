@@ -369,10 +369,15 @@ git diff --check
   `applicantEmail` is the parent's (the row holds no address).
 
 ### Task 4: The dashboard names a minor's draft
-- [ ] `CitizenApplicationRepository.list`: the title columns read `minorsnewname_text_1..3` when
+- [x] `CitizenApplicationRepository.list`: the title columns read `minorsnewname_text_1..3` when
   `journeytype_radios_1` is `Minor`, else `ajnewname_text_1..3` (decision 14), still only when each is a JSON string.
-- [ ] `CitizenDashboardListTest`: a minor draft's title is the minor's new name; an adult draft's is unchanged; a
+- [x] `CitizenDashboardListTest`: a minor draft's title is the minor's new name; an adult draft's is unchanged; a
   minor draft holding a stray `ajnewname_*` answer is titled from the minor's.
+  Done as: one `CROSS JOIN LATERAL` picks the name fields' prefix (`minorsnewname_text_` only when
+  `journeytype_radios_1` is the JSON string `Minor`), so the three title columns stay one statement and keep their
+  JSON-string guard. `draftTitleAndKind`'s partial minor draft now names the minor under `minorsnewname_*`, and
+  `minorDraftTitle` covers a minor draft, a minor draft with a stray adult name and an adult draft with a stray
+  minor name.
 
 ### Task 5: The published contract and the docs
 - [ ] OpenAPI: the upload's `field` enum (from `EvidenceField`) and its description list three names; nothing else in

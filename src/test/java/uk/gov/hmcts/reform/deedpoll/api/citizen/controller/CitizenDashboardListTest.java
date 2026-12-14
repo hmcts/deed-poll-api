@@ -151,14 +151,24 @@ class CitizenDashboardListTest extends CitizenSubmitTestBase {
         if (journeyType != null) {
             answers.put("journeytype_radios_1", journeyType);
         }
+        return withName(answers, "ajnewname_text_", forename, middleName, surname);
+    }
+
+    /** A minor's draft, its new name under the minor journey's own fields. */
+    private static ObjectNode minorNamed(String forename, String middleName, String surname) {
+        return withName(named("Minor", null, null, null), "minorsnewname_text_", forename, middleName, surname);
+    }
+
+    private static ObjectNode withName(ObjectNode answers, String prefix, String forename, String middleName,
+                                       String surname) {
         if (forename != null) {
-            answers.put("ajnewname_text_1", forename);
+            answers.put(prefix + "1", forename);
         }
         if (middleName != null) {
-            answers.put("ajnewname_text_2", middleName);
+            answers.put(prefix + "2", middleName);
         }
         if (surname != null) {
-            answers.put("ajnewname_text_3", surname);
+            answers.put(prefix + "3", surname);
         }
         return answers;
     }
@@ -329,7 +339,7 @@ class CitizenDashboardListTest extends CitizenSubmitTestBase {
     @DisplayName("a draft's title and kind come from its answers; no name is a null title")
     void draftTitleAndKind() throws Exception {
         UUID full = createDraft(named("Adult", " Ann ", "Marie", "Lee"));
-        UUID partial = createDraft(named("Minor", null, "  ", "Lee"));
+        UUID partial = createDraft(minorNamed(null, "  ", "Lee"));
         UUID nothing = createDraft(named("Somebody else", null, null, null));
         UUID none = storedDraft(JSON.createObjectNode());
 
@@ -339,6 +349,24 @@ class CitizenDashboardListTest extends CitizenSubmitTestBase {
         assertThat(line(body, partial)).containsEntry("title", "Lee").containsEntry("kind", "minor");
         assertThat(line(body, nothing)).containsEntry("title", null).containsEntry("kind", null);
         assertThat(line(body, none)).containsEntry("title", null).containsEntry("kind", null);
+    }
+
+    @Test
+    @DisplayName("a minor's draft is titled by the minor's new name, never a stray adult name; an adult's is unchanged")
+    void minorDraftTitle() throws Exception {
+        UUID minor = createDraft(minorNamed("Robin", null, "Ash"));
+        ObjectNode strayAnswers = minorNamed("Sam", "Kit", "Fern");
+        withName(strayAnswers, "ajnewname_text_", "Ann", null, "Lee");
+        UUID stray = createDraft(strayAnswers);
+        ObjectNode adultAnswers = named("Adult", "Ann", null, "Lee");
+        withName(adultAnswers, "minorsnewname_text_", "Robin", null, "Ash");
+        UUID adult = createDraft(adultAnswers);
+
+        String body = list(PATH);
+
+        assertThat(line(body, minor)).containsEntry("title", "Robin Ash").containsEntry("kind", "minor");
+        assertThat(line(body, stray)).containsEntry("title", "Sam Kit Fern").containsEntry("kind", "minor");
+        assertThat(line(body, adult)).containsEntry("title", "Ann Lee").containsEntry("kind", "adult");
     }
 
     @Test
