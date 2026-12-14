@@ -513,9 +513,14 @@ deedpoll:
       enabled: ${DOCUMENT_STAGING_ENABLED:false}
       record-max-files: ${DOCUMENT_STAGING_RECORD_MAX_FILES:0}
       record-max-bytes: ${DOCUMENT_STAGING_RECORD_MAX_BYTES:0}
-      draft-max-bytes: ${DOCUMENT_STAGING_DRAFT_MAX_BYTES:0}
+      # A citizen's uploads (plan 20261214-citizen-5a, decision 4): one draft's files, one citizen's across all their
+      # drafts, and every citizen's together. Draft payloads count only against the last, never max-total-bytes, so
+      # citizens cannot stop a deed being prepared. Each must be at least 1 and the citizen limit at most the total,
+      # or start-up fails while staging is on. A draft file expires with its draft's 90-day cap: no draft expiry.
+      draft-max-bytes: ${DOCUMENT_STAGING_DRAFT_MAX_BYTES:146800640}
+      citizen-max-bytes: ${DOCUMENT_STAGING_CITIZEN_MAX_BYTES:220200960}
+      draft-max-total-bytes: ${DOCUMENT_STAGING_DRAFT_MAX_TOTAL_BYTES:2147483648}
       record-expiry: ${DOCUMENT_STAGING_RECORD_EXPIRY:0s}
-      draft-expiry: ${DOCUMENT_STAGING_DRAFT_EXPIRY:0s}
       cleanup-interval-ms: ${DOCUMENT_STAGING_CLEANUP_INTERVAL_MS:0}
       cleanup-rows: ${DOCUMENT_STAGING_CLEANUP_ROWS:0}
       cleanup-bytes: ${DOCUMENT_STAGING_CLEANUP_BYTES:0}

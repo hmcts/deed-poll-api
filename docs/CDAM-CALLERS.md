@@ -464,7 +464,7 @@ All settings below are under `deedpoll.documents.staging` and have environment b
 | `enabled` | Defaults false; enabled staging also requires CDAM storage |
 | `max-total-bytes` | Positive shared cap for all staged bytes, including generated preparations |
 | `record-max-files`, `record-max-bytes`, `draft-max-bytes` | Explicit positive owner capacities; draft count is fixed at 10 |
-| `record-expiry`, `draft-expiry` | Explicit positive durations from original admission; no production duration assumed |
+| `record-expiry` | Explicit positive duration from original admission; no production duration assumed. A draft stage expires with its draft's 90-day lifetime cap instead |
 | `cleanup-interval-ms` | Positive fixed delay between independent scheduled runs, also used as initial delay |
 | `cleanup-rows`, `cleanup-bytes`, `cleanup-time` | Positive per-run limits; byte budget must fit the largest permitted file (26,214,400 bytes) |
 

@@ -14,6 +14,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.ConflictError;
 import uk.gov.hmcts.reform.deedpoll.domain.NotFoundError;
 import uk.gov.hmcts.reform.deedpoll.domain.UpstreamFailureError;
 import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditActor;
+import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenDraftService;
 import uk.gov.hmcts.reform.deedpoll.domain.documents.DocumentUpload;
 import uk.gov.hmcts.reform.deedpoll.domain.documents.DocumentUploadAudit;
 import uk.gov.hmcts.reform.deedpoll.domain.documents.UploadedFile;
@@ -89,7 +90,8 @@ public class OwnedStaging {
     public record Receipt(String id, Instant expiresOn, String state) { }
 
     private record Stage(String id, String originalName, String mimeType, int size, String checksum,
-                         Instant expiry, String state, String caseId, String documentId, String typeId) {
+                         Instant expiry, String state, String caseId, String documentId, String typeId,
+                         String field) {
         Receipt receipt() {
             return new Receipt(id, expiry, state);
         }
@@ -100,16 +102,34 @@ public class OwnedStaging {
         }
     }
 
+    /** A record owner's admission; a draft's must name its field. */
     public Receipt admit(StageOwner owner, UUID operation, UploadedFile submitted) {
+        return admit(owner, null, operation, submitted);
+    }
+
+    /**
+     * Admits one file. A draft owner names the upload page it came from ({@code field}), and is held to its field,
+     * draft, citizen and all-citizen limits under the quota lock, each refused with its own
+     * {@link StagingLimitError}; its stage expires with the draft's own lifetime cap, never later. A record owner
+     * names no field and keeps the shared limits.
+     */
+    public Receipt admit(StageOwner owner, EvidenceField field, UUID operation, UploadedFile submitted) {
         outsideTransaction();
         Objects.requireNonNull(operation);
+        if ((owner.kind() == StageOwner.Kind.DRAFT) != (field != null)) {
+            throw new IllegalArgumentException("A draft stage names its field, and only a draft stage does");
+        }
         policy.validate(owner, submitted);
         UploadedFile file = UploadedFile.of(submitted.content().clone(),
             submitted.originalName(), submitted.mimeType());
+        String fieldName = field == null ? null : field.wireName();
         return transaction.execute(status -> {
-            // Lock order everywhere: case (when present), quota, then stage.
+            // Lock order everywhere: case or draft (when present), quota, then stage.
+            Instant draftCap = null;
             if (owner.kind() == StageOwner.Kind.RECORD) {
                 cases.lockUnfencedForDeedPreparation(owner.id()).orElseThrow(OwnedStaging::missing);
+            } else {
+                draftCap = lockDraft(owner);
             }
             payloads.lockQuota();
             List<String> existing = jdbc.query("""
@@ -118,34 +138,91 @@ public class OwnedStaging {
             if (!existing.isEmpty()) {
                 Stage stage = lock(owner, existing.getFirst());
                 if (!stage.originalName().equals(file.originalName()) || !stage.mimeType().equals(file.mimeType())
-                    || stage.size() != file.size()
+                    || stage.size() != file.size() || !Objects.equals(stage.field(), fieldName)
                     || !stage.checksum().equals(StagedPayloads.checksum(file.content()))) {
                     throw conflict();
                 }
                 return stage.receipt();
             }
-            long[] used = jdbc.queryForObject("""
-                SELECT count(*), coalesce(sum(s."sizeBytes"), 0) FROM deedpoll_ownedstage s
-                JOIN deedpoll_stagedpayload p ON p.id = s.id WHERE s."ownerKind" = ? AND s."ownerId" = ?
-                """, (row, index) -> new long[]{row.getLong(1), row.getLong(2)}, owner.kind().name(), owner.id());
-            if (used[0] >= policy.maxFiles(owner) || file.size() > policy.maxBytes(owner)
-                || used[1] > policy.maxBytes(owner) - file.size()) {
-                throw new ConflictError("The owner's staging capacity has been reached");
+            if (owner.kind() == StageOwner.Kind.DRAFT) {
+                checkDraftLimits(owner, fieldName, file.size());
+            } else {
+                long[] used = jdbc.queryForObject("""
+                    SELECT count(*), coalesce(sum(s."sizeBytes"), 0) FROM deedpoll_ownedstage s
+                    JOIN deedpoll_stagedpayload p ON p.id = s.id WHERE s."ownerKind" = ? AND s."ownerId" = ?
+                    """, (row, index) -> new long[]{row.getLong(1), row.getLong(2)},
+                    owner.kind().name(), owner.id());
+                if (used[0] >= policy.maxFiles(owner) || file.size() > policy.maxBytes(owner)
+                    || used[1] > policy.maxBytes(owner) - file.size()) {
+                    throw new ConflictError("The owner's staging capacity has been reached");
+                }
             }
             String id = UUID.randomUUID().toString();
-            String checksum = payloads.retain(id, file.content());
+            String checksum = payloads.retain(id, file.content(), owner.kind() == StageOwner.Kind.DRAFT
+                ? StagedPayloads.Pool.CITIZEN : StagedPayloads.Pool.SHARED);
             Instant now = clock.instant().truncatedTo(ChronoUnit.MILLIS);
-            Instant expiry = now.plus(policy.expiry(owner));
+            Instant expiry = draftCap != null ? draftCap : now.plus(policy.recordExpiry());
+            if (!expiry.isAfter(now)) {
+                throw missing();
+            }
             jdbc.update("""
                 INSERT INTO deedpoll_ownedstage
                     (id, "ownerKind", "ownerId", subject, "operationId", "originalName", "mimeType", "sizeBytes",
-                     checksum, "createdOn", "expiresOn", state)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Staged')
+                     checksum, "createdOn", "expiresOn", state, field)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'Staged', ?)
                 """, id, owner.kind().name(), owner.id(), owner.subject(), operation,
                 file.originalName(), file.mimeType(),
-                file.size(), checksum, Timestamp.from(now), Timestamp.from(expiry));
+                file.size(), checksum, Timestamp.from(now), Timestamp.from(expiry), fieldName);
             return new Receipt(id, expiry, "Staged");
         });
+    }
+
+    /**
+     * Locks the owner's own live, unsubmitted draft {@code FOR SHARE}, so a delete or a submit (each {@code FOR
+     * UPDATE}) waits for this admission and then sees its stage. Answers the draft's lifetime cap, its creation plus
+     * {@link CitizenDraftService#MAX_LIFETIME_DAYS} days: the latest any save can move its expiry to.
+     */
+    private Instant lockDraft(StageOwner owner) {
+        UUID draft;
+        try {
+            draft = UUID.fromString(owner.id());
+        } catch (IllegalArgumentException notADraftId) {
+            throw missing();
+        }
+        List<Timestamp> cap = jdbc.query("""
+            SELECT created_at + make_interval(days => ?) FROM deedpoll_citizen_application
+             WHERE id = ? AND owner_uid = ? AND expires_at > now() AND submitted_at IS NULL FOR SHARE
+            """, (row, index) -> row.getTimestamp(1), CitizenDraftService.MAX_LIFETIME_DAYS, draft,
+            owner.subject());
+        if (cap.isEmpty()) {
+            throw missing();
+        }
+        return cap.getFirst().toInstant().truncatedTo(ChronoUnit.MILLIS);
+    }
+
+    /** Decision 4's limits, in a fixed order, read under the quota lock so racing admissions cannot pass them. */
+    private void checkDraftLimits(StageOwner owner, String field, int size) {
+        long[] draft = jdbc.queryForObject("""
+            SELECT count(*) FILTER (WHERE s.field = ?), count(*), coalesce(sum(s."sizeBytes"), 0)
+              FROM deedpoll_ownedstage s JOIN deedpoll_stagedpayload p ON p.id = s.id
+             WHERE s."ownerKind" = 'DRAFT' AND s."ownerId" = ?
+            """, (row, index) -> new long[]{row.getLong(1), row.getLong(2), row.getLong(3)}, field, owner.id());
+        if (draft[0] >= StagingPolicy.DRAFT_FIELD_MAX_FILES) {
+            throw new StagingLimitError(StagingRefusal.DOCUMENT_LIMIT_FIELD);
+        }
+        if (draft[1] >= StagingPolicy.DRAFT_MAX_FILES || draft[2] > policy.draftMaxBytes() - size) {
+            throw new StagingLimitError(StagingRefusal.DOCUMENT_LIMIT_DRAFT);
+        }
+        long citizen = jdbc.queryForObject("""
+            SELECT coalesce(sum(s."sizeBytes"), 0) FROM deedpoll_ownedstage s
+              JOIN deedpoll_stagedpayload p ON p.id = s.id WHERE s."ownerKind" = 'DRAFT' AND s.subject = ?
+            """, Long.class, owner.subject());
+        if (citizen > policy.citizenMaxBytes() - size) {
+            throw new StagingLimitError(StagingRefusal.DOCUMENT_LIMIT_CITIZEN);
+        }
+        if (payloads.used(StagedPayloads.Pool.CITIZEN) > policy.draftMaxTotalBytes() - size) {
+            throw new StagingLimitError(StagingRefusal.DOCUMENT_CAPACITY);
+        }
     }
 
     /** A durable draft-to-case assertion must come from the owning application, never an upload request. */
@@ -314,7 +391,8 @@ public class OwnedStaging {
                 row.getString("originalName"), row.getString("mimeType"),
                 row.getInt("sizeBytes"), row.getString("checksum"), row.getTimestamp("expiresOn").toInstant(),
                 row.getString("state"), row.getString("caseId"), row.getString("documentId"),
-                row.getString("documentTypeId")), id, owner.kind().name(), owner.id(), owner.subject());
+                row.getString("documentTypeId"), row.getString("field")),
+            id, owner.kind().name(), owner.id(), owner.subject());
         if (found.isEmpty()) {
             throw missing();
         }

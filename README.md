@@ -695,9 +695,10 @@ add a citizen route or transfer browser uploads. See [the adapter contract](docs
 | `DOCUMENT_STAGING_ENABLED` | `false` | Requires `DOCUMENT_STORE=cdam` and every setting below |
 | `DOCUMENT_STAGING_RECORD_MAX_FILES` | `0` | Positive staged-file count per existing record |
 | `DOCUMENT_STAGING_RECORD_MAX_BYTES` | `0` | Positive retained-byte budget per record |
-| `DOCUMENT_STAGING_DRAFT_MAX_BYTES` | `0` | Positive retained-byte budget per citizen draft |
+| `DOCUMENT_STAGING_DRAFT_MAX_BYTES` | `146800640` | Positive retained-byte budget per citizen draft |
+| `DOCUMENT_STAGING_CITIZEN_MAX_BYTES` | `220200960` | Positive retained-byte budget per citizen across all their drafts; at most the all-citizen total |
+| `DOCUMENT_STAGING_DRAFT_MAX_TOTAL_BYTES` | `2147483648` | Positive retained-byte budget for every citizen's draft files together, outside `DOCUMENT_STAGING_MAX_TOTAL_BYTES` |
 | `DOCUMENT_STAGING_RECORD_EXPIRY` | `0s` | Positive duration from first record admission |
-| `DOCUMENT_STAGING_DRAFT_EXPIRY` | `0s` | Positive duration from first draft admission |
 | `DOCUMENT_STAGING_CLEANUP_INTERVAL_MS` | `0` | Positive fixed delay and initial delay, in milliseconds |
 | `DOCUMENT_STAGING_CLEANUP_ROWS` | `0` | Positive maximum rows per scheduled run |
 | `DOCUMENT_STAGING_CLEANUP_BYTES` | `0` | Per-run byte budget, at least 26,214,400 bytes |

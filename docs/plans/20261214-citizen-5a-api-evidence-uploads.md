@@ -188,13 +188,20 @@ git diff --check
 ## Implementation Steps
 
 ### Task 1: Schema and the staging limits
-- [ ] The migration: the stage's `field` column, the `Queued` state with its CHECKs and trigger moves, the
+- [x] The migration: the stage's `field` column, the `Queued` state with its CHECKs and trigger moves, the
   `deedpoll_citizen_evidence` table with its indexes, and the consent letter document type (decisions 2, 6, 7, 9).
-- [ ] `StagingPolicy` and `StagedPayloads`: per-field, per-draft, per-citizen and all-citizen limits, draft payloads
+- [x] `StagingPolicy` and `StagedPayloads`: per-field, per-draft, per-citizen and all-citizen limits, draft payloads
   outside the shared cap, the draft's 90-day cap as expiry, and start-up validation (decisions 4 and 5).
-- [ ] Tests (Postgres): every limit at its edge and one over; two concurrent uploads that would together pass a limit
+- [x] Tests (Postgres): every limit at its edge and one over; two concurrent uploads that would together pass a limit
   (one refused); a deed preparation still admitted when the citizens' total is full; the trigger allowing exactly the
   new moves and refusing a rewrite of a `Queued` row's case or type; expiry fixed at admission.
+  Done as: V66 (`field`, `Queued`, the trigger's two new moves, `deedpoll_citizen_evidence` with its deletion-fence
+  trigger, and the consent letter type `6f0d2c1e-4b8a-5e37-9a51-3c2d7e8f9b40`). The queue's stage reference cascades
+  rather than restricts, because application deletion's finalisation deletes the case's stages before the case row.
+  `EvidenceField` is the one field-to-type mapping. `OwnedStaging.admit(owner, field, …)` locks the draft `FOR SHARE`,
+  then checks field, draft, citizen and all-citizen limits under the quota lock (`StagingLimitError`/`StagingRefusal`),
+  and fixes `expiresOn` at the draft's `created_at` + 90 days. `StagedPayloads.Pool` keeps draft payloads out of the
+  shared cap. `DOCUMENT_STAGING_DRAFT_EXPIRY` is gone. Tests: `DraftStagingTest`.
 
 ### Task 2: The citizen routes
 - [ ] The three document routes (decision 1), the field check, the content checks and refusal codes (decisions 2 and 3),
