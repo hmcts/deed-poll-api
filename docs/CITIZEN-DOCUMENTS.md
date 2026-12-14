@@ -140,7 +140,9 @@ and is audited as `CITIZEN_EVIDENCE_RETRIED` (`fromState`, `toState`, `outcome`;
 `NeedsAttention` row back to `Waiting`, resetting its attempts and clearing its outcome, **only** when:
 
 - its document row is `Uploaded` or `AttachUncertain`, so only the attach event is sent again; or
-- its stage is still `Queued`, because it was never promoted.
+- its stage is still `Queued`, because it was never promoted; or
+- its document row is `UploadPending` with no upload counted (`storageUploadAttempts` 0): it was promoted, but a
+  failure before the upload claim (a database error, say) used up its tries, and nothing can have reached CDAM.
 
 The single conditional statement repeats those conditions, so a stale read cannot get past them, and two members of
 staff retrying at once make only one move. The answer is 200 `{id, caseId, state, attempts, outcome}`. Anything else

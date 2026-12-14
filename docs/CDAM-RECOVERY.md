@@ -113,8 +113,8 @@ Each `Queued` stage has one `deedpoll_citizen_evidence` row: `Waiting` (due at `
 under a lease), `Attached`, or `NeedsAttention` with a fixed `outcome`. `CitizenEvidenceAttachment` settles a row from its
 document row, as the table in `docs/CITIZEN-DOCUMENTS.md` shows. Investigating `NeedsAttention`:
 
-- `ATTEMPTS_EXHAUSTED` with the document row `Uploaded`/`AttachUncertain`, or with the stage still `Queued`: once the
-  outage is over, `POST /caseworker/citizen-evidence/{id}/retry` (`REPAIR_CCD`) sends the attach alone, or the first
+- `ATTEMPTS_EXHAUSTED` with the document row `Uploaded`/`AttachUncertain` or `UploadPending` with no upload counted,
+  or with the stage still `Queued`: once the outage is over, `POST /caseworker/citizen-evidence/{id}/retry` (`REPAIR_CCD`) sends the attach alone, or the first
   upload. These are the only retryable cases.
 - `STORAGE_FAILED` (`Failed`), `UPLOAD_UNCERTAIN` (`UploadUncertain`, or `UploadPending` with a send counted) and
   `READ_BACK_MISMATCH` (`Attached` with other bytes) are refused by the retry with `NEEDS_INVESTIGATION`. Treat them as

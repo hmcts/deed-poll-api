@@ -565,6 +565,25 @@ class CitizenEvidenceAttachmentTest extends AbstractPostgresContainerTest {
     }
 
     @Test
+    @DisplayName("staff retry: a promoted stage whose upload was never claimed may be retried, and is sent once")
+    void retryPromotedNeverSent() throws Exception {
+        String stage = queued(linkedCase());
+        staging.reserveQueued(stage);
+        assertThat(documentState(stage)).isEqualTo("UploadPending");
+        jdbc.update("UPDATE deedpoll_citizen_evidence SET state = 'NeedsAttention', outcome = 'ATTEMPTS_EXHAUSTED', "
+            + "lease_owner = NULL, lease_expires_at = NULL WHERE stage_id = ?", stage);
+
+        asStaff("caseworker-deedpoll-team-leader");
+        retry(row(stage).get("id").toString()).andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("Waiting"));
+
+        uploadAnswers();
+        assertThat(job.run()).isEqualTo(1);
+        assertThat(stageState(stage)).isEqualTo("Consumed");
+        CDAM.verify(1, postRequestedFor(urlPathEqualTo("/cases/documents")));
+    }
+
+    @Test
     @DisplayName("staff retry: a refused upload or a read-back mismatch needs investigation, and nothing moves")
     void retryRefusedWhenUnsafe() throws Exception {
         String refused = queued(linkedCase());

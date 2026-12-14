@@ -71,7 +71,8 @@ public class CitizenApplicationController {
         description = "Without include: the caller's unsubmitted, unexpired drafts (a new one is refused once 3 "
             + "are open), exactly as before the dashboard. With include=submitted: those drafts and the caller's "
             + "submitted applications (at most 100, newest first), each with a citizen status. An application "
-            + "being deleted, or deleted, is not listed. Ordered by updated_at, or submitted_at for a submitted application, newest first, then id. "
+            + "being deleted, or deleted, is not listed. Ordered by updated_at, or submitted_at for a submitted "
+            + "application, newest first, then id. "
             + "Any other value of include is 400.")
     @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
             description = "The caller's applications, newest first.")

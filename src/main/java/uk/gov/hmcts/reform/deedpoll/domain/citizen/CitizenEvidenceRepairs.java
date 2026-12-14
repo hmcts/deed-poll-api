@@ -25,7 +25,9 @@ import java.util.UUID;
  *
  * <p><strong>Only what cannot send a file twice.</strong> A {@code NeedsAttention} row goes back to {@code Waiting},
  * its attempts reset, only when its document row is {@code Uploaded} or {@code AttachUncertain} (the bytes are in CDAM
- * and the attach event alone is sent again) or its stage was never promoted ({@code Queued}). Anything else, an
+ * and the attach event alone is sent again), its stage was never promoted ({@code Queued}), or it was promoted but its
+ * upload never claimed ({@code UploadPending} with no send counted, so the job's first upload is still due). Anything
+ * else, an
  * uncertain or refused upload or bytes that read back different, is 409 {@code NEEDS_INVESTIGATION}: the CLAUDE.md rule
  * of at most two sends stands, and a person decides from {@code docs/CDAM-RECOVERY.md}.
  *

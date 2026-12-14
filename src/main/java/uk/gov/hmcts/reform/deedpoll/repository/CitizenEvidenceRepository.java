@@ -145,28 +145,34 @@ public class CitizenEvidenceRepository {
 
     /**
      * A queue row as the staff retry sees it (decision 8): its state and outcome, the case, the stage's state and,
-     * once promoted, its document row's storage state. Ids and fixed codes only.
+     * once promoted, its document row's storage state and upload count. Ids and fixed codes only.
      */
     public record Repairable(UUID id, String caseId, String state, int attempts, String outcome, String stageState,
-                             DocumentStorageState documentState) {
-        /** The retry's one rule: the attach alone again, or a stage never promoted. */
+                             DocumentStorageState documentState, int documentUploadAttempts) {
+        /**
+         * The retry's one rule: the attach alone again, a stage never promoted, or a promoted stage whose upload was
+         * never claimed ({@code UploadPending} with no send counted, so nothing can have reached CDAM).
+         */
         public boolean safeToRetry() {
             return stageState.equals("Queued") || documentState == DocumentStorageState.Uploaded
-                || documentState == DocumentStorageState.AttachUncertain;
+                || documentState == DocumentStorageState.AttachUncertain
+                || documentState == DocumentStorageState.UploadPending && documentUploadAttempts == 0;
         }
     }
 
     /** The row with that id on a live, unfenced case, or empty. */
     public Optional<Repairable> findRepairable(UUID id) {
         return jdbc.query("""
-            SELECT q.id, q.case_id, q.state, q.attempts, q.outcome, s.state, doc."storageState"
+            SELECT q.id, q.case_id, q.state, q.attempts, q.outcome, s.state, doc."storageState",
+                   doc."storageUploadAttempts"
               FROM deedpoll_citizen_evidence q
               JOIN deedpoll_ownedstage s ON s.id = q.stage_id
               JOIN deedpoll_deedpoll d ON d.id = q.case_id
               LEFT JOIN deedpoll_supportingdocument doc ON doc.id = s."documentId" AND doc."deedPollId" = q.case_id
              WHERE q.id = ? AND\s""" + DeletionFenceSql.UNFENCED_CASE, (row, index) -> new Repairable(
                 row.getObject(1, UUID.class), row.getString(2), row.getString(3), row.getInt(4), row.getString(5),
-                row.getString(6), row.getString(7) == null ? null : DocumentStorageState.valueOf(row.getString(7))),
+                row.getString(6), row.getString(7) == null ? null : DocumentStorageState.valueOf(row.getString(7)),
+                row.getInt(8)),
             id).stream().findFirst();
     }
 
@@ -185,7 +191,9 @@ public class CitizenEvidenceRepository {
                AND (s.state = 'Queued'
                     OR EXISTS (SELECT 1 FROM deedpoll_supportingdocument doc
                                 WHERE doc.id = s."documentId" AND doc."deedPollId" = q.case_id
-                                  AND doc."storageState" IN ('Uploaded', 'AttachUncertain')))
+                                  AND (doc."storageState" IN ('Uploaded', 'AttachUncertain')
+                                       OR doc."storageState" = 'UploadPending'
+                                          AND doc."storageUploadAttempts" = 0)))
                AND\s""" + DeletionFenceSql.UNFENCED_CASE, id) == 1;
     }
 }
