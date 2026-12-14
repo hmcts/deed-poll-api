@@ -2,9 +2,14 @@ package uk.gov.hmcts.reform.deedpoll.repository;
 
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Repository;
+import uk.gov.hmcts.reform.deedpoll.entity.DeletionFenceSql;
+import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollState;
+import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType;
 
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.time.LocalDateTime;
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
@@ -27,6 +32,54 @@ public class CitizenSubmissionRepository {
 
     /** The payment evidence stored with the submission. */
     public record Payment(String reference, long amountPence, String currency, Instant takenAt, boolean standIn) {
+    }
+
+    /** The most submitted applications one dashboard answer lists (plan 20261214, decision 8). */
+    public static final int MAX_LISTED = 100;
+
+    /**
+     * One of a citizen's submitted applications, with the few case fields its dashboard line is built from. Nothing
+     * else of the case is read. {@code startedAt} is the draft's creation, null once the draft has expired.
+     */
+    public record Listed(UUID draftId, String reference, Instant submittedAt, Instant startedAt, DeedPollState state,
+                         LocalDateTime awaitingConfirmationSince, DeedPollType type, String newForename,
+                         String newMiddleName, String newSurname) {
+
+        @Override
+        public String toString() {
+            return "Listed[draftId=" + draftId + "]";
+        }
+    }
+
+    /**
+     * The owner's submitted applications whose case is live and named by no deletion request (the fence: a pending
+     * deletion hides the application until it is restored, and a deleted case's row has cascaded away). Newest first,
+     * at most {@link #MAX_LISTED}, in one statement.
+     */
+    public List<Listed> listed(String ownerUid) {
+        return jdbc.query("""
+            SELECT s.draft_id, s.reference, s.submitted_at, a.created_at AS started_at, d."state"::text AS state,
+                   d."awaitingConfirmationSince" AS awaiting, d."type"::text AS type, d."newForename",
+                   d."newMiddleName", d."newSurname"
+              FROM deedpoll_citizen_submission s
+              JOIN deedpoll_deedpoll d ON d.id = s.deed_poll_id
+              LEFT JOIN deedpoll_citizen_application a
+                ON a.id = s.draft_id AND a.owner_uid = s.owner_uid AND a.expires_at > now()
+             WHERE s.owner_uid = ? AND %s
+             ORDER BY s.submitted_at DESC, s.draft_id
+             LIMIT ?
+            """.formatted(DeletionFenceSql.UNFENCED_CASE), (rs, i) -> {
+                Timestamp started = rs.getTimestamp("started_at");
+                Timestamp awaiting = rs.getTimestamp("awaiting");
+                String state = rs.getString("state");
+                String type = rs.getString("type");
+                return new Listed(rs.getObject("draft_id", UUID.class), rs.getString("reference"),
+                    rs.getTimestamp("submitted_at").toInstant(), started == null ? null : started.toInstant(),
+                    state == null ? null : DeedPollState.valueOf(state),
+                    awaiting == null ? null : awaiting.toLocalDateTime(),
+                    type == null ? null : DeedPollType.valueOf(type), rs.getString("newForename"),
+                    rs.getString("newMiddleName"), rs.getString("newSurname"));
+            }, ownerUid, MAX_LISTED);
     }
 
     public Optional<Submission> find(UUID draftId, String ownerUid) {

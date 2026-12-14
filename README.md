@@ -442,6 +442,12 @@ under the `CitizenAuthorization` and `ServiceAuthorization` security schemes, ra
 (`docs/RATE-LIMITS.md`) and audited as `CITIZEN_DRAFT_CREATED`, `_DELETED` and `_EXPIRED`, field names only. An ArchUnit rule (`NamespaceSeparationSecurityTest`) is what stops a later plan
 sharing a caseworker DTO into it.
 
+`GET /citizen/applications` is also the citizen's dashboard. Without `include` it answers the unsubmitted, unexpired
+drafts, as it always has; `?include=submitted` adds the caller's submitted applications (at most 100, and a case being
+deleted or deleted is absent), each with a citizen `status` (`CitizenApplicationStatus`, never the office's case state),
+an `action` and the `deletable`/`paid` hints. Any other `include` is 400. See
+[docs/CITIZEN-DASHBOARD.md](docs/CITIZEN-DASHBOARD.md).
+
 A sixth operation, `POST /citizen/applications/{id}/submit`, turns a paid draft into a case and queues one confirmation
 email on its own ledger. Payment is a fail-closed seam (`PaymentGate`); prod
 stays off. Adult applications only: the applicant's own name, a legal representative's, or one made on behalf of an

@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
 import uk.gov.hmcts.reform.deedpoll.api.citizen.dto.ApplicationResponse;
@@ -17,6 +18,8 @@ import uk.gov.hmcts.reform.deedpoll.api.citizen.dto.CreateApplicationRequest;
 import uk.gov.hmcts.reform.deedpoll.api.citizen.dto.SaveApplicationRequest;
 import uk.gov.hmcts.reform.deedpoll.api.citizen.dto.SubmitApplicationResponse;
 import uk.gov.hmcts.reform.deedpoll.auth.CitizenCallers;
+import uk.gov.hmcts.reform.deedpoll.domain.FieldError;
+import uk.gov.hmcts.reform.deedpoll.domain.InvalidInputError;
 import uk.gov.hmcts.reform.deedpoll.domain.NotFoundError;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenDraftService;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.CitizenSubmitService;
@@ -50,10 +53,45 @@ public class CitizenApplicationController {
             request.progress(), request.citizenship()));
     }
 
-    @Operation(operationId = "listCitizenApplications", summary = "The caller's drafts, newest first")
+    /**
+     * The one value {@code include} takes.
+     */
+    static final String INCLUDE_SUBMITTED = "submitted";
+
+    @Operation(operationId = "listCitizenApplications", summary = "The caller's applications, newest first",
+        description = "Without include: the caller's unsubmitted, unexpired drafts (at most 10), exactly as before "
+            + "the dashboard. With include=submitted: those drafts and the caller's submitted applications (at most "
+            + "100, newest first), each with a citizen status. An application being deleted, or deleted, is not "
+            + "listed. Ordered by updated_at, or submitted_at for a submitted application, newest first, then id. "
+            + "Any other value of include is 400.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "200",
+            description = "The caller's applications, newest first.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "400",
+            description = "include is present and is not submitted.")
     @GetMapping
-    public List<ApplicationSummaryResponse> list() {
-        return drafts.list(CitizenCallers.required()).stream().map(ApplicationSummaryResponse::from).toList();
+    public List<ApplicationSummaryResponse> list(
+            @io.swagger.v3.oas.annotations.Parameter(description = "submitted to add the caller's submitted "
+                + "applications; absent for drafts only.",
+                schema = @io.swagger.v3.oas.annotations.media.Schema(type = "string",
+                    allowableValues = {INCLUDE_SUBMITTED}))
+            @RequestParam(required = false) String include) {
+        boolean includeSubmitted = includesSubmitted(include);
+        return drafts.list(CitizenCallers.required(), includeSubmitted).stream()
+            .map(ApplicationSummaryResponse::from).toList();
+    }
+
+    /**
+     * Absent: drafts only, as before the dashboard. {@code submitted}: drafts and submitted. Anything else: 400.
+     */
+    static boolean includesSubmitted(String include) {
+        if (include == null) {
+            return false;
+        }
+        if (INCLUDE_SUBMITTED.equals(include)) {
+            return true;
+        }
+        throw new InvalidInputError("Invalid list request",
+            List.of(new FieldError("include", "include must be submitted, or absent")));
     }
 
     @Operation(operationId = "getCitizenApplication", summary = "One of the caller's drafts")
@@ -70,7 +108,19 @@ public class CitizenApplicationController {
             request.answers(), request.progress(), request.citizenship()));
     }
 
-    @Operation(operationId = "deleteCitizenApplication", summary = "Delete one of the caller's drafts")
+    @Operation(operationId = "deleteCitizenApplication", summary = "Delete one of the caller's drafts",
+        description = "A draft that may hold money is never deleted. An unfinished payment is checked with GOV.UK Pay "
+            + "first; if it was paid, or GOV.UK Pay cannot be asked, the answer is 409 HOLDS_PAYMENT and nothing "
+            + "changes. Only a draft with no payment, or whose payment ended unpaid, is deleted.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "204", description = "The draft was deleted.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "404",
+            description = "Another citizen's, an expired, a submitted or an unknown draft.")
+    @io.swagger.v3.oas.annotations.responses.ApiResponse(responseCode = "409",
+            description = "HOLDS_PAYMENT: the draft has a payment that was taken, may still be taken, or could not "
+                + "be checked with GOV.UK Pay.",
+            content = @io.swagger.v3.oas.annotations.media.Content(
+                schema = @io.swagger.v3.oas.annotations.media.Schema(
+                    implementation = uk.gov.hmcts.reform.deedpoll.api.citizen.dto.DraftError.class)))
     @DeleteMapping("/{id}")
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void delete(@PathVariable String id) {

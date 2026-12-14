@@ -211,6 +211,19 @@ alone or a bearer for another client is 401; another service is 403. No role is 
   `CitizenDraftExpiry` deletes the expired, on by default (`CITIZEN_DRAFT_EXPIRY_ENABLED`). Application deletion
   clears `deed_poll_id`. There are no draft documents: no citizen staging budget is agreed, so Task 4 of
   `docs/plans/20261202-citizen-2a-api-drafts.md` was skipped.
+- **The list is the dashboard, and its default never changes** (plan 20261214; `docs/CITIZEN-DASHBOARD.md`). Without
+  `include`, `GET /citizen/applications` answers exactly the unsubmitted, unexpired drafts it always did (today's web
+  resume opens the newest); `?include=submitted` adds the caller's V62 submissions joined to the **live, unfenced** case
+  (`DeletionFenceSql`), at most 100, so a case being deleted or deleted is absent. Any other `include` is 400. Each item is
+  built field by field (`ApplicationSummaryResponse.from`): no case id, CCD reference, note, referral, Master, document,
+  Gazette, fee or payment data. `status` is `CitizenApplicationStatus`, mapped only in `CitizenStatuses.of` from the
+  stored `state` and `awaitingConfirmationSince` by an exhaustive `switch` with no `default`; never put a caseworker state
+  on the wire, and never rename a member (web branches on them). `deletable` and `paid` are stored-status hints only.
+- **A citizen's delete never removes a draft that holds money.** `CitizenDraftService.delete` refuses a caller
+  transaction, abandons stale claims, refreshes an unfinished payment from GOV.UK Pay once (recorded only when
+  `answeredBy` matches), then locks the draft and deletes `AND NOT HOLDS_MONEY`, re-asked after the lock because a
+  payment claim holds the draft `FOR SHARE`. Still holding money is 409 `HOLDS_PAYMENT`, nothing audited; a failed read
+  or no key refuses too, never a 503 and never a delete. `docs/CITIZEN-PAYMENT.md`.
 - **Rate limits** are `CitizenRateLimitFilter` after the chain's authorisation, the `citizen-draft-read` and
   `citizen-draft-write` buckets (`RateLimitBucket.citizen()`), keyed on the `uid`'s SHA-256 and honouring
   `RATE_LIMIT_MODE`. `RateLimitFilter` stays on `securityFilterChain` only and never matches a citizen route.
@@ -270,7 +283,8 @@ No CFT Fees & Pay and no webhook. `POST /citizen/applications/{id}/payment` star
 - **Nothing from a request reaches GOV.UK Pay**: the reference is random (`DP-` + 20 hex digits), the description is
   fixed, the return URL is `CITIZEN_PAYMENT_RETURN_URL` + `/{draftId}`.
 - **Money taken never loses its draft.** `CitizenApplicationRepository.HOLDS_MONEY` keeps an unsubmitted draft from
-  expiry unless its payment is known to have ended unpaid, and `ExpiredDraftPayments` refreshes up to 25 a run. V65 has
+  expiry, or the citizen's own delete, unless its payment is known to have ended unpaid, and `ExpiredDraftPayments`
+  refreshes up to 25 a run. V65 has
   **no foreign key** to the draft, so a deleted draft leaves its payment rows; never add a cascade.
 - **Never log, audit or put in an error** the key, `nextUrl`, a response body, the `uid` or an email; a payment id only as
   its last four (`GovUkPayment.lastFour`). The one exception is the case's own `feeReference`: once the payment id is
