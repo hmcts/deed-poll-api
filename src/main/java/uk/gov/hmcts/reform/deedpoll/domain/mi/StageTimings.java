@@ -21,6 +21,7 @@ import java.util.EnumMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * How long each K2 step usually takes, for the citizen's dashboard (plan 20261214-citizen-4a, decisions 1 to 3): the
@@ -29,10 +30,12 @@ import java.util.Optional;
  * only the citizen view model reads it, and <strong>nothing publishes the count</strong>, which is the court's
  * throughput; it only decides whether a median means enough to be shown ({@link CitizenTimingProperties}).
  *
- * <p>Cached per pod for an hour, with no lock: concurrent first readers may each compute once. The query runs in its
- * own read-only transaction, bounded by {@link MiStatementTimeout}, so a failure cannot mark a caller's transaction
- * rollback-only. <strong>A failure is never thrown</strong>: it reads as no figures, with one WARN naming the exception
- * class only, and is cached for a minute.
+ * <p>Cached per pod for an hour, with no lock held across the query: concurrent first readers may each compute once,
+ * but once a value (or a failure) is cached only one thread at a time recomputes it, and the others read the expired
+ * value meanwhile, so a slow or timing-out query is not repeated by every request that arrives while it runs. The
+ * query runs in its own read-only transaction, bounded by {@link MiStatementTimeout}, so a failure cannot mark a
+ * caller's transaction rollback-only. <strong>A failure is never thrown</strong>: it reads as no figures, with one
+ * WARN naming the exception class only, and is cached for a minute.
  */
 @Component
 @EnableConfigurationProperties(CitizenTimingProperties.class)
@@ -52,6 +55,7 @@ public class StageTimings {
     private final Clock clock;
 
     private volatile Cached cached;
+    private final AtomicBoolean recomputing = new AtomicBoolean();
 
     @Autowired
     public StageTimings(ManagementInformationRepository repository, MiStatementTimeout timeout,
@@ -91,7 +95,20 @@ public class StageTimings {
         if (current != null && now.isBefore(current.expiresAt())) {
             return current.medians();
         }
-        Cached computed = compute(now);
+        if (current == null) {
+            return store(compute(now));
+        }
+        if (!recomputing.compareAndSet(false, true)) {
+            return current.medians();
+        }
+        try {
+            return store(compute(now));
+        } finally {
+            recomputing.set(false);
+        }
+    }
+
+    private Map<StageInterval, Double> store(Cached computed) {
         cached = computed;
         return computed.medians();
     }
@@ -104,7 +121,7 @@ public class StageTimings {
                 return repository.stageTimings(today.minusDays(WINDOW_DAYS), today);
             });
             Map<StageInterval, Double> medians = new EnumMap<>(StageInterval.class);
-            for (StageTimingRow row : rows == null ? List.<StageTimingRow>of() : rows) {
+            for (StageTimingRow row : rows) {
                 if (row.count() >= minIntervals && row.medianDays() != null) {
                     medians.put(row.interval(), row.medianDays());
                 }

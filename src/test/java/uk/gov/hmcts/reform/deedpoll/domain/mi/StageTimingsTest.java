@@ -5,10 +5,12 @@ import ch.qos.logback.classic.spi.ILoggingEvent;
 import ch.qos.logback.core.read.ListAppender;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InOrder;
 import org.slf4j.LoggerFactory;
 import org.springframework.dao.QueryTimeoutException;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import uk.gov.hmcts.reform.deedpoll.repository.ManagementInformationRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.ManagementInformationRepository.StageTimingRow;
 
@@ -19,6 +21,10 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.util.List;
+import java.util.Optional;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
@@ -56,6 +62,54 @@ class StageTimingsTest {
         order.verify(timeout).apply();
         order.verify(repository).stageTimings(LocalDate.of(2026, 4, 2), LocalDate.of(2026, 7, 1));
         assertThat(timings(20).today()).isEqualTo(LocalDate.of(2026, 7, 1));
+    }
+
+    @Test
+    @DisplayName("computes in a new, read-only, repeatable-read transaction, so it never joins a caller's")
+    void ownTransaction() {
+        when(repository.stageTimings(any(), any())).thenReturn(List.of());
+        PlatformTransactionManager transactions = mock(PlatformTransactionManager.class);
+
+        new StageTimings(repository, timeout, transactions, new CitizenTimingProperties(20), clock)
+            .medianDays(RECEIVED_TO_READY_FOR_MASTER);
+
+        ArgumentCaptor<TransactionDefinition> definition = ArgumentCaptor.forClass(TransactionDefinition.class);
+        verify(transactions).getTransaction(definition.capture());
+        assertThat(definition.getValue().getPropagationBehavior())
+            .isEqualTo(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        assertThat(definition.getValue().isReadOnly()).isTrue();
+        assertThat(definition.getValue().getIsolationLevel())
+            .isEqualTo(TransactionDefinition.ISOLATION_REPEATABLE_READ);
+    }
+
+    @Test
+    @DisplayName("while one thread recomputes an expired value, another reads the expired value without a query")
+    void oneRecomputeAtATime() throws Exception {
+        CountDownLatch querying = new CountDownLatch(1);
+        CountDownLatch release = new CountDownLatch(1);
+        when(repository.stageTimings(any(), any()))
+            .thenReturn(List.of(new StageTimingRow(RECEIVED_TO_READY_FOR_MASTER, 30, 4.0)))
+            .thenAnswer(invocation -> {
+                querying.countDown();
+                assertThat(release.await(10, TimeUnit.SECONDS)).isTrue();
+                return List.of(new StageTimingRow(RECEIVED_TO_READY_FOR_MASTER, 30, 6.0));
+            });
+        StageTimings timings = timings(20);
+        assertThat(timings.medianDays(RECEIVED_TO_READY_FOR_MASTER)).contains(4.0);
+        clock.advance(Duration.ofHours(1));
+
+        CompletableFuture<Optional<Double>> recompute =
+            CompletableFuture.supplyAsync(() -> timings.medianDays(RECEIVED_TO_READY_FOR_MASTER));
+        try {
+            assertThat(querying.await(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(timings.medianDays(RECEIVED_TO_READY_FOR_MASTER)).contains(4.0);
+            verify(repository, times(2)).stageTimings(any(), any());
+        } finally {
+            release.countDown();
+        }
+        assertThat(recompute.get(10, TimeUnit.SECONDS)).contains(6.0);
+        assertThat(timings.medianDays(RECEIVED_TO_READY_FOR_MASTER)).contains(6.0);
+        verify(repository, times(2)).stageTimings(any(), any());
     }
 
     @Test

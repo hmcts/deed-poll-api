@@ -81,8 +81,8 @@ class CitizenNextStepsTest {
         LocalDate received = LocalDate.of(2026, 12, 1);
         LocalDate signature = LocalDate.of(2026, 12, 2);
         Listed listed = listed(DeedPollState.Received, received, signature);
-        assertThat(CitizenNextSteps.startedOn(RECEIVED_TO_READY_FOR_MASTER, listed)).isEqualTo(received);
-        assertThat(CitizenNextSteps.startedOn(SIGNATURE_RECEIVED_TO_ENROLED, listed)).isEqualTo(signature);
+        assertThat(CitizenNextSteps.startedOn(CitizenApplicationStatus.RECEIVED, listed)).isEqualTo(received);
+        assertThat(CitizenNextSteps.startedOn(CitizenApplicationStatus.BEING_ENROLLED, listed)).isEqualTo(signature);
     }
 
     @Test

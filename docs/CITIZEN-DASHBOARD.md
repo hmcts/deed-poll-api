@@ -1,6 +1,6 @@
 # Citizen dashboard (api half)
 
-Plan `docs/plans/20261214-citizen-3a-api-dashboard.md` (Steve, 2026-12-14). A signed-in citizen sees their applications
+Plan `docs/plans/completed/20261214-citizen-3a-api-dashboard.md` (Steve, 2026-12-14). A signed-in citizen sees their applications
 and the status of each on deed-poll-web's "Your applications" page (phase 3b, a web plan). The api computes the whole
 view model, so web decides nothing about status.
 
@@ -123,4 +123,5 @@ before. The full order is in `docs/CITIZEN-PAYMENT.md` ("Money taken never loses
 ## Deploy order
 
 This api first. The default list is unchanged apart from the added properties, so today's web resume keeps working.
-Web's dashboard (phase 3b) follows, and is the first caller of `include=submitted`.
+Web's dashboard (phase 3b) follows, and is the first caller of `include=submitted`. `next_step` (phase 4a) is an added,
+nullable property, so it too deploys before web's phase 4b, which shows it.

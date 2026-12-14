@@ -13,6 +13,7 @@ import org.springframework.test.context.ActiveProfiles;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import uk.gov.hmcts.reform.deedpoll.auth.StubIdam;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.StandInPaymentGate;
 import uk.gov.hmcts.reform.deedpoll.domain.citizen.StandInPayments;
@@ -22,6 +23,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.mi.StageTimings;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -29,6 +31,7 @@ import java.util.Set;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.doAnswer;
 import static org.mockito.Mockito.doReturn;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
@@ -433,6 +436,23 @@ class CitizenDashboardListTest extends CitizenSubmitTestBase {
         UUID noFigure = UUID.randomUUID();
         stepDates(submittedCase(noFigure, uid, "Adult", "Received", "KBDP-N4", Instant.now()), TODAY, null);
         assertThat(line(list(SUBMITTED), noFigure)).containsEntry("next_step", null);
+    }
+
+    @Test
+    @DisplayName("the figures are asked for after the list's snapshot has ended, never inside a transaction")
+    void figuresOutsideTheSnapshot() throws Exception {
+        List<Boolean> inTransaction = new ArrayList<>();
+        doReturn(TODAY).when(timings).today();
+        doAnswer(invocation -> {
+            inTransaction.add(TransactionSynchronizationManager.isActualTransactionActive());
+            return Optional.of(4.5);
+        }).when(timings).medianDays(StageInterval.RECEIVED_TO_READY_FOR_MASTER);
+        UUID received = UUID.randomUUID();
+        stepDates(submittedCase(received, uid, "Adult", "Received", "KBDP-X1", Instant.now()), TODAY, null);
+
+        assertThat(line(list(SUBMITTED), received)).containsEntry("next_step",
+            Map.of("usual_days", 5, "longer_than_usual", false));
+        assertThat(inTransaction).isNotEmpty().containsOnly(false);
     }
 
     @Test

@@ -23,7 +23,7 @@ import java.util.Optional;
  *   <tr><td>everything else, every draft</td><td>none</td><td>-</td></tr>
  * </table>
  *
- * <p>Both switches have no {@code default}, so a new {@link CitizenApplicationStatus} or {@link StageInterval} fails to
+ * <p>Both switches are over the status and have no {@code default}, so a new {@link CitizenApplicationStatus} fails to
  * compile until somebody classifies it; {@code CitizenNextStepsTest} walks every {@link DeedPollState}.
  */
 public final class CitizenNextSteps {
@@ -43,13 +43,14 @@ public final class CitizenNextSteps {
     }
 
     /**
-     * The day the citizen's step started, for an interval {@link #intervalFor} can answer; otherwise null.
+     * The day the citizen's step started, for a status {@link #intervalFor} gives an interval; otherwise null.
      */
-    static LocalDate startedOn(StageInterval interval, Listed submitted) {
-        return switch (interval) {
-            case RECEIVED_TO_READY_FOR_MASTER -> submitted.dateReceived();
-            case SIGNATURE_RECEIVED_TO_ENROLED -> submitted.signatureReceivedDate();
-            case READY_TO_REFERRED, REFERRED_TO_DECISION, SIGNATURE_REQUESTED_TO_RECEIVED -> null;
+    static LocalDate startedOn(CitizenApplicationStatus status, Listed submitted) {
+        return switch (status) {
+            case RECEIVED -> submitted.dateReceived();
+            case BEING_ENROLLED -> submitted.signatureReceivedDate();
+            case IN_PROGRESS, CONFIRMATION_NEEDED, MORE_INFORMATION_NEEDED, BEING_CONSIDERED, SIGNATURE_NEEDED,
+                 ENROLLED, RETURNED -> null;
         };
     }
 
@@ -63,7 +64,7 @@ public final class CitizenNextSteps {
         if (interval.isEmpty()) {
             return null;
         }
-        LocalDate started = startedOn(interval.get(), submitted);
+        LocalDate started = startedOn(status, submitted);
         if (started == null) {
             return null;
         }

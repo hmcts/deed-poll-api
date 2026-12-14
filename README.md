@@ -445,7 +445,9 @@ sharing a caseworker DTO into it.
 `GET /citizen/applications` is also the citizen's dashboard. Without `include` it answers the unsubmitted, unexpired
 drafts, as it always has; `?include=submitted` adds the caller's submitted applications (at most 100, and a case being
 deleted or deleted is absent), each with a citizen `status` (`CitizenApplicationStatus`, never the office's case state),
-an `action` and the `deletable`/`paid` hints. Any other `include` is 400. See
+an `action`, the `deletable`/`paid` hints and `next_step`: null, or `{usual_days, longer_than_usual}` for a `RECEIVED`
+(state `Received`) or `BEING_ENROLLED` application, how long that step usually takes from the staff figures' 90-day
+median, never a count or a date. Any other `include` is 400. See
 [docs/CITIZEN-DASHBOARD.md](docs/CITIZEN-DASHBOARD.md).
 
 A sixth operation, `POST /citizen/applications/{id}/submit`, turns a paid draft into a case and queues one confirmation
@@ -559,6 +561,7 @@ An outage leaves records `Pending` and retrying for about 8.5 hours before `Need
 | `GOVUK_PAY_URL` | `https://publicapi.payments.service.gov.uk` | GOV.UK Pay's public API, the same for sandbox and live |
 | `CITIZEN_PAYMENT_RETURN_URL` | empty (the chart sets deed-poll-web's `/payment-return` outside prod) | where GOV.UK Pay sends the citizen back, with `/{draftId}` appended; empty refuses every start |
 | `GOVUK_PAY_CONNECT_TIMEOUT` / `GOVUK_PAY_READ_TIMEOUT` | `PT5S` / `PT10S` | bounded at start-up to 1–10 s and 1–30 s |
+| `CITIZEN_TIMING_MIN_INTERVALS` | `20` | the fewest intervals that must have ended in the last 90 days before the citizen dashboard shows a step's usual length (`next_step`); 1 to 10000, or start-up fails |
 | `CITIZEN_CONFIRMATION_DRAIN_ENABLED` / `CITIZEN_CONFIRMATION_DRAIN_INTERVAL` | `true` / `PT1M` | the timer that sends the citizen submit confirmations (off in the Jenkins preview) |
 | `REFERENCE_SERIAL_FLOOR` | `50001` (the chart sets `50001` everywhere) | the first serial of each year this service allocates, and the lowest it ever allocates, so its references never duplicate the Power App's, which start at 00001. 1 to 99999, or the service refuses to start. Allocation is one upsert, `GREATEST(lastSerial + 1, floor)`, so an existing year's row below the floor moves straight to it; a serial past 99999 is refused with 409 and nothing written |
 | `DEED_POLL_SYSTEM_TOKEN_MAX_AGE` | `PT30M` | the longest the system user's token is reused (it is refreshed a minute before IDAM's `expires_in` anyway); `PT0S` asks IDAM on every call |
@@ -1007,7 +1010,7 @@ upload and the Gazette routes. `RATE_LIMIT_MODE` (`off`/`observe`/`enforce`, def
 those budgets. Three limits enforce whatever the mode (as does the conversion permit under Document previews,
 above): the per-pod in-flight upload cap (`RATE_LIMIT_UPLOAD_IN_FLIGHT`), the daily per-case, per-template
 email cap (`EMAIL_MAX_PER_CASE_PER_TEMPLATE_PER_DAY`, default 3; a fourth distinct-key send is a `409`, a replayed key is still `200`) and the case list statement
-timeout (`LIST_STATEMENT_TIMEOUT`), and management information's (`MI_STATEMENT_TIMEOUT`, 10 s). See [docs/RATE-LIMITS.md](docs/RATE-LIMITS.md).
+timeout (`LIST_STATEMENT_TIMEOUT`), and management information's (`MI_STATEMENT_TIMEOUT`, 10 s, which also bounds the citizen dashboard's internal step-timing query). See [docs/RATE-LIMITS.md](docs/RATE-LIMITS.md).
 
 ### The audit trail
 

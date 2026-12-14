@@ -52,7 +52,7 @@ api/judicial/{controller,dto}     the judicial surface — 8 operations, keyed o
 api/citizen/{controller,dto}      the citizen's draft applications (8 operations under /citizen/applications: five draft ones, submit, and
                                   POST/GET …/{id}/payment), for
                                   deed-poll-web only, behind citizenFilterChain (S2S plus the citizen's own bearer)
-domain/citizen                    CitizenCaller (the uid), the draft service and schemas, CitizenDraftExpiry, CitizenSubmitService, CitizenApplicationMapper, the PaymentGate seam (PaymentGateChoice, GovUkPayPaymentGate), CitizenPaymentService, CitizenConfirmation*, the dashboard's CitizenApplications/CitizenStatuses — NOT a port
+domain/citizen                    CitizenCaller (the uid), the draft service and schemas, CitizenDraftExpiry, CitizenSubmitService, CitizenApplicationMapper, the PaymentGate seam (PaymentGateChoice, GovUkPayPaymentGate), CitizenPaymentService, CitizenConfirmation*, the dashboard's CitizenApplications/CitizenStatuses/CitizenNextSteps — NOT a port
 govukpay/                         the GOV.UK Pay public API client (create and get a payment): key, URL, return URL and bounded
                                   timeouts in GovUkPayProperties — NOT a port
 api/caller/{controller,dto}       GET /me, the caller's own areas and capabilities — outside both staff areas,

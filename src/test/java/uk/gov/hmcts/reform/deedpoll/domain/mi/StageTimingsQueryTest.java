@@ -16,7 +16,9 @@ import java.time.Instant;
 import java.time.LocalDate;
 import java.time.ZoneOffset;
 import java.util.ArrayList;
+import java.util.EnumMap;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.within;
@@ -86,6 +88,30 @@ class StageTimingsQueryTest extends AbstractPostgresContainerTest {
                 assertThat(row.count()).isZero();
                 assertThat(row.medianDays()).isNull();
             });
+        });
+    }
+
+    @Test
+    @DisplayName("each interval is its own row, with its own count and median, from one case or several")
+    void intervalsKeptApart() {
+        rolledBack(() -> {
+            MiFixtures fixtures = new MiFixtures(jdbc);
+            // One case with both steps in the window: received to ready 2 days, signature to enrolled 10.
+            fixtures.newCase().received(at(2192, 4, 1)).ready(at(2192, 4, 3))
+                .signatureReceived(at(2192, 4, 10)).enroled(at(2192, 4, 20)).insert();
+            // Enrolment only: 4 and 6 days.
+            fixtures.newCase().signatureReceived(at(2192, 5, 1)).enroled(at(2192, 5, 5)).insert();
+            fixtures.newCase().signatureReceived(at(2192, 5, 1)).enroled(at(2192, 5, 7)).insert();
+
+            Map<StageInterval, StageTimingRow> rows = new EnumMap<>(StageInterval.class);
+            repository.stageTimings(FROM, TO).forEach(row -> rows.put(row.interval(), row));
+
+            assertThat(rows.get(RECEIVED_TO_READY_FOR_MASTER).count()).isEqualTo(1);
+            assertThat(rows.get(RECEIVED_TO_READY_FOR_MASTER).medianDays()).isCloseTo(2.0, within(1e-9));
+            // {4, 6, 10}: 6.
+            assertThat(rows.get(StageInterval.SIGNATURE_RECEIVED_TO_ENROLED).count()).isEqualTo(3);
+            assertThat(rows.get(StageInterval.SIGNATURE_RECEIVED_TO_ENROLED).medianDays())
+                .isCloseTo(6.0, within(1e-9));
         });
     }
 
