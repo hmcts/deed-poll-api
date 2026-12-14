@@ -52,7 +52,7 @@ api/judicial/{controller,dto}     the judicial surface — 8 operations, keyed o
 api/citizen/{controller,dto}      the citizen's draft applications (8 operations under /citizen/applications: five draft ones, submit, and
                                   POST/GET …/{id}/payment), for
                                   deed-poll-web only, behind citizenFilterChain (S2S plus the citizen's own bearer)
-domain/citizen                    CitizenCaller (the uid), the draft service and schemas, CitizenDraftExpiry, CitizenSubmitService, CitizenApplicationMapper, the PaymentGate seam (PaymentGateChoice, GovUkPayPaymentGate), CitizenPaymentService, CitizenConfirmation*, the dashboard's CitizenApplications/CitizenStatuses — NOT a port
+domain/citizen                    CitizenCaller (the uid), the draft service and schemas, CitizenDraftExpiry, CitizenSubmitService, CitizenApplicationMapper, CitizenApplicationCheck (the mapping and completeness check submit and payment start share), the PaymentGate seam (PaymentGateChoice, GovUkPayPaymentGate), CitizenPaymentService, CitizenConfirmation* — NOT a port
 govukpay/                         the GOV.UK Pay public API client (create and get a payment): key, URL, return URL and bounded
                                   timeouts in GovUkPayProperties — NOT a port
 api/caller/{controller,dto}       GET /me, the caller's own areas and capabilities — outside both staff areas,
@@ -259,6 +259,10 @@ transaction, and never change the answer.
 - **The confirmation is not an `EmailTemplate`** and is not in `deedpoll_notification`: it has its own ledger
   (`deedpoll_citizen_confirmation`), is skipped while its template is unprovisioned, and writes no case note.
 - The journey-to-column table is `docs/CITIZEN-ANSWER-MAPPING.md`, pinned to the vendored journey field list.
+- **Three adult `/ajyourself` branches are accepted** (plan 20261213, Steve 2026-12-13): own name, a legal
+  representative, and on behalf of an adult who cannot complete the form. The two latter require the
+  `legalrepresentative_*` answers, written to the existing `representative*` columns (no migration, no branch column);
+  own name refuses them. The submitter's email is still `applicantEmail` and gets the confirmation. Minors stay refused.
 
 ### Citizen payment is GOV.UK Pay direct, polled (plan 20261208; `docs/CITIZEN-PAYMENT.md`)
 
@@ -267,6 +271,9 @@ No CFT Fees & Pay and no webhook. `POST /citizen/applications/{id}/payment` star
 - **The fee is the Delivery Manager's `feeAmountPence`** (V64, 1–100,000 pence, NULL until set: start is a 503 and nothing
   reaches GOV.UK Pay). **It is frozen onto each payment** (V65's `amount_pence`) and the gate compares GOV.UK Pay's
   amount with that, never with the current setting.
+- **Start refuses a draft submit would refuse** (`CitizenApplicationCheck`, shared with submit): submit's 400, only on
+  the path that would create a payment, before any claim or GOV.UK Pay call. An in-progress or paid draft is answered
+  as before, whatever its answers, so its return route still reaches submit.
 - **The gate asks GOV.UK Pay at submit**: the stored id and the stored reference, `success`, the frozen amount. The stored
   `status` is a convenience and is never evidence. A 404 from GOV.UK Pay is 503, not "unpaid" (the key changed). At most one
   read retry, only on no answer or a 5xx.

@@ -4,6 +4,19 @@ Plan `docs/plans/completed/20261207-citizen-submit-and-confirmation.md` (Steve, 
 application, pay, submit, and the application is confirmed and in the admin queue. A case is never created unpaid, so
 `docs/plans/unpaid-online-applications.md`'s lifecycle does not apply to this route.
 
+## Which applications are accepted
+
+Adult applications only: the minor journey is refused at `journeytype_radios_1` until phase 2. Of an adult's three
+`/ajyourself` answers, all three are accepted (plan `docs/plans/20261213-citizen-representative-branches.md`, Steve,
+2026-12-13): the applicant changing their own name, a legal representative changing a client's name, and somebody
+completing the form on behalf of an adult who cannot. On the two latter branches the "Your details" answers
+(`legalrepresentative_*`) are required and become the case's `representativeName`, `representativeEmail` and
+representative address columns; on the own-name branch they are refused. Everything else is the same on every branch:
+the applicant columns hold the person whose name changes, `submittersemailaddress_email_1` is still the case's
+`applicantEmail` and receives the confirmation (the submitter, who on the two latter branches is the representative or
+helper), and the fee is the same. No column records which branch an application came from. The on-behalf consent letter
+is accepted and not stored, as supporting documents are. The rules are in `docs/CITIZEN-ANSWER-MAPPING.md`.
+
 ## The order of `POST /citizen/applications/{id}/submit`
 
 1. Load the draft, owner-scoped, `FOR UPDATE`. Another citizen's, an expired and an unknown draft are one 404.
@@ -11,7 +24,9 @@ application, pay, submit, and the application is confirmed and in the admin queu
 3. Creation switch (`CASE_CREATION_ENABLED`; off in prod): 503, before a reference is allocated or a payment is asked
    about. `DeedPollService`'s own refusal is mapped to the same 503.
 4. Map the answers (`docs/CITIZEN-ANSWER-MAPPING.md`), check the correspondence email and the existing submission
-   completeness rules: 400 naming fields only, before any payment is verified and before anything is written.
+   completeness rules: 400 naming fields only, before any payment is verified and before anything is written. This is
+   `CitizenApplicationCheck`, the same check payment start runs before creating a payment, so a draft that reaches here
+   paid normally maps; it can still refuse if the draft changed after payment.
 5. `PaymentGate.verify(uid, draftId)`. A refusal is 402 (no acceptable payment), 409 (`PAYMENT_ALREADY_USED`) or 503 (gate not onboarded, or GOV.UK Pay could not be asked: unreachable, a non-2xx including 404, or an unreadable body), as decision 11 states; a request never carries evidence.
 6. One transaction: the case (`DeedPollService.createDeedPoll`, so it gets a reference, with its Fee reference set to the
    verified payment's GOV.UK Pay payment ID; see below), `deedpoll_citizen_submission`
@@ -101,7 +116,7 @@ A timer drains the ledger: `CITIZEN_CONFIRMATION_DRAIN_ENABLED` (default true, o
 
 Pay before submitting (today web submits, then asks for the fee, then pays, against the mock), start and read the
 payment through the api as `docs/CITIZEN-PAYMENT.md` describes, apply the same completeness check before sending the
-citizen to pay, and handle 400 (fields), 402 (no acceptable payment), 404 (unknown, expired or another citizen's draft), 409 `PAYMENT_ALREADY_USED`, and 503 (creation off, gate not onboarded, or GOV.UK Pay could not be asked). A replay answers 200.
+citizen to pay (payment start now refuses an incomplete draft with the same 400, `docs/CITIZEN-PAYMENT.md`), and handle 400 (fields), 402 (no acceptable payment), 404 (unknown, expired or another citizen's draft), 409 `PAYMENT_ALREADY_USED`, and 503 (creation off, gate not onboarded, or GOV.UK Pay could not be asked). A replay answers 200.
 
 ## Still needed outside this repo
 

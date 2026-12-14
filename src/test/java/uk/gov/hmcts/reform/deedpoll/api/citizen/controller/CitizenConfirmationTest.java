@@ -1,11 +1,14 @@
 package uk.gov.hmcts.reform.deedpoll.api.citizen.controller;
 
 import com.fasterxml.jackson.databind.JsonNode;
+import com.fasterxml.jackson.databind.node.ObjectNode;
 import com.jayway.jsonpath.JsonPath;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -112,6 +115,30 @@ class CitizenConfirmationTest extends CitizenSubmitTestBase {
         assertThat(body.path("personalisation").size()).isEqualTo(2);
         assertThat(body.path("reference").asText())
             .isEqualTo(jdbc.queryForObject("SELECT id::text FROM deedpoll_citizen_confirmation", String.class));
+    }
+
+    @ParameterizedTest(name = "{0}")
+    @ValueSource(strings = {"No, I am a legal representative changing a client's name",
+        "No, I am completing this form on behalf of someone else, who is unable to complete the form"})
+    @DisplayName("a represented submit sends its one confirmation to the submitter, not the representative")
+    void representedGoesToTheSubmitter(String branch) throws Exception {
+        ObjectNode answers = completeAnswers();
+        answers.put("ajyourself_radios_1", branch);
+        answers.put("legalrepresentative_text_1", "Priya Shah");
+        answers.put("legalrepresentative_email_1", "p.shah@example.com");
+        ObjectNode address = answers.putObject("legalrepresentative_address_1");
+        address.put("address_line_one", "1 Chambers Lane");
+        address.put("city", "London");
+        address.put("postcode", "EC4A 1AA");
+        address.put("country", "England");
+        UUID draft = createDraft(answers);
+        pay(draft, "stand-in-0104");
+
+        submit(draft, 201);
+
+        assertThat(NOTIFY.emailRequests()).hasSize(1);
+        JsonNode body = JSON.readTree(NOTIFY.emailRequests().getFirst().getBodyAsString());
+        assertThat(body.path("email_address").asText()).isEqualTo("a.okonkwo@example.com");
     }
 
     @Test

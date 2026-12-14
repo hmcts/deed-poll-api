@@ -19,6 +19,7 @@ import java.nio.file.Path;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -170,13 +171,143 @@ class CitizenApplicationMapperTest {
         ObjectNode minor = answers();
         minor.put("journeytype_radios_1", "Minor");
         assertThat(refusedFields(minor, null)).containsExactly("journeytype_radios_1");
-        ObjectNode rep = answers();
-        rep.put("ajyourself_radios_1", "No, I am a legal representative changing a client's name");
-        assertThat(refusedFields(rep, null)).containsExactly("ajyourself_radios_1");
+        ObjectNode other = answers();
+        other.put("ajyourself_radios_1", "No, I am somebody else");
+        assertThat(refusedFields(other, null)).containsExactly("ajyourself_radios_1");
         ObjectNode status = answers();
         status.put("ajcurrentstatus_radios_1", "Engaged");
         assertThat(refusedFields(status, null)).containsExactly("ajcurrentstatus_radios_1");
         assertThat(refusedFields(answers(), citizenship("Section 99"))).containsExactly("citizenship.section");
+    }
+
+    private static ObjectNode representedAnswers(String branch) {
+        ObjectNode node = answers();
+        node.put("ajyourself_radios_1", branch);
+        node.put("legalrepresentative_text_1", " Priya Shah ");
+        node.put("legalrepresentative_email_1", " p.shah@example.com ");
+        ObjectNode address = node.putObject("legalrepresentative_address_1");
+        address.put("address_line_one", "1 Chambers Lane");
+        address.put("address_line_two", "Floor 2");
+        address.put("city", "London");
+        address.put("county", "");
+        address.put("postcode", "EC4A 1AA");
+        address.put("country", "Ireland");
+        return node;
+    }
+
+    private static final List<String> REPRESENTED = List.of(
+        CitizenApplicationMapper.LEGAL_REPRESENTATIVE, CitizenApplicationMapper.ON_BEHALF);
+
+    @Test
+    void mapsBothRepresentedBranchesToTheRepresentativeColumnsAndLeavesTheApplicantAlone() {
+        DeedPollPatch own = CitizenApplicationMapper.toPatch(answers(), null, RECEIVED);
+        for (String branch : REPRESENTED) {
+            ObjectNode a = representedAnswers(branch);
+            a.putArray("consentlettertolodgeonbehalfofanadult_multiupload_1").add("letter.pdf");
+            DeedPollPatch patch = CitizenApplicationMapper.toPatch(a, null, RECEIVED);
+
+            assertThat(patch.get("representativeName")).isEqualTo("Priya Shah");
+            assertThat(patch.get("representativeEmail")).isEqualTo("p.shah@example.com");
+            assertThat(patch.get("representativeAddress1")).isEqualTo("1 Chambers Lane");
+            assertThat(patch.get("representativeAddress2")).isEqualTo("Floor 2, Ireland");
+            assertThat(patch.get("representativeTownCity")).isEqualTo("London");
+            assertThat(patch.get("representativePostcode")).isEqualTo("EC4A 1AA");
+            for (String column : List.of("newForename", "oldSurname", "applicantAddress1", "applicantAddress2",
+                "applicantTownCity", "applicantPostcode", "applicantEmail", "applicantTelephone", "maritalStatus",
+                "nationality", "type")) {
+                assertThat(patch.get(column)).as(column).isEqualTo(own.get(column));
+            }
+            assertThat(patch.has("representativeTelephone")).isFalse();
+            assertThat(patch.has("representativeCompany")).isFalse();
+        }
+    }
+
+    @Test
+    void theOwnNameBranchWritesNoRepresentativeColumn() {
+        DeedPollPatch patch = CitizenApplicationMapper.toPatch(answers(), null, RECEIVED);
+        for (String column : List.of("representativeName", "representativeEmail", "representativeAddress1",
+            "representativeAddress2", "representativeTownCity", "representativePostcode")) {
+            assertThat(patch.has(column)).as(column).isFalse();
+        }
+    }
+
+    @Test
+    void refusesEachMissingYourDetailsAnswerOnBothRepresentedBranches() {
+        for (String branch : REPRESENTED) {
+            for (String field : List.of("legalrepresentative_text_1", "legalrepresentative_email_1",
+                "legalrepresentative_address_1")) {
+                ObjectNode a = representedAnswers(branch);
+                a.remove(field);
+                assertThat(refusedFields(a, null)).as(field).containsExactly(field);
+                ObjectNode blank = representedAnswers(branch);
+                blank.put(field, " ");
+                assertThat(refusedFields(blank, null)).as(field + " blank").containsExactly(field);
+            }
+        }
+    }
+
+    @Test
+    void refusesAnOverlongOrMalformedYourDetailsAnswer() {
+        for (String branch : REPRESENTED) {
+            ObjectNode name = representedAnswers(branch);
+            name.put("legalrepresentative_text_1", "x".repeat(101));
+            assertThat(refusedFields(name, null)).containsExactly("legalrepresentative_text_1");
+            ObjectNode longestName = representedAnswers(branch);
+            longestName.put("legalrepresentative_text_1", "x".repeat(100));
+            assertThat(CitizenApplicationMapper.toPatch(longestName, null, RECEIVED).get("representativeName"))
+                .isEqualTo("x".repeat(100));
+            for (String email : List.of("not-an-email", "a@b", "a@b.com, c@d.com",
+                "a@" + "x".repeat(260) + ".com")) {
+                ObjectNode a = representedAnswers(branch);
+                a.put("legalrepresentative_email_1", email);
+                assertThat(refusedFields(a, null)).as("length " + email.length())
+                    .containsExactly("legalrepresentative_email_1");
+            }
+            ObjectNode city = representedAnswers(branch);
+            ((ObjectNode) city.get("legalrepresentative_address_1")).put("city", "x".repeat(101));
+            assertThat(refusedFields(city, null)).containsExactly("legalrepresentative_address_1");
+            ObjectNode postcode = representedAnswers(branch);
+            ((ObjectNode) postcode.get("legalrepresentative_address_1")).put("postcode", "x".repeat(11));
+            assertThat(refusedFields(postcode, null)).containsExactly("legalrepresentative_address_1");
+            ObjectNode incomplete = representedAnswers(branch);
+            ((ObjectNode) incomplete.get("legalrepresentative_address_1")).remove("country");
+            assertThat(refusedFields(incomplete, null)).containsExactly("legalrepresentative_address_1");
+        }
+    }
+
+    @Test
+    void refusesARepresentativeAnswerOnAnOwnNameDraft() {
+        ObjectNode represented = representedAnswers(CitizenApplicationMapper.LEGAL_REPRESENTATIVE);
+        for (String field : List.of("legalrepresentative_text_1", "legalrepresentative_email_1",
+            "legalrepresentative_address_1")) {
+            ObjectNode a = answers();
+            a.set(field, represented.get(field));
+            assertThat(refusedFields(a, null)).as(field).containsExactly(field);
+        }
+    }
+
+    @Test
+    void theConsentLetterIsAcceptedOnAnyBranchAndStoresNothing() {
+        ObjectNode a = answers();
+        a.putArray("consentlettertolodgeonbehalfofanadult_multiupload_1").add("letter.pdf");
+        DeedPollPatch withLetter = CitizenApplicationMapper.toPatch(a, null, RECEIVED);
+        DeedPollPatch without = CitizenApplicationMapper.toPatch(answers(), null, RECEIVED);
+        assertThat(withLetter.values()).isEqualTo(without.values());
+        assertThat(CitizenAnswerMapping.entries().get("consentlettertolodgeonbehalfofanadult_multiupload_1")
+            .stored()).isFalse();
+    }
+
+    @Test
+    void representativeColumnsAreReportedUnderTheirJourneyField() {
+        Map<String, String> expected = Map.of(
+            "representativeName", "legalrepresentative_text_1",
+            "representativeEmail", "legalrepresentative_email_1",
+            "representativeAddress1", "legalrepresentative_address_1",
+            "representativeAddress2", "legalrepresentative_address_1",
+            "representativeTownCity", "legalrepresentative_address_1",
+            "representativePostcode", "legalrepresentative_address_1");
+        expected.forEach((column, field) ->
+            assertThat(CitizenApplicationMapper.journeyField(column)).as(column).isEqualTo(field));
     }
 
     @Test

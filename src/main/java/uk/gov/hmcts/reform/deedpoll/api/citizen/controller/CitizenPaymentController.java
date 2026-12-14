@@ -40,12 +40,18 @@ public class CitizenPaymentController {
             + "whose payment is still in progress answers 200 with that payment's nextUrl and creates nothing; a "
             + "paid one answers 200 with state success and no nextUrl. Only a payment GOV.UK Pay reports failed, "
             + "cancelled or expired is replaced. GOV.UK Pay returns the citizen to deed-poll-web's return page for "
-            + "the draft. 404: not the caller's draft, or unknown. 503: no fee is set, payments are not configured "
+            + "the draft. 400: the draft would be refused at submit, so no payment is created; the errors name "
+            + "journey fields only, as submit's 400 does. A draft already paid, or with a payment in progress, is "
+            + "answered as above whatever its answers now say. 404: not the caller's draft, or unknown. 503: no fee "
+            + "is set, payments are not configured "
             + "in this environment, GOV.UK Pay could not be reached, or another start for the draft is in flight.")
     @ApiResponses({
         @ApiResponse(responseCode = "201", description = "A payment was created; send the citizen to nextUrl."),
         @ApiResponse(responseCode = "200", description = "The draft's existing payment: in progress (with nextUrl "
             + "while it can still be paid) or already paid (state success); nothing created."),
+        @ApiResponse(responseCode = "400", description = "The application is incomplete or invalid, so no payment "
+            + "was created; the errors name journey fields only.",
+            content = @Content(schema = @Schema(implementation = ApiError.class))),
         @ApiResponse(responseCode = "404", description = "Another citizen's, an expired, a submitted or an unknown "
             + "draft.", content = @Content(schema = @Schema(implementation = ApiError.class))),
         @ApiResponse(responseCode = "503", description = "Payments cannot be taken now; nothing was charged.",
