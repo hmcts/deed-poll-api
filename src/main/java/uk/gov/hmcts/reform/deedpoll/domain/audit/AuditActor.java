@@ -30,6 +30,16 @@ public record AuditActor(String id, String name, boolean service) {
         return new AuditActor(user.userId(), user.name(), false);
     }
 
+    /** The name every citizen is recorded under: the trail keeps no citizen's name. */
+    public static final String CITIZEN_NAME = "Citizen";
+
+    /**
+     * A citizen's own write: their IDAM {@code uid} and no name.
+     */
+    public static AuditActor citizen(String uid) {
+        return new AuditActor(uid, CITIZEN_NAME, false);
+    }
+
     /** The service acting on its own behalf -- only for a write that no user initiated. */
     public static AuditActor system() {
         return new AuditActor(null, CurrentUser.SERVICE_ACCOUNT_NAME, true);

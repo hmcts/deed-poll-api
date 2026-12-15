@@ -125,6 +125,54 @@ web:
         memory: 1Gi
 ```
 
+### Citizen submit settings
+
+`CITIZEN_PAYMENT_STAND_IN` is false in every environment (Steve, 2026-12-09). The stand-in is for tests and local runs,
+and it beats a GOV.UK Pay key, so AAT, the previews, demo and ithc all use the sandbox key, which must be in each of
+`deed-poll-aat`, `-demo` and `-ithc` as `govuk-pay-api-key` before this chart version deploys there. `CASE_CREATION_ENABLED` is off in prod, which also refuses submits.
+`NOTIFY_TEMPLATE_CITIZEN_CONFIRMATION` is set outside prod from chart 0.0.45; prod stays `DEED_POLL_PLACEHOLDER` until its
+template exists, and its confirmations are skipped. `CITIZEN_CONFIRMATION_DRAIN_ENABLED` (default true, off in preview) and `CITIZEN_CONFIRMATION_DRAIN_INTERVAL` (`PT1M`) drive the confirmation timer. Migrations V62 and V63 add the submission and confirmation tables. See `docs/CITIZEN-SUBMIT.md`.
+
+### Citizen dashboard timing
+
+`CITIZEN_TIMING_MIN_INTERVALS` (`deedpoll.citizen.timing.min-intervals`, default 20, 1 to 10000) is the fewest intervals
+that must have ended in the last 90 days before the citizen dashboard shows a step's usual length
+(`docs/CITIZEN-DASHBOARD.md`). Start-up fails outside that range. The chart does not set it, so every environment uses
+the default. Set it per environment in flux only if the business asks for a different threshold. No migration and no
+secret.
+
+### GOV.UK Pay settings
+
+The citizen's fee is taken through GOV.UK Pay directly (`docs/CITIZEN-PAYMENT.md`). **From chart 0.0.42 the chart
+mounts the vault secret `govuk-pay-api-key` as `GOVUK_PAY_API_KEY` in aat, demo and ithc**, and a vault without it
+fails the deploy, so the secret must be in `deed-poll-aat`, `deed-poll-demo` and `deed-poll-ithc` first. No Terraform
+owns it: the key is created in GOV.UK Pay (a sandbox account outside prod) and written to the vault by hand. Prod's Flux
+restates the `keyVaults` list without it, so prod mounts no key and every prod payment start and submit is refused 503.
+Go-live adds the live key to `deed-poll-prod` and then names it in prod's list. `GOVUK_PAY_URL` is the same for sandbox
+and live: the key chooses the account. `CITIZEN_PAYMENT_RETURN_URL` is deed-poll-web's `/payment-return` in each
+non-prod environment and empty in prod. The fee is a Delivery Manager process setting (`feeAmountPence`, V64), NULL until
+set, and payments are V65's `deedpoll_citizen_payment`. None of these may be overridden in a chart template
+(`DeploymentChartConformanceTest`).
+
+### Citizen evidence uploads
+
+Citizen uploads (`docs/CITIZEN-DOCUMENTS.md`, plan 20261214-citizen-5a) use owned staging, so they work only where
+`DOCUMENT_STAGING_ENABLED` is true. The chart keeps it false everywhere: switching it on in AAT is a flux change made
+after the merge, and while it is off the three document routes answer 503 and no application that needs a file can
+be paid for or submitted. Staging requires CDAM, so **demo cannot enable it** (its store is the filesystem). The byte
+limits are in the chart's `values.yaml` with the agreed values, and are read only while staging is on:
+`DOCUMENT_STAGING_DRAFT_MAX_BYTES` (146800640, one draft), `DOCUMENT_STAGING_CITIZEN_MAX_BYTES` (220200960, one
+citizen's drafts together) and `DOCUMENT_STAGING_DRAFT_MAX_TOTAL_BYTES` (2147483648, every citizen together, outside
+`DOCUMENT_STAGING_MAX_TOTAL_BYTES`). A value below 1, or a citizen limit above the total, fails start-up.
+`DOCUMENT_STAGING_DRAFT_EXPIRY` is no longer read: a draft's file expires with its draft's 90-day cap. The attachment
+job's settings, which the chart does not set, are `CITIZEN_EVIDENCE_ATTACH_INTERVAL` (`PT1M`),
+`CITIZEN_EVIDENCE_ATTACH_INITIAL_DELAY` (`PT1M`), `CITIZEN_EVIDENCE_ATTACH_BATCH` (25), `CITIZEN_EVIDENCE_RETRY_AFTER`
+(`PT1M`), `CITIZEN_EVIDENCE_MAX_RETRY_AFTER` (`PT1H`), `CITIZEN_EVIDENCE_MAX_ATTEMPTS` (15) and `CITIZEN_EVIDENCE_LEASE`
+(`PT10M`). With those defaults a file needs a person after about 1 hour 45 minutes of outage; `PT5M` for the retry
+step gives 8.5 hours. Alert on the WARN `Citizen evidence <id> needs attention: <OUTCOME>`. Migration V66 adds the
+stage's `field`, the `Queued` state, `deedpoll_citizen_evidence` and the consent letter's document type. Before
+production, ADR-0008 needs the product retention owner's sign-off on the 90-day draft retention for files.
+
 ## Database Migrations
 
 Database migrations are handled by the `postgres` application:

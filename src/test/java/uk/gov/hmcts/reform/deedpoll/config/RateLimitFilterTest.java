@@ -103,6 +103,7 @@ class RateLimitFilterTest {
         "POST, /caseworker/gazette-notice-previews,                        email-preview, ''",
         "POST, /caseworker/cases/abc/emails/chaseMissingDocuments,         email-send,    ''",
         "POST, /caseworker/gazette-notices,                                email-send,    ''",
+        "POST, /caseworker/gazette-notices/abc/resends,                    email-send,    ''",
         "POST, /caseworker/cases/abc/documents,                            upload,        ''"
     })
     @DisplayName("each of the six routes counts in its bucket, keyed on the subject")

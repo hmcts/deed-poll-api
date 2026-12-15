@@ -3,6 +3,7 @@ package uk.gov.hmcts.reform.deedpoll.domain.referrals;
 import uk.gov.hmcts.reform.deedpoll.domain.notes.NoteForm;
 import uk.gov.hmcts.reform.deedpoll.entity.Referral;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.ConfirmationOutcome;
+import uk.gov.hmcts.reform.deedpoll.entity.enums.MasterDecision;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.Urgency;
 import uk.gov.hmcts.reform.deedpoll.repository.OverdueAssignment;
 
@@ -196,7 +197,7 @@ public final class ReferralNotes {
     public static String directionRecorded(Referral referral) {
         return "Master’s direction recorded for referral " + identifies(referral) + "."
             + " Decision: " + decision(referral) + "."
-            + " Changes to standard publication in the Gazette: " + gazette(referral) + "."
+            + gazetteSentence(referral)
             + " See the referral for the full direction.";
     }
 
@@ -213,7 +214,7 @@ public final class ReferralNotes {
     public static String directionRevised(Referral referral) {
         return "Master’s direction revised for referral " + identifies(referral) + "."
             + " Decision: " + decision(referral) + "."
-            + " Changes to standard publication in the Gazette: " + gazette(referral) + "."
+            + gazetteSentence(referral)
             + " See the referral for the full direction.";
     }
 
@@ -229,7 +230,7 @@ public final class ReferralNotes {
     public static String directionWithdrawn(Referral referral) {
         return "Master’s direction withdrawn for referral " + identifies(referral) + "."
             + " The withdrawn decision was: " + decision(referral) + "."
-            + " Changes to standard publication in the Gazette: " + gazette(referral) + "."
+            + gazetteSentence(referral)
             + " The referral is back with the Master to direct again.";
     }
 
@@ -371,6 +372,17 @@ public final class ReferralNotes {
     private static String asked(Referral referral) {
         LocalDateTime requested = referral.getConfirmationRequestedAt();
         return requested == null ? "a date that was not recorded" : DAY.format(requested);
+    }
+
+    /**
+     * The Gazette sentence of a direction note, or nothing for a rejection: a rejected direction takes no Gazette
+     * answer (Steve, 2026-12-02), so its null is neither "No" nor "not recorded" and the note must not mention it.
+     */
+    private static String gazetteSentence(Referral referral) {
+        if (referral.getDecision() == MasterDecision.Rejected) {
+            return "";
+        }
+        return " Changes to standard publication in the Gazette: " + gazette(referral) + ".";
     }
 
     /** The Master's Gazette answer as Yes or No, or that it was never recorded. */

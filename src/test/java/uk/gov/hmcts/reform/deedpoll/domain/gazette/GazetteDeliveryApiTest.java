@@ -2,16 +2,18 @@ package uk.gov.hmcts.reform.deedpoll.domain.gazette;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.junit.jupiter.api.AfterAll;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.http.HttpHeaders;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.annotation.DirtiesContext;
@@ -44,8 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 @SpringBootTest(properties = {
     "deedpoll.gazette.enabled=true",
     "notify.email-reply-to-id=10000000-0000-0000-0000-000000000001", "notify.document-retention-weeks=4",
-    "notify.templates.gazette-adult=20000000-0000-0000-0000-000000000001",
-    "notify.templates.gazette-minor=20000000-0000-0000-0000-000000000002",
+    "notify.templates.gazette=20000000-0000-0000-0000-000000000001",
     "notify.templates.gazette-mixed=20000000-0000-0000-0000-000000000003"
 })
 @AutoConfigureMockMvc
@@ -131,8 +132,11 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
             jdbc.update("DELETE FROM deedpoll_gazette_notice_batch_case WHERE deed_poll_id = ?", id);
             jdbc.update("DELETE FROM deedpoll_gazette_request_case WHERE deed_poll_id = ?", id);
         }
+        jdbc.update("DELETE FROM deedpoll_gazette_request_file_content WHERE batch_id IN "
+            + "(SELECT id FROM deedpoll_gazette_request WHERE submitted_by_id IN (?, ?))", SUBJECT, StubIdam.SUBJECT);
         jdbc.update("DELETE FROM deedpoll_gazette_request_file WHERE batch_id IN "
             + "(SELECT id FROM deedpoll_gazette_request WHERE submitted_by_id IN (?, ?))", SUBJECT, StubIdam.SUBJECT);
+        jdbc.update("DELETE FROM deedpoll_gazette_resend WHERE submitted_by_id IN (?, ?)", SUBJECT, StubIdam.SUBJECT);
         jdbc.update("DELETE FROM deedpoll_gazette_request WHERE submitted_by_id IN (?, ?)", SUBJECT, StubIdam.SUBJECT);
         jdbc.update("DELETE FROM deedpoll_gazette_notice_batch WHERE sent_by_id IN (?, ?)", SUBJECT, StubIdam.SUBJECT);
         for (String id : ownCases) {
@@ -149,8 +153,7 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
     @ParameterizedTest
     @ValueSource(strings = {"Adult", "Minor", "mixed"})
     void sendsOneEmailWithExactlyTheRequiredFilesAndSettlesEveryCase(String group) throws Exception {
-        String template = "20000000-0000-0000-0000-00000000000" + (group.equals("mixed") ? "3"
-            : group.equals("Minor") ? "2" : "1");
+        String template = "20000000-0000-0000-0000-000000000001";
         accepted(template);
         List<String> ids = group.equals("mixed") ? List.of(ready("Adult"), ready("Minor")) : List.of(ready(group));
         GazettePreview preview = previews.preview(DELIVERY_MANAGER, ids);
@@ -168,14 +171,20 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
         assertThat(body.get("email_reply_to_id").asText()).isEqualTo("10000000-0000-0000-0000-000000000001");
         assertThat(body.get("reference").asText()).isEqualTo(batch.toString());
         assertThat(body.at("/personalisation/case_count").asInt()).isEqualTo(ids.size());
-        assertThat(body.get("personalisation").size()).isEqualTo(ids.size() + 1);
-        for (String kind : List.of("adult", "minor")) {
+        assertThat(body.get("personalisation").size()).isEqualTo(5);
+        assertThat(body.at("/personalisation").has("password")).isFalse();
+        for (String kind : List.of("adult_referred", "adult_not_referred", "minor_referred", "minor_not_referred")) {
             JsonNode upload = body.at("/personalisation/" + kind + "_spreadsheet");
-            if (!upload.isMissingNode()) {
+            if (!upload.isObject()) {
+                assertThat(upload.asText()).isEqualTo("None in this batch");
+            } else {
                 assertThat(upload.get("confirm_email_before_download").asBoolean()).isTrue();
                 assertThat(upload.get("retention_period").asText()).isEqualTo("4 weeks");
                 byte[] content = java.util.Base64.getDecoder().decode(upload.get("file").asText());
-                try (XSSFWorkbook workbook = new XSSFWorkbook(new ByteArrayInputStream(content))) {
+                try (org.apache.poi.ss.usermodel.Workbook workbook = org.apache.poi.ss.usermodel.WorkbookFactory
+                    .create(new ByteArrayInputStream(content))) {
+                    // Plain bytes: a zip, openable with no password.
+                    assertThat(new String(content, 0, 2, java.nio.charset.StandardCharsets.US_ASCII)).isEqualTo("PK");
                     assertThat(workbook.getSheetAt(0).getLastRowNum()).isEqualTo(1);
                 }
             }
@@ -187,12 +196,16 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
                 Integer.class, id)).isEqualTo(2);
             assertThat(cases.findById(id).orElseThrow().getDateNoticeSentToLondonGazette()).isNotNull();
         }
-        assertThat(result.toString()).doesNotContain("providerNotificationId", "owner", "payloadHash", "file");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_gazette_request_file_content "
+            + "WHERE batch_id = ? AND file_password IS NOT NULL", Integer.class, batch)).isZero();
+        assertThat(result.toString()).doesNotContain("providerNotificationId", "owner", "payloadHash", "\"file\"");
     }
 
     @ParameterizedTest
     @ValueSource(ints = {400, 403, 429, 500, 502, 503, 408, 401})
-    void providerRefusalsAndAmbiguityAreTerminalAndNeverAutomaticallyRetried(int code) throws Exception {
+    @ExtendWith(OutputCaptureExtension.class)
+    void providerRefusalsAndAmbiguityAreTerminalAndNeverAutomaticallyRetried(int code, CapturedOutput output)
+        throws Exception {
         NOTIFY.stubSendStatus(code);
         String id = ready("Adult");
         GazettePreview preview = previews.preview(DELIVERY_MANAGER, List.of(id));
@@ -203,6 +216,8 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
             .andExpect(jsonPath("$.failureCode").value(refused ? "PROVIDER_REFUSED" : "SEND_OUTCOME_UNKNOWN"));
         submit(key, preview, id).andExpect(status().isOk()).andExpect(jsonPath("$.state").value(state));
         recovery.recover();
+        // The status is logged (only that number), so a refusal can be told apart from another in the log.
+        assertThat(output.getAll()).contains("was not accepted by Notify: status " + code);
         assertThat(NOTIFY.emailRequests()).hasSize(1);
         assertThat(requests.reserved(id)).isEqualTo(!refused);
         assertThat(cases.findById(id).orElseThrow().getDateNoticeSentToLondonGazette()).isNull();
@@ -225,16 +240,17 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
         GazettePreview preview = previews.preview(DELIVERY_MANAGER, List.of(adult, minor));
         switch (failure) {
             case "oversize" -> org.mockito.Mockito.doReturn(List.of(
-                new GeneratedGazetteSpreadsheet("gazette-adult.xlsx", 1, new byte[2 * 1024 * 1024 + 1]),
-                new GeneratedGazetteSpreadsheet("gazette-minor.xlsx", 1, new byte[1])))
+                new GeneratedGazetteSpreadsheet("gazette-adult-not-referred.xlsx", 1, new byte[2 * 1024 * 1024 + 1]),
+                new GeneratedGazetteSpreadsheet("gazette-minor-not-referred.xlsx", 1, new byte[1])))
                 .when(generator).generateInputs(org.mockito.ArgumentMatchers.anyList());
             case "missingMinor" -> org.mockito.Mockito.doReturn(List.of(
-                new GeneratedGazetteSpreadsheet("gazette-adult.xlsx", 1, new byte[1])))
+                new GeneratedGazetteSpreadsheet("gazette-adult-not-referred.xlsx", 1, new byte[1])))
                 .when(generator).generateInputs(org.mockito.ArgumentMatchers.anyList());
             case "generation" -> org.mockito.Mockito.doThrow(new IllegalStateException("private fixture"))
                 .when(generator).generateInputs(org.mockito.ArgumentMatchers.anyList());
             case "prepare" -> org.mockito.Mockito.doThrow(new IllegalStateException("private fixture"))
-                .when(notify).prepare(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyList());
+                .when(notify).prepare(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyList(),
+                    org.mockito.ArgumentMatchers.anyMap());
             default -> throw new AssertionError();
         }
         UUID key = UUID.randomUUID();
@@ -294,9 +310,10 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
                 .isActualTransactionActive()).isFalse();
             jdbc.update("UPDATE deedpoll_gazette_settings SET recipient_email = 'changed@example.com', revision = 2");
             org.mockito.Mockito.doThrow(new GazetteRefusal(GazetteRefusal.Code.GAZETTE_UNAVAILABLE))
-                .when(configuration).forGroups(1, 0);
+                .when(configuration).forBatch();
             return call.callRealMethod();
-        }).when(notify).prepare(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyList());
+        }).when(notify).prepare(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyList(),
+                    org.mockito.ArgumentMatchers.anyMap());
         org.mockito.Mockito.doAnswer(call -> {
             assertThat(org.springframework.transaction.support.TransactionSynchronizationManager
                 .isActualTransactionActive()).isFalse();
@@ -320,14 +337,14 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
             String id = ready("Adult");
             var row = admit(DELIVERY_MANAGER, UUID.randomUUID(), previews.preview(DELIVERY_MANAGER, List.of(id)), id);
             if (index % 2 == 0) {
-                ledger.startSend(row.claim(), List.of(new GazetteFileEvidence("adult", 1, 100, "0".repeat(64))));
+                ledger.startSend(row.claim(), List.of(new GeneratedGazetteSpreadsheet(
+                    "gazette-adult-not-referred.xlsx", 1, new byte[] {1, 2, 3})));
             }
             age(row.request().id());
             batches.add(row.request().id());
         }
         org.mockito.Mockito.doThrow(new GazetteRefusal(GazetteRefusal.Code.GAZETTE_UNAVAILABLE))
-            .when(configuration).forGroups(org.mockito.ArgumentMatchers.anyInt(),
-                org.mockito.ArgumentMatchers.anyInt());
+            .when(configuration).forBatch();
         org.mockito.Mockito.doThrow(new AssertionError("Recovery must never send"))
             .when(notify).send(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
         recovery.recover();
@@ -418,7 +435,8 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
                 GazetteRequest row = call.getArgument(0);
                 age(row.id());
                 return call.callRealMethod();
-            }).when(notify).prepare(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyList());
+            }).when(notify).prepare(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.anyList(),
+                    org.mockito.ArgumentMatchers.anyMap());
         }
         String id = ready("Adult");
         JsonNode result = json(submit(UUID.randomUUID(), previews.preview(DELIVERY_MANAGER, List.of(id)), id)
@@ -528,6 +546,81 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
 
     private static JsonNode json(ResultActions result) throws Exception {
         return JSON.readTree(result.andReturn().getResponse().getContentAsByteArray());
+    }
+
+    private UUID sentBatchOverHttp() throws Exception {
+        String id = ready("Adult");
+        GazettePreview preview = previews.preview(DELIVERY_MANAGER, List.of(id));
+        JsonNode sent = json(submit(UUID.randomUUID(), preview, id).andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("Sent")));
+        return UUID.fromString(sent.get("batchId").asText());
+    }
+
+    private ResultActions resend(UUID batch, UUID key, int revision) throws Exception {
+        return authorised(post(ROOT + "/" + batch + "/resends").header("Idempotency-Key", key)
+            .contentType("application/json").content("{\"recipientRevision\":" + revision + "}"));
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"caseworker-deedpoll-team-leader", "caseworker-deedpoll-delivery-manager"})
+    void teamLeaderAndDeliveryManagerResendASentBatchAndReadIt(String role) throws Exception {
+        UUID batch = sentBatchOverHttp();
+        IDAM.stubUserInfo(StubIdam.SUBJECT, "Resender", List.of(role));
+        UUID key = UUID.randomUUID();
+        JsonNode resent = json(resend(batch, key, 1).andExpect(status().isOk())
+            .andExpect(jsonPath("$.state").value("Sent")).andExpect(jsonPath("$.recipientEmail")
+                .value("gazette@example.com")));
+        String id = resent.get("resendId").asText();
+        resend(batch, key, 1).andExpect(status().isOk()).andExpect(jsonPath("$.resendId").value(id));
+        assertThat(NOTIFY.emailRequests()).hasSize(2);
+        authorised(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(ROOT + "/" + batch
+            + "/resends")).andExpect(status().isOk()).andExpect(jsonPath("$.resends[0].resendId").value(id));
+        authorised(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(ROOT + "/" + batch
+            + "/resends/" + id)).andExpect(status().isOk()).andExpect(jsonPath("$.state").value("Sent"));
+        authorised(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(ROOT + "/" + batch))
+            .andExpect(jsonPath("$.resendCount").value(1)).andExpect(jsonPath("$.filesAvailableUntil").exists());
+        assertThat(resent.toString()).doesNotContain("owner", "payloadHash", "providerNotificationId", "\"file\"");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"caseworker-deedpoll", "caseworker-deedpoll-judicial", "caseworker-deedpoll-admin"})
+    void otherRolesAreRefusedBeforeAnyRead(String role) throws Exception {
+        UUID batch = sentBatchOverHttp();
+        IDAM.stubUserInfo(StubIdam.SUBJECT, "Other", List.of(role));
+        int sends = NOTIFY.emailRequests().size();
+        resend(batch, UUID.randomUUID(), 1).andExpect(status().isForbidden());
+        resend(UUID.randomUUID(), UUID.randomUUID(), 1).andExpect(status().isForbidden());
+        authorised(org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get(ROOT + "/" + batch
+            + "/resends")).andExpect(status().isForbidden());
+        assertThat(NOTIFY.emailRequests()).hasSize(sends);
+    }
+
+    @Test
+    void resendWithoutATokenIsUnauthorised() throws Exception {
+        mvc.perform(post(ROOT + "/" + UUID.randomUUID() + "/resends").header("Idempotency-Key", UUID.randomUUID())
+            .contentType("application/json").content("{\"recipientRevision\":1}"))
+            .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void resendRefusalsArePublishedAsGazetteErrors() throws Exception {
+        UUID batch = sentBatchOverHttp();
+        resend(batch, UUID.randomUUID(), 7).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("RECIPIENT_CHANGED"));
+        resend(UUID.randomUUID(), UUID.randomUUID(), 1).andExpect(status().isNotFound());
+        org.mockito.Mockito.doThrow(new GazetteRefusal(GazetteRefusal.Code.GAZETTE_UNAVAILABLE))
+            .when(configuration).forBatch();
+        resend(batch, UUID.randomUUID(), 1).andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.code").value("GAZETTE_UNAVAILABLE"));
+    }
+
+    @Test
+    void resendNeedsTheRevisionAndAKey() throws Exception {
+        UUID batch = sentBatchOverHttp();
+        authorised(post(ROOT + "/" + batch + "/resends").header("Idempotency-Key", UUID.randomUUID())
+            .contentType("application/json").content("{}")).andExpect(status().isBadRequest());
+        authorised(post(ROOT + "/" + batch + "/resends").contentType("application/json")
+            .content("{\"recipientRevision\":1}")).andExpect(status().isBadRequest());
     }
 
     private String ready(String type) {

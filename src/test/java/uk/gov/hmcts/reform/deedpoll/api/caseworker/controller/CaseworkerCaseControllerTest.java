@@ -409,10 +409,10 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
         @Test
         @DisplayName("applies the fields it mentions and re-stamps the author")
         void appliesTheFieldsItMentions() throws Exception {
-            DeedPoll record = newCase(Map.of("newForename", "Ada", "oldForename", "Alan"));
+            DeedPoll caseRecord = newCase(Map.of("newForename", "Ada", "oldForename", "Alan"));
             IDAM.stubUserInfo(StubIdam.SUBJECT, "Another Caseworker", List.of("caseworker-deedpoll"));
 
-            authorised(patch("/caseworker/cases/" + record.getId()), json(Map.of(
+            authorised(patch("/caseworker/cases/" + caseRecord.getId()), json(Map.of(
                 "newForename", quoted("Bea"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.newForename").value("Bea"))
@@ -424,7 +424,7 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
                 // reference deletes createdBy from an update patch for this; here it cannot be in one.
                 .andExpect(jsonPath("$.createdBy").value(WriteContext.SERVICE_ACCOUNT_NAME));
 
-            DeedPoll stored = deedPolls.findById(record.getId()).orElseThrow();
+            DeedPoll stored = deedPolls.findById(caseRecord.getId()).orElseThrow();
             assertThat(stored.getNewForename()).isEqualTo("Bea");
             assertThat(stored.getOldForename()).isEqualTo("Alan");
         }
@@ -435,22 +435,22 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
             // The distinction the reference gets free from JavaScript and this port had to build a keyed map to
             // keep. Both directions, because a request DTO of nullable components passes the first assertion
             // and fails the second -- it clears every field the caller never mentioned.
-            DeedPoll record = newCase(Map.of(
+            DeedPoll caseRecord = newCase(Map.of(
                 "newForename", "Ada",
                 "dateEnroled", "2026-07-11T00:00:00.000Z"));
             // An enrolled case has to carry two witnesses for any later patch of it to be accepted at all.
-            addTwoWitnesses(record);
-            assertThat(record.getState())
+            addTwoWitnesses(caseRecord);
+            assertThat(caseRecord.getState())
                 .as("premise: the enrolment date drove the state")
                 .isEqualTo(DeedPollState.Enroled);
 
-            authorised(patch("/caseworker/cases/" + record.getId()), json(Map.of(
+            authorised(patch("/caseworker/cases/" + caseRecord.getId()), json(Map.of(
                 "newForename", quoted("Bea"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.dateEnroled").value("2026-07-11T00:00:00"))
                 .andExpect(jsonPath("$.state").value("Enroled"));
 
-            authorised(patch("/caseworker/cases/" + record.getId()), "{\"dateEnroled\":null}")
+            authorised(patch("/caseworker/cases/" + caseRecord.getId()), "{\"dateEnroled\":null}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.dateEnroled").value(nullValue()))
                 // Re-derived from what is left, so clearing the date really un-enrols the case rather than
@@ -458,16 +458,16 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
                 .andExpect(jsonPath("$.state").value("Received"))
                 .andExpect(jsonPath("$.newForename").value("Bea"));
 
-            assertThat(deedPolls.findById(record.getId()).orElseThrow().getDateEnroled()).isNull();
+            assertThat(deedPolls.findById(caseRecord.getId()).orElseThrow().getDateEnroled()).isNull();
         }
 
         @Test
         @DisplayName("re-prefixes the reference when the type changes, without renumbering")
         void reprefixesWhenTheTypeChanges() throws Exception {
-            DeedPoll record = newCase(Map.of("type", "Adult"));
-            assertThat(record.getDisplayReference()).isEqualTo(FIRST_REFERENCE);
+            DeedPoll caseRecord = newCase(Map.of("type", "Adult"));
+            assertThat(caseRecord.getDisplayReference()).isEqualTo(FIRST_REFERENCE);
 
-            authorised(patch("/caseworker/cases/" + record.getId()), json(Map.of(
+            authorised(patch("/caseworker/cases/" + caseRecord.getId()), json(Map.of(
                 "type", quoted("DeedOfRelinquishment"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.displayReference").value("KBDR2026-00001"))
@@ -494,9 +494,9 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
         @Test
         @DisplayName("400s with the failure attributed to its field, leaving the row alone")
         void refusesAnInvalidFieldAndLeavesTheRowAlone() throws Exception {
-            DeedPoll record = newCase(Map.of("newForename", "Ada"));
+            DeedPoll caseRecord = newCase(Map.of("newForename", "Ada"));
 
-            authorised(patch("/caseworker/cases/" + record.getId()), json(Map.of(
+            authorised(patch("/caseworker/cases/" + caseRecord.getId()), json(Map.of(
                 "newForename", quoted("Bea"),
                 "type", quoted("NotAType"))))
                 .andExpect(status().isBadRequest())
@@ -505,7 +505,7 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
 
             // A rejected write must not have half-happened. The service validates before it touches the
             // entity for exactly this, rather than relying on the transaction rolling back.
-            assertThat(deedPolls.findById(record.getId()).orElseThrow().getNewForename()).isEqualTo("Ada");
+            assertThat(deedPolls.findById(caseRecord.getId()).orElseThrow().getNewForename()).isEqualTo("Ada");
         }
 
         @Test
@@ -513,15 +513,15 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
         void refusesDatesThatContradictOnceMerged() throws Exception {
             // The patch mentions one date and the rule is about a pair: the stored record supplies the other,
             // which is why the rules read the merged record rather than the payload.
-            DeedPoll record = newCase(Map.of("signatureRequestedDate", "2026-07-05T00:00:00.000Z"));
+            DeedPoll caseRecord = newCase(Map.of("signatureRequestedDate", "2026-07-05T00:00:00.000Z"));
 
-            authorised(patch("/caseworker/cases/" + record.getId()), json(Map.of(
+            authorised(patch("/caseworker/cases/" + caseRecord.getId()), json(Map.of(
                 "signatureReceivedDate", quoted("2026-07-02T00:00:00.000Z"))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("signatureReceivedDate"))
                 .andExpect(jsonPath("$.errors[0].message").value(CaseState.SIGNATURE_ORDER_MESSAGE));
 
-            assertThat(deedPolls.findById(record.getId()).orElseThrow().getSignatureReceivedDate()).isNull();
+            assertThat(deedPolls.findById(caseRecord.getId()).orElseThrow().getSignatureReceivedDate()).isNull();
         }
 
         @Test
@@ -529,26 +529,26 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
         void dropsPrivacyForANonAdminAndSavesTheRest() throws Exception {
             // Not a 403. A form legitimately omitting a disabled input must still be able to save its tab, so
             // refusing the whole write would block a save the caseworker is entitled to make.
-            DeedPoll record = newCase(Map.of("type", "Adult"));
+            DeedPoll caseRecord = newCase(Map.of("type", "Adult"));
 
-            authorised(patch("/caseworker/cases/" + record.getId()), json(Map.of(
+            authorised(patch("/caseworker/cases/" + caseRecord.getId()), json(Map.of(
                 "privacy", quoted("Private"),
                 "newForename", quoted("Bea"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.privacy").value("Normal"))
                 .andExpect(jsonPath("$.newForename").value("Bea"));
 
-            assertThat(deedPolls.findById(record.getId()).orElseThrow().getPrivacy()).isEqualTo(Privacy.Normal);
+            assertThat(deedPolls.findById(caseRecord.getId()).orElseThrow().getPrivacy()).isEqualTo(Privacy.Normal);
         }
 
         @ParameterizedTest
         @EnumSource(value = Role.class, names = {"TEAM_LEADER", "DELIVERY_MANAGER", "DEEDPOLL_ADMIN"})
         @DisplayName("honours a privacy an admin sets on an existing case")
         void honoursAPrivacyAnAdminSets(Role role) throws Exception {
-            DeedPoll record = newCase(Map.of("type", "Adult"));
+            DeedPoll caseRecord = newCase(Map.of("type", "Adult"));
             IDAM.stubUserInfo(StubIdam.SUBJECT, "An Admin", List.of(role.claimValue()));
 
-            authorised(patch("/caseworker/cases/" + record.getId()), json(Map.of(
+            authorised(patch("/caseworker/cases/" + caseRecord.getId()), json(Map.of(
                 "privacy", quoted("Private"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.privacy").value("Private"));
@@ -557,10 +557,10 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
         @Test
         @DisplayName("accepts an empty patch, which re-stamps the author rather than doing nothing")
         void acceptsAnEmptyPatch() throws Exception {
-            DeedPoll record = newCase(Map.of("newForename", "Ada"));
+            DeedPoll caseRecord = newCase(Map.of("newForename", "Ada"));
             IDAM.stubUserInfo(StubIdam.SUBJECT, "Another Caseworker", List.of("caseworker-deedpoll"));
 
-            authorised(patch("/caseworker/cases/" + record.getId()), "{}")
+            authorised(patch("/caseworker/cases/" + caseRecord.getId()), "{}")
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.newForename").value("Ada"))
                 .andExpect(jsonPath("$.modifiedBy").value("Another Caseworker"));
@@ -569,9 +569,9 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
         @Test
         @DisplayName("strips the fields a caller may not set instead of refusing them")
         void stripsTheFieldsACallerMayNotSet() throws Exception {
-            DeedPoll record = newCase(Map.of("newForename", "Ada"));
+            DeedPoll caseRecord = newCase(Map.of("newForename", "Ada"));
 
-            authorised(patch("/caseworker/cases/" + record.getId()), json(Map.of(
+            authorised(patch("/caseworker/cases/" + caseRecord.getId()), json(Map.of(
                 "displayReference", quoted("KBDP1999-00042"),
                 "createdBy", quoted("Somebody Else"),
                 "newForename", quoted("Bea"))))
@@ -584,12 +584,12 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
         @Test
         @DisplayName("does not publish the child collections, which a patch did not read")
         void doesNotPublishChildCollections() throws Exception {
-            DeedPoll record = newCase(Map.of("newForename", "Ada"));
-            addNote(record, "Called the applicant");
+            DeedPoll caseRecord = newCase(Map.of("newForename", "Ada"));
+            addNote(caseRecord, "Called the applicant");
 
             // The case really has a note, so an empty array here would be a wrong answer rather than a vacuous
             // one -- which is why SavedCaseResponse omits the collections instead of publishing them empty.
-            authorised(patch("/caseworker/cases/" + record.getId()), json(Map.of(
+            authorised(patch("/caseworker/cases/" + caseRecord.getId()), json(Map.of(
                 "newForename", quoted("Bea"))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.notes").doesNotExist())
@@ -624,15 +624,15 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
         @Test
         @DisplayName("a case with two witnesses can be sent for enrolment")
         void twoWitnessesCanBeSentForEnrolment() throws Exception {
-            DeedPoll record = newCase(Map.of("newForename", "Ada"));
-            addWitnesses(record, 2);
+            DeedPoll caseRecord = newCase(Map.of("newForename", "Ada"));
+            addWitnesses(caseRecord, 2);
 
-            authorised(patch("/caseworker/cases/" + record.getId()),
+            authorised(patch("/caseworker/cases/" + caseRecord.getId()),
                 json(Map.of("signatureReceivedDate", quoted(ENROLMENT_DATE))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("AwaitingEnrolment"));
 
-            assertThat(deedPolls.findById(record.getId()).orElseThrow().getSignatureReceivedDate())
+            assertThat(deedPolls.findById(caseRecord.getId()).orElseThrow().getSignatureReceivedDate())
                 .as("the accepted write reached the row")
                 .isNotNull();
         }
@@ -640,24 +640,24 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
         @Test
         @DisplayName("a case with two witnesses can be enrolled")
         void twoWitnessesCanBeEnrolled() throws Exception {
-            DeedPoll record = newCase(Map.of("newForename", "Ada"));
-            addWitnesses(record, 2);
+            DeedPoll caseRecord = newCase(Map.of("newForename", "Ada"));
+            addWitnesses(caseRecord, 2);
 
-            authorised(patch("/caseworker/cases/" + record.getId()),
+            authorised(patch("/caseworker/cases/" + caseRecord.getId()),
                 json(Map.of("dateEnroled", quoted(ENROLMENT_DATE))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("Enroled"));
 
-            assertThat(deedPolls.findById(record.getId()).orElseThrow().getDateEnroled()).isNotNull();
+            assertThat(deedPolls.findById(caseRecord.getId()).orElseThrow().getDateEnroled()).isNotNull();
         }
 
         @Test
         @DisplayName("a case with one witness is refused a signature received date, against that field")
         void oneWitnessIsRefusedASignatureReceivedDate() throws Exception {
-            DeedPoll record = newCase(Map.of("newForename", "Ada"));
-            addWitnesses(record, 1);
+            DeedPoll caseRecord = newCase(Map.of("newForename", "Ada"));
+            addWitnesses(caseRecord, 1);
 
-            authorised(patch("/caseworker/cases/" + record.getId()),
+            authorised(patch("/caseworker/cases/" + caseRecord.getId()),
                 json(Map.of("signatureReceivedDate", quoted(ENROLMENT_DATE))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.length()").value(1))
@@ -671,7 +671,7 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
                 // something is wrong.
                 .andExpect(jsonPath("$.errors[0].message").value(containsString("one more witness")));
 
-            DeedPoll stored = deedPolls.findById(record.getId()).orElseThrow();
+            DeedPoll stored = deedPolls.findById(caseRecord.getId()).orElseThrow();
             assertThat(stored.getSignatureReceivedDate()).as("the refused write did not reach the row").isNull();
             assertThat(stored.getState()).isEqualTo(DeedPollState.Received);
         }
@@ -679,10 +679,10 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
         @Test
         @DisplayName("a case with one witness is refused an enrolment date, against that field")
         void oneWitnessIsRefusedAnEnrolmentDate() throws Exception {
-            DeedPoll record = newCase(Map.of("newForename", "Ada"));
-            addWitnesses(record, 1);
+            DeedPoll caseRecord = newCase(Map.of("newForename", "Ada"));
+            addWitnesses(caseRecord, 1);
 
-            authorised(patch("/caseworker/cases/" + record.getId()),
+            authorised(patch("/caseworker/cases/" + caseRecord.getId()),
                 json(Map.of("dateEnroled", quoted(ENROLMENT_DATE))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.length()").value(1))
@@ -690,7 +690,7 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
                 .andExpect(jsonPath("$.errors[0].message")
                     .value(startsWith(DeedPollService.ENROLMENT_WITNESSES_MESSAGE)));
 
-            DeedPoll stored = deedPolls.findById(record.getId()).orElseThrow();
+            DeedPoll stored = deedPolls.findById(caseRecord.getId()).orElseThrow();
             assertThat(stored.getDateEnroled()).isNull();
             assertThat(stored.getState()).isEqualTo(DeedPollState.Received);
         }
@@ -698,9 +698,9 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
         @Test
         @DisplayName("a case with no witnesses is refused too, so the boundary is not off by one at zero")
         void noWitnessesIsRefusedToo() throws Exception {
-            DeedPoll record = newCase(Map.of("newForename", "Ada"));
+            DeedPoll caseRecord = newCase(Map.of("newForename", "Ada"));
 
-            authorised(patch("/caseworker/cases/" + record.getId()),
+            authorised(patch("/caseworker/cases/" + caseRecord.getId()),
                 json(Map.of("dateEnroled", quoted(ENROLMENT_DATE))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("dateEnroled"))
@@ -708,7 +708,7 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
                 // report, or it tells a caseworker with an empty witness list to add a single witness.
                 .andExpect(jsonPath("$.errors[0].message").value(containsString("two witnesses")));
 
-            assertThat(deedPolls.findById(record.getId()).orElseThrow().getDateEnroled()).isNull();
+            assertThat(deedPolls.findById(caseRecord.getId()).orElseThrow().getDateEnroled()).isNull();
         }
 
         @Test
@@ -717,10 +717,10 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
             // Pins the "fewer than two" reading of "there must be two witnesses". If the business later says
             // exactly two, this is the test that changes, and it will be obvious why -- a maximum is a
             // different rule, enforced at witness creation in WitnessService.
-            DeedPoll record = newCase(Map.of("newForename", "Ada"));
-            addWitnesses(record, 3);
+            DeedPoll caseRecord = newCase(Map.of("newForename", "Ada"));
+            addWitnesses(caseRecord, 3);
 
-            authorised(patch("/caseworker/cases/" + record.getId()),
+            authorised(patch("/caseworker/cases/" + caseRecord.getId()),
                 json(Map.of("dateEnroled", quoted(ENROLMENT_DATE))))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value("Enroled"));
@@ -734,18 +734,18 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
             // per-type mandatory field when Migrated Record = Yes (FieldRulesConformanceTest$MigratedRecords)
             // and this rule does not follow it. Without this test the departure is invisible, and a later
             // tidy-up into consistency with the others would pass.
-            DeedPoll record = newCase(Map.of("newForename", "Ada", "migratedRecord", true));
-            assertThat(record.isMigratedRecord()).as("premise: a migrated record").isTrue();
-            addWitnesses(record, 1);
+            DeedPoll caseRecord = newCase(Map.of("newForename", "Ada", "migratedRecord", true));
+            assertThat(caseRecord.isMigratedRecord()).as("premise: a migrated record").isTrue();
+            addWitnesses(caseRecord, 1);
 
-            authorised(patch("/caseworker/cases/" + record.getId()),
+            authorised(patch("/caseworker/cases/" + caseRecord.getId()),
                 json(Map.of("dateEnroled", quoted(ENROLMENT_DATE))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors[0].field").value("dateEnroled"))
                 .andExpect(jsonPath("$.errors[0].message")
                     .value(startsWith(DeedPollService.ENROLMENT_WITNESSES_MESSAGE)));
 
-            assertThat(deedPolls.findById(record.getId()).orElseThrow().getDateEnroled()).isNull();
+            assertThat(deedPolls.findById(caseRecord.getId()).orElseThrow().getDateEnroled()).isNull();
         }
 
         @Test
@@ -771,10 +771,10 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
         /** Patches a witness-less case and asserts the state it lands in, rather than a refusal. */
         private void reachesStateWithoutWitnesses(Map<String, String> body, String expectedState)
             throws Exception {
-            DeedPoll record = newCase(Map.of());
+            DeedPoll caseRecord = newCase(Map.of());
             assertThat(witnesses.count()).as("premise: no witnesses anywhere").isZero();
 
-            authorised(patch("/caseworker/cases/" + record.getId()), json(body))
+            authorised(patch("/caseworker/cases/" + caseRecord.getId()), json(body))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.state").value(expectedState));
         }
@@ -833,29 +833,29 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
         @ValueSource(strings = {"returnReason", "referralNotes", "masterDirections"})
         @DisplayName("a patch over the cap is a 400 naming the field, and leaves the stored value alone")
         void patchRefusesOverTheCap(String field) throws Exception {
-            DeedPoll record = newCase(Map.of(field, "Before"));
+            DeedPoll caseRecord = newCase(Map.of(field, "Before"));
 
-            authorised(patch("/caseworker/cases/" + record.getId()), json(Map.of(
+            authorised(patch("/caseworker/cases/" + caseRecord.getId()), json(Map.of(
                 field, text(TWO_THOUSAND_WITH_CRLF + "a"))))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.errors.length()").value(1))
                 .andExpect(jsonPath("$.errors[0].field").value(field));
 
-            assertThat(NARRATIVE.get(field).apply(deedPolls.findById(record.getId()).orElseThrow()))
+            assertThat(NARRATIVE.get(field).apply(deedPolls.findById(caseRecord.getId()).orElseThrow()))
                 .isEqualTo("Before");
         }
 
         @Test
         @DisplayName("a patch stores 2,000 plus CRLF line breaks, and an explicit null still clears")
         void patchAcceptsTheCapAndClears() throws Exception {
-            DeedPoll record = newCase(Map.of("returnReason", "Before", "masterDirections", "Before"));
+            DeedPoll caseRecord = newCase(Map.of("returnReason", "Before", "masterDirections", "Before"));
 
-            authorised(patch("/caseworker/cases/" + record.getId()), json(Map.of(
+            authorised(patch("/caseworker/cases/" + caseRecord.getId()), json(Map.of(
                 "returnReason", text(TWO_THOUSAND_WITH_CRLF),
                 "masterDirections", "null")))
                 .andExpect(status().isOk());
 
-            DeedPoll stored = deedPolls.findById(record.getId()).orElseThrow();
+            DeedPoll stored = deedPolls.findById(caseRecord.getId()).orElseThrow();
             assertThat(stored.getReturnReason()).isEqualTo(TWO_THOUSAND_WITH_CRLF);
             assertThat(stored.getMasterDirections()).isNull();
         }
@@ -865,13 +865,13 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
         void anOmittedFieldKeepsALongStoredValue() throws Exception {
             // Stored through the domain, as legacy data would be: the cap is a write rule, not a migration.
             String legacy = "a".repeat(5000);
-            DeedPoll record = newCase(Map.of("returnReason", legacy));
+            DeedPoll caseRecord = newCase(Map.of("returnReason", legacy));
 
-            authorised(patch("/caseworker/cases/" + record.getId()), json(Map.of(
+            authorised(patch("/caseworker/cases/" + caseRecord.getId()), json(Map.of(
                 "newForename", quoted("Bea"))))
                 .andExpect(status().isOk());
 
-            DeedPoll stored = deedPolls.findById(record.getId()).orElseThrow();
+            DeedPoll stored = deedPolls.findById(caseRecord.getId()).orElseThrow();
             assertThat(stored.getReturnReason()).isEqualTo(legacy);
             assertThat(stored.getNewForename()).isEqualTo("Bea");
         }
@@ -896,8 +896,8 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
      * patched -- see {@code DeedPollService.requireWitnessesForEnrolment}. A precondition of the fixture
      * here, not the subject of the test.
      */
-    private void addTwoWitnesses(DeedPoll record) {
-        addWitnesses(record, DeedPollService.WITNESSES_REQUIRED_FOR_ENROLMENT);
+    private void addTwoWitnesses(DeedPoll caseRecord) {
+        addWitnesses(caseRecord, DeedPollService.WITNESSES_REQUIRED_FOR_ENROLMENT);
     }
 
     /**
@@ -907,24 +907,24 @@ class CaseworkerCaseControllerTest extends AbstractPostgresContainerTest {
      * so how a witness got onto the record is never what these tests are about -- only how many are there
      * when the case write is attempted.
      */
-    private void addWitnesses(DeedPoll record, int count) {
+    private void addWitnesses(DeedPoll caseRecord, int count) {
         witnesses.saveAll(IntStream.rangeClosed(1, count)
-            .mapToObj(number -> witness(record, "Witness " + number))
+            .mapToObj(number -> witness(caseRecord, "Witness " + number))
             .toList());
     }
 
-    private static DeedPollWitness witness(DeedPoll record, String name) {
+    private static DeedPollWitness witness(DeedPoll caseRecord, String name) {
         DeedPollWitness witness = new DeedPollWitness();
-        witness.setDeedPoll(record);
+        witness.setDeedPoll(caseRecord);
         witness.setWitnessName(name);
         witness.setWitnessAddress("1 High St");
         witness.setWitnessOccupation("Teacher");
         return witness;
     }
 
-    private void addNote(DeedPoll record, String text) {
+    private void addNote(DeedPoll caseRecord, String text) {
         DeedPollNote note = new DeedPollNote();
-        note.setDeedPoll(record);
+        note.setDeedPoll(caseRecord);
         note.setNote(text);
         notes.save(note);
     }

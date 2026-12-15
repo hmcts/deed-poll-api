@@ -239,7 +239,7 @@ metadata, returns the same identity and expiry, and refuses changed content unde
 
 | Setting | Accepted contract |
 |---|---|
-| Citizen ceiling | 10 files per draft, each at most 7,340,032 bytes. Enforce across admission races. |
+| Citizen ceiling | 10 files per draft, each at most 7,340,032 bytes. Enforce across admission races. (2026-12-14, plan 20261214-citizen-5a: 10 per field and 20 per draft; see [CITIZEN-DOCUMENTS.md](CITIZEN-DOCUMENTS.md).) |
 | Existing-record ceiling | 26,214,400 bytes per file; explicit configured staged-file count per record. |
 | Storage budgets | Required finite per-owner byte limits and overall payload cap, including retained failed/uncertain preparations while bytes remain. Atomically reserve capacity; refuse new admission at capacity, never delete recovery evidence to make room. |
 | Expiry | Separate required finite durations per owner kind, measured from first successful staging. Retries do not extend expiry. At/after expiry a still-Staged item cannot promote, even if cleanup has not run. |
@@ -265,7 +265,7 @@ contains no controller. [Fees & Pay](plans/fees-and-pay-1-ways-to-pay-card.md) o
 submission and linking/queue admission. The read-only inspected [web submitJourney:26](../../deed-poll-web/src/submission/submit-application.ts#L26)
 sends answers and citizenship, not uploaded binary contents. Its draft ID alone does not establish this
 API's ownership contract. Task 6 can test both domain owner kinds with fixtures without inventing a citizen
-route. The future adapter/web task must provide:
+route. (2026-12-14, plan 20261214-citizen-5a: the citizen document routes are now owned staging's one HTTP adapter; see [CITIZEN-DOCUMENTS.md](CITIZEN-DOCUMENTS.md).) The future adapter/web task must provide:
 
 - durable authenticated draft authority, scoped admission/read/removal/promotion and authorized draft-to-case binding;
 - actual binary transfer plus filename/type, stable operation key and opaque local stage identity (no CDAM locator);
@@ -414,7 +414,7 @@ production procedure still require release agreement; Tasks 6–8 and 03c remain
 
 [OwnedStaging](../src/main/java/uk/gov/hmcts/reform/deedpoll/domain/staging/OwnedStaging.java) is an internal,
 non-transactional domain entry point with short committed database steps. There is no citizen HTTP adapter,
-staging controller or web byte-transfer implementation. The existing caseworker upload route still refuses
+staging controller or web byte-transfer implementation. (2026-12-14, plan 20261214-citizen-5a: the citizen document routes are now owned staging's one HTTP adapter; see [CITIZEN-DOCUMENTS.md](CITIZEN-DOCUMENTS.md).) The existing caseworker upload route still refuses
 an unlinked case. Neither staging nor promotion calls the linking operation.
 
 The future trusted adapter must authenticate the subject, resolve a durable owner, and authorise that owner's
@@ -462,9 +462,11 @@ All settings below are under `deedpoll.documents.staging` and have environment b
 | Property | Requirement |
 |---|---|
 | `enabled` | Defaults false; enabled staging also requires CDAM storage |
-| `max-total-bytes` | Positive shared cap for all staged bytes, including generated preparations |
-| `record-max-files`, `record-max-bytes`, `draft-max-bytes` | Explicit positive owner capacities; draft count is fixed at 10 |
-| `record-expiry`, `draft-expiry` | Explicit positive durations from original admission; no production duration assumed |
+| `max-total-bytes` | Positive shared cap for record stages and generated preparations; draft payloads never count against it |
+| `record-max-files`, `record-max-bytes`, `draft-max-bytes` | Explicit positive owner capacities; draft counts are fixed at 10 per field and 20 per draft (`StagingPolicy`) |
+| `citizen-max-bytes` | Positive budget for one citizen's draft files across all their drafts; at most `draft-max-total-bytes` |
+| `draft-max-total-bytes` | Positive budget for every citizen's draft files together, outside `max-total-bytes` |
+| `record-expiry` | Explicit positive duration from original admission; no production duration assumed. A draft stage expires with its draft's 90-day lifetime cap instead |
 | `cleanup-interval-ms` | Positive fixed delay between independent scheduled runs, also used as initial delay |
 | `cleanup-rows`, `cleanup-bytes`, `cleanup-time` | Positive per-run limits; byte budget must fit the largest permitted file (26,214,400 bytes) |
 
