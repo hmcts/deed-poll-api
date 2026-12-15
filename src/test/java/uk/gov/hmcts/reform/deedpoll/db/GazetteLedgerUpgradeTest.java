@@ -10,6 +10,7 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -152,6 +153,70 @@ class GazetteLedgerUpgradeTest {
             + "VALUES (?, 'minor-referred', ?, encode(sha256(?::bytea), 'hex'), now())", fresh, plain, plain);
         assertThat(jdbc.queryForObject("SELECT file_password FROM deedpoll_gazette_request_file_content "
             + "WHERE batch_id = ?", String.class, fresh)).isNull();
+    }
+
+    @Test
+    void minorsSheetMigrationLeavesLegacyAndFourSheetRowsAndAdmitsMinorsInEveryTable() {
+        String url = ContainerDatabase.awaitJdbcUrl(POSTGRES);
+        var source = new DriverManagerDataSource(url, POSTGRES.getUsername(), POSTGRES.getPassword());
+        Flyway.configure().dataSource(source).cleanDisabled(false).load().clean();
+        Flyway.configure().dataSource(source).locations("classpath:db/migration").target("67").load().migrate();
+        var jdbc = new JdbcTemplate(source);
+        jdbc.update("INSERT INTO deedpoll_deedpoll (id, \"modifiedOn\") VALUES ('g-one', now())");
+        // Before V68 the merged sheet's kind is refused, so the upgrade is what admits it.
+        UUID early = batch(jdbc, 0, 1);
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO deedpoll_gazette_request_case "
+            + "VALUES (?, 'g-one', 'ref', 'minors')", early)).isInstanceOf(DataAccessException.class);
+
+        UUID legacy = batch(jdbc, 1, 1);
+        jdbc.update("INSERT INTO deedpoll_gazette_request_case VALUES (?, 'g-one', 'ref', 'adult')", legacy);
+        file(jdbc, legacy, "adult", new byte[] {1, 2, 3});
+        file(jdbc, legacy, "minor", new byte[] {4, 5});
+        UUID fourSheets = batch(jdbc, 2, 2);
+        for (String kind : new String[] {"adult-referred", "adult-not-referred", "minor-referred",
+            "minor-not-referred"}) {
+            byte[] bytes = kind.getBytes(StandardCharsets.UTF_8);
+            file(jdbc, fourSheets, kind, bytes);
+            content(jdbc, fourSheets, kind, bytes);
+        }
+        jdbc.update("INSERT INTO deedpoll_gazette_request_case "
+            + "VALUES (?, 'g-one', 'ref', 'minor-not-referred')", fourSheets);
+        final var cases = jdbc.queryForList("SELECT * FROM deedpoll_gazette_request_case ORDER BY batch_id, kind");
+        final var files = jdbc.queryForList("SELECT * FROM deedpoll_gazette_request_file ORDER BY batch_id, kind");
+        // Content is compared as hex, because a byte array in a row map compares by identity.
+        final String contentRows = "SELECT batch_id, kind, encode(content, 'hex') AS content, sha256, expires_at, "
+            + "file_password FROM deedpoll_gazette_request_file_content ORDER BY batch_id, kind";
+        final var contents = jdbc.queryForList(contentRows);
+
+        var upgrade = Flyway.configure().dataSource(source).locations("classpath:db/migration").target("68").load();
+        assertThat(upgrade.migrate().migrationsExecuted).isOne();
+        upgrade.validate();
+
+        assertThat(jdbc.queryForList("SELECT * FROM deedpoll_gazette_request_case ORDER BY batch_id, kind"))
+            .isEqualTo(cases);
+        assertThat(jdbc.queryForList("SELECT * FROM deedpoll_gazette_request_file ORDER BY batch_id, kind"))
+            .isEqualTo(files);
+        assertThat(jdbc.queryForList(contentRows)).isEqualTo(contents);
+        assertThat(files).hasSize(6);
+        assertThat(contents).hasSize(5);
+
+        UUID fresh = batch(jdbc, 0, 1);
+        jdbc.update("INSERT INTO deedpoll_gazette_request_case VALUES (?, 'g-one', 'ref', 'minors')", fresh);
+        byte[] plain = {'P', 'K', 3, 4};
+        file(jdbc, fresh, "minors", plain);
+        content(jdbc, fresh, "minors", plain);
+        assertThat(jdbc.queryForObject("SELECT filename FROM deedpoll_gazette_request_file WHERE batch_id = ?",
+            String.class, fresh)).isEqualTo("gazette-minors.xlsx");
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_gazette_request_file_content "
+            + "WHERE batch_id = ? AND kind = 'minors'", Integer.class, fresh)).isOne();
+        // An unknown kind is still refused.
+        assertThatThrownBy(() -> jdbc.update("INSERT INTO deedpoll_gazette_request_case VALUES (?, 'g-one', 'r', 'x')",
+            fresh)).isInstanceOf(DataAccessException.class);
+    }
+
+    private static void content(JdbcTemplate jdbc, UUID batch, String kind, byte[] bytes) {
+        jdbc.update("INSERT INTO deedpoll_gazette_request_file_content (batch_id, kind, content, sha256, expires_at) "
+            + "VALUES (?, ?, ?, encode(sha256(?::bytea), 'hex'), now())", batch, kind, bytes, bytes);
     }
 
     private static UUID batch(JdbcTemplate jdbc, int adults, int minors) {

@@ -195,7 +195,7 @@ environment) and records the counts from the XML, not from Gradle's summary.
 
 ### Task 2: Migration
 
-- [ ] Write the migration as Design says. Extend the upgrade test: legacy and four-sheet rows untouched; a `minors` row
+- [x] Write the migration as Design says. Extend the upgrade test: legacy and four-sheet rows untouched; a `minors` row
   insertable into all three tables afterwards.
 
 ### Task 3: Notify, configuration and resend
