@@ -86,7 +86,8 @@ class DetailViewTest {
     private static Stream<Arguments> stackedTabs() {
         return Stream.of(
             Arguments.of("enrolment",
-                List.of("Date enroled", "Days received to enroled", "Date notice sent to London Gazette")),
+                List.of("Date enroled", "Days received to enroled", "Gazette publication", "Details to publish",
+                    "Date notice sent to London Gazette")),
             Arguments.of("refund", List.of("Refund amount", "Date of refund", "Refund reference")));
     }
 
@@ -680,8 +681,7 @@ class DetailViewTest {
                 "full[Referral notes]",
                 "left[Master name] right[]",
                 "full[Master directions]",
-                "left[Master decision, Master date of decision, Date decision/directions received, "
-                    + "Publish to London Gazette] right[]");
+                "left[Master decision, Master date of decision, Date decision/directions received] right[]");
         }
 
         @ParameterizedTest(name = "stacks the {0} tab in one column, as the source does")

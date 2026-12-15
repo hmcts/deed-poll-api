@@ -9,6 +9,7 @@ import okio.BufferedSink;
 import org.json.JSONObject;
 import org.springframework.stereotype.Service;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteFileEvidence;
+import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteGroup;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteRequest;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GeneratedGazetteSpreadsheet;
 import uk.gov.service.notify.Authentication;
@@ -48,31 +49,49 @@ public class GazetteNotify {
             .writeTimeout(Duration.ofSeconds(30)).callTimeout(deadline).build();
     }
 
-    /** Local encoding only: SDK prepareUpload builds JSON/Base64 and performs no network upload. */
-    public Prepared prepare(GazetteRequest row, List<GeneratedGazetteSpreadsheet> files) {
+    /** Shown for a group with no cases: plain text, because Notify takes no link for a file that does not exist. */
+    static final String NONE = "None in this batch";
+
+    /**
+     * Local encoding only: SDK prepareUpload builds JSON/Base64 and performs no network upload. Needs exactly one file
+     * per non-empty group, each holding that group's member count;
+     * the files are plain, so the personalisation holds links only.
+     */
+    public Prepared prepare(GazetteRequest row, List<GeneratedGazetteSpreadsheet> files,
+                            Map<String, Integer> groupCounts) {
         List<GazetteFileEvidence> evidence = new ArrayList<>();
+        Map<GazetteGroup, GeneratedGazetteSpreadsheet> byGroup = new java.util.EnumMap<>(GazetteGroup.class);
         for (GeneratedGazetteSpreadsheet file : files) {
-            String kind = switch (file.filename()) {
-                case "gazette-adult.xlsx" -> "adult";
-                case "gazette-minor.xlsx" -> "minor";
-                default -> throw new IllegalArgumentException("Unexpected Gazette file");
-            };
+            GazetteGroup group = GazetteGroup.fromFilename(file.filename())
+                .orElseThrow(() -> new IllegalArgumentException("Unexpected Gazette file"));
+            if (byGroup.put(group, file) != null) {
+                throw new IllegalArgumentException("Incomplete Gazette files");
+            }
             byte[] bytes = file.content();
-            evidence.add(new GazetteFileEvidence(kind, file.caseCount(), bytes.length, sha256(bytes)));
+            evidence.add(new GazetteFileEvidence(group.key(), file.caseCount(), bytes.length, sha256(bytes)));
         }
-        int expectedFiles = (row.adultCount() > 0 ? 1 : 0) + (row.minorCount() > 0 ? 1 : 0);
-        if (evidence.size() != expectedFiles
-            || evidence.stream().map(GazetteFileEvidence::kind).distinct().count() != expectedFiles
-            || evidence.stream().anyMatch(file -> file.caseCount() != (file.kind().equals("adult")
-                ? row.adultCount() : row.minorCount()))) {
+        int total = 0;
+        for (GazetteGroup group : GazetteGroup.values()) {
+            int expected = groupCounts.getOrDefault(group.key(), 0);
+            GeneratedGazetteSpreadsheet file = byGroup.get(group);
+            if ((expected > 0) != (file != null) || (file != null && file.caseCount() != expected)) {
+                throw new IllegalArgumentException("Incomplete Gazette files");
+            }
+            total += expected;
+        }
+        if (total != groupCounts.values().stream().mapToInt(Integer::intValue).sum()) {
             throw new IllegalArgumentException("Incomplete Gazette files");
         }
         Map<String, Object> values = new LinkedHashMap<>();
-        values.put("case_count", row.adultCount() + row.minorCount());
-        for (int index = 0; index < files.size(); index++) {
-            GeneratedGazetteSpreadsheet file = files.get(index);
+        values.put("case_count", total);
+        for (GazetteGroup group : GazetteGroup.values()) {
+            GeneratedGazetteSpreadsheet file = byGroup.get(group);
+            if (file == null) {
+                values.put(group.placeholder(), NONE);
+                continue;
+            }
             try {
-                values.put(evidence.get(index).kind() + "_spreadsheet", NotificationClient.prepareUpload(
+                values.put(group.placeholder(), NotificationClient.prepareUpload(
                     file.content(), file.filename(), true,
                     new RetentionPeriodDuration(row.configuration().retentionWeeks(), ChronoUnit.WEEKS)));
             } catch (NotificationClientException refused) {

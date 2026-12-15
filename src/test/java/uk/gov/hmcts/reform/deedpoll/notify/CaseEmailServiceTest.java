@@ -635,7 +635,7 @@ class CaseEmailServiceTest {
         void refusesAMissingCase() {
             when(deedPolls.findById(CASE_ID)).thenReturn(Optional.empty());
 
-            assertThatThrownBy(() -> emails.overview(CASE_ID).availability())
+            assertThatThrownBy(() -> emails.overview(CASE_ID))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessageContaining(CASE_ID);
         }
@@ -679,8 +679,9 @@ class CaseEmailServiceTest {
             deedPoll.setState(DeedPollState.AwaitingFurtherDocs);
             deedPoll.setApplicantEmail(null);
 
+            Map<String, Object> submittedSlots = Map.of("no_such_slot", "anything");
             assertThatThrownBy(() -> emails.send(
-                CASE_ID, EmailTemplate.CHASE_MISSING_DOCUMENTS, Map.of("no_such_slot", "anything"),
+                CASE_ID, EmailTemplate.CHASE_MISSING_DOCUMENTS, submittedSlots,
                 REQUEST_ID, CASEWORKER))
                 .isInstanceOf(IncompleteDataError.class)
                 .satisfies(refusal -> assertThat(((IncompleteDataError) refusal).errors())
@@ -820,9 +821,11 @@ class CaseEmailServiceTest {
             storedCase();
             refusedReferral();
 
+            Map<String, Object> submittedSlots = Map.of(
+                ApplicationRejectedPersonalisation.REFERENCE_NUMBER, "2026/999999");
             assertThatThrownBy(() -> emails.send(
                 CASE_ID, EmailTemplate.APPLICATION_REJECTED,
-                Map.of(ApplicationRejectedPersonalisation.REFERENCE_NUMBER, "2026/999999"), REQUEST_ID, CASEWORKER))
+                submittedSlots, REQUEST_ID, CASEWORKER))
                 .isInstanceOf(InvalidInputError.class);
 
             neverEnqueues();
@@ -1603,9 +1606,10 @@ class CaseEmailServiceTest {
         void refusesACaseThatIsNotWaiting() {
             storedCase().setState(DeedPollState.ReadyForMaster);
 
+            Map<String, Object> submittedSlots = Map.of(EmailSlot.DOCUMENTS_REQUIRED.placeholder(), REQUIRED);
             assertThatThrownBy(() -> emails.send(
                 CASE_ID, EmailTemplate.CHASE_MISSING_DOCUMENTS,
-                Map.of(EmailSlot.DOCUMENTS_REQUIRED.placeholder(), REQUIRED), REQUEST_ID, CASEWORKER))
+                submittedSlots, REQUEST_ID, CASEWORKER))
                 .isInstanceOf(ConflictError.class)
                 .hasMessage(CaseEmailService.NOT_AWAITING_FURTHER_DOCS);
 
@@ -1653,10 +1657,11 @@ class CaseEmailServiceTest {
                        "x".repeat(EmailSlot.MAX_EMAIL_PROSE_LENGTH)),
                 REQUEST_ID, CASEWORKER).enqueued()).isTrue();
 
+            Map<String, Object> submittedSlots = Map.of(
+                EmailSlot.DOCUMENTS_REQUIRED.placeholder(), "x".repeat(EmailSlot.MAX_EMAIL_PROSE_LENGTH + 1));
             assertThatThrownBy(() -> emails.send(
                 CASE_ID, EmailTemplate.CHASE_MISSING_DOCUMENTS,
-                Map.of(EmailSlot.DOCUMENTS_REQUIRED.placeholder(),
-                       "x".repeat(EmailSlot.MAX_EMAIL_PROSE_LENGTH + 1)),
+                submittedSlots,
                 REQUEST_ID, CASEWORKER))
                 .isInstanceOf(InvalidInputError.class);
         }
@@ -1667,11 +1672,13 @@ class CaseEmailServiceTest {
             storedCase().setState(DeedPollState.AwaitingFurtherDocs);
             enqueueAnswers(1);
 
+            Map<String, Object> submittedSlots = Map.of(
+                EmailSlot.DOCUMENTS_REQUIRED.placeholder(), REQUIRED,
+                MissingDocumentsPersonalisation.REFERENCE_NUMBER, "DP2026-999999",
+                "sign_off", "Kind regards");
             assertThatThrownBy(() -> emails.send(
                 CASE_ID, EmailTemplate.CHASE_MISSING_DOCUMENTS,
-                Map.of(EmailSlot.DOCUMENTS_REQUIRED.placeholder(), REQUIRED,
-                       MissingDocumentsPersonalisation.REFERENCE_NUMBER, "DP2026-999999",
-                       "sign_off", "Kind regards"),
+                submittedSlots,
                 REQUEST_ID, CASEWORKER))
                 .isInstanceOf(InvalidInputError.class)
                 .satisfies(refusal -> assertThat(((InvalidInputError) refusal).errors())
@@ -1809,9 +1816,10 @@ class CaseEmailServiceTest {
             deedPoll.setState(DeedPollState.AwaitingFurtherDocs);
             deedPoll.setApplicantEmail("   ");
 
+            Map<String, Object> submittedSlots = Map.of(EmailSlot.DOCUMENTS_REQUIRED.placeholder(), REQUIRED);
             assertThatThrownBy(() -> emails.send(
                 CASE_ID, EmailTemplate.CHASE_MISSING_DOCUMENTS,
-                Map.of(EmailSlot.DOCUMENTS_REQUIRED.placeholder(), REQUIRED), REQUEST_ID, CASEWORKER))
+                submittedSlots, REQUEST_ID, CASEWORKER))
                 .isInstanceOf(IncompleteDataError.class);
         }
 
@@ -2142,10 +2150,11 @@ class CaseEmailServiceTest {
             DeedPoll deedPoll = storedCase();
             deedPoll.setType(DeedPollType.Adult);
 
+            Map<String, Object> submittedSlots = Map.of(
+                EmailSlot.ADDITIONAL_NOTES.placeholder(), "n".repeat(EmailSlot.ADDITIONAL_NOTES.maxLength() + 1));
             assertThatThrownBy(() -> emails.send(
                 CASE_ID, EmailTemplate.FORMS_FOR_COMPLETION_ADULT,
-                Map.of(EmailSlot.ADDITIONAL_NOTES.placeholder(),
-                       "n".repeat(EmailSlot.ADDITIONAL_NOTES.maxLength() + 1)),
+                submittedSlots,
                 REQUEST_ID, CASEWORKER))
                 .isInstanceOf(InvalidInputError.class)
                 .satisfies(refused -> assertThat(((InvalidInputError) refused).errors())
@@ -2165,9 +2174,10 @@ class CaseEmailServiceTest {
             DeedPoll deedPoll = storedCase();
             deedPoll.setType(DeedPollType.Adult);
 
+            Map<String, Object> submittedSlots = Map.of(EmailSlot.JUDGES_REASON.placeholder(), "Please hurry.");
             assertThatThrownBy(() -> emails.send(
                 CASE_ID, EmailTemplate.FORMS_FOR_COMPLETION_ADULT,
-                Map.of(EmailSlot.JUDGES_REASON.placeholder(), "Please hurry."), REQUEST_ID, CASEWORKER))
+                submittedSlots, REQUEST_ID, CASEWORKER))
                 .isInstanceOf(InvalidInputError.class)
                 .satisfies(refused -> assertThat(((InvalidInputError) refused).errors())
                     .extracting(FieldError::field)
@@ -2199,9 +2209,11 @@ class CaseEmailServiceTest {
             when(notifications.findByDeedPollIdAndRequestId(CASE_ID, REQUEST_ID)).thenReturn(Optional.of(existing));
             enqueueAnswers(0);
 
+            Map<String, Object> submittedSlots = Map.of(
+                EmailSlot.ADDITIONAL_NOTES.placeholder(), "Write to the office.");
             assertThatThrownBy(() -> emails.send(
                 CASE_ID, EmailTemplate.FORMS_FOR_COMPLETION_ADULT,
-                Map.of(EmailSlot.ADDITIONAL_NOTES.placeholder(), "Write to the office."), REQUEST_ID, CASEWORKER))
+                submittedSlots, REQUEST_ID, CASEWORKER))
                 .isInstanceOf(ConflictError.class)
                 .hasMessage(CaseEmailService.REQUEST_ALREADY_USED);
             // And so is an empty box, which is not the same email as one carrying a note.
@@ -2314,9 +2326,10 @@ class CaseEmailServiceTest {
             enqueueAnswers(0);
             alreadySentUnderThisRequest("Your birth certificate.");
 
+            Map<String, Object> submittedSlots = slots("Your birth certificate, and your marriage certificate.");
             assertThatThrownBy(() -> emails.send(
                 CASE_ID, EmailTemplate.CHASE_MISSING_DOCUMENTS,
-                slots("Your birth certificate, and your marriage certificate."), REQUEST_ID, CASEWORKER))
+                submittedSlots, REQUEST_ID, CASEWORKER))
                 .isInstanceOf(ConflictError.class)
                 .hasMessage(CaseEmailService.REQUEST_ALREADY_USED)
                 // Neither email's content, and not the key either: one is the applicant's and the other is
@@ -2336,8 +2349,9 @@ class CaseEmailServiceTest {
             Notification existing = alreadySentUnderThisRequest(REQUIRED);
             existing.setTemplate(EmailTemplate.APPLICATION_REJECTED.name());
 
+            Map<String, Object> submittedSlots = slots(REQUIRED);
             assertThatThrownBy(() -> emails.send(
-                CASE_ID, EmailTemplate.CHASE_MISSING_DOCUMENTS, slots(REQUIRED), REQUEST_ID, CASEWORKER))
+                CASE_ID, EmailTemplate.CHASE_MISSING_DOCUMENTS, submittedSlots, REQUEST_ID, CASEWORKER))
                 .isInstanceOf(ConflictError.class)
                 .hasMessage(CaseEmailService.REQUEST_ALREADY_USED);
         }
@@ -2353,8 +2367,9 @@ class CaseEmailServiceTest {
             alreadySentUnderThisRequest(REQUIRED).setRecipient("old.address@example.com");
             deedPoll.setApplicantEmail(RECIPIENT);
 
+            Map<String, Object> submittedSlots = slots(REQUIRED);
             assertThatThrownBy(() -> emails.send(
-                CASE_ID, EmailTemplate.CHASE_MISSING_DOCUMENTS, slots(REQUIRED), REQUEST_ID, CASEWORKER))
+                CASE_ID, EmailTemplate.CHASE_MISSING_DOCUMENTS, submittedSlots, REQUEST_ID, CASEWORKER))
                 .isInstanceOf(ConflictError.class)
                 .hasMessage(CaseEmailService.REQUEST_ALREADY_USED);
         }
@@ -2465,8 +2480,9 @@ class CaseEmailServiceTest {
             enqueueAnswers(0);
             when(notifications.findByDeedPollIdAndRequestId(CASE_ID, REQUEST_ID)).thenReturn(Optional.empty());
 
+            Map<String, Object> submittedSlots = slots(REQUIRED);
             assertThatThrownBy(() -> emails.send(
-                CASE_ID, EmailTemplate.CHASE_MISSING_DOCUMENTS, slots(REQUIRED), REQUEST_ID, CASEWORKER))
+                CASE_ID, EmailTemplate.CHASE_MISSING_DOCUMENTS, submittedSlots, REQUEST_ID, CASEWORKER))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("refused by a unique index");
 
@@ -2511,8 +2527,9 @@ class CaseEmailServiceTest {
                 chasedCase();
                 sentToday(3);
 
+                Map<String, Object> submittedSlots = slots(REQUIRED);
                 assertThatThrownBy(() -> emails.send(
-                    CASE_ID, EmailTemplate.CHASE_MISSING_DOCUMENTS, slots(REQUIRED), ANOTHER_REQUEST_ID, CASEWORKER))
+                    CASE_ID, EmailTemplate.CHASE_MISSING_DOCUMENTS, submittedSlots, ANOTHER_REQUEST_ID, CASEWORKER))
                     .isInstanceOf(ConflictError.class)
                     .hasMessage("This email has already been sent 3 times for this case today");
 
@@ -2554,9 +2571,10 @@ class CaseEmailServiceTest {
                 sentToday(3);
                 alreadySentUnderThisRequest("Your birth certificate.");
 
+                Map<String, Object> submittedSlots = slots("Your birth certificate, and your marriage certificate.");
                 assertThatThrownBy(() -> emails.send(
                     CASE_ID, EmailTemplate.CHASE_MISSING_DOCUMENTS,
-                    slots("Your birth certificate, and your marriage certificate."), REQUEST_ID, CASEWORKER))
+                    submittedSlots, REQUEST_ID, CASEWORKER))
                     .isInstanceOf(ConflictError.class)
                     .hasMessage(CaseEmailService.REQUEST_ALREADY_USED);
             }

@@ -1,19 +1,14 @@
 /**
  * The citizen HTTP surface: {@code /citizen/**}.
  *
- * <p><strong>Empty on purpose.</strong> This service will later also serve {@code deed-poll-web}, the
- * citizen-facing service, which is why the namespace exists from the start rather than being carved out of
- * the caseworker one when the first citizen endpoint is written. Nothing in it yet -- anonymous submission
- * and payments are a later plan.
+ * <p>Every route sits behind {@code SecurityConfiguration.citizenFilterChain}, which admits a request only with a
+ * verified {@code deed_poll_web} S2S token <em>and</em> the citizen's own IDAM bearer; the citizen is
+ * {@code CitizenCallers.required()}, their userinfo {@code uid}, and never a {@code CurrentUser}. Draft applications
+ * (plan 20261202-citizen-2a-api-drafts) are the first operations. A route added here still needs its own
+ * bucket in {@code RateLimitBucket} (spent by {@code CitizenRateLimitFilter}, after the chain's authorisation) and is
+ * published under {@code OpenAPICitizenSecurity}'s two schemes; its write is audited through {@code AuditTrail}.
  *
- * <p>It exists now so that plan cannot accidentally share a caseworker DTO. The two audiences are not the
- * same shape of the same thing: a caseworker sees every field on a case including the admin-only ones, and a
- * citizen sees their own application. A DTO reused across both is one field away from exposing the first to
- * the second, and the reuse would look like sensible deduplication at the time.
- *
- * <p>{@code NamespaceSeparationSecurityTest} asserts the separation rather than trusting it. Every route here
- * sits behind {@code SecurityConfiguration.citizenFilterChain}, which admits only a verified {@code deed_poll_web}
- * S2S token and never reads an IDAM bearer, so an endpoint added here is protected before anybody remembers to
- * protect it. It still needs its own rate limiting and OpenAPI security scheme; the chain supplies neither.
+ * <p>The namespace stays apart from the caseworker and judicial ones: a DTO reused across audiences is one field away
+ * from exposing the first audience's data to the second. {@code NamespaceSeparationSecurityTest} asserts it.
  */
 package uk.gov.hmcts.reform.deedpoll.api.citizen.controller;

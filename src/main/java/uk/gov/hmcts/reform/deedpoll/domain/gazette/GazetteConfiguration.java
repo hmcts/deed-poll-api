@@ -18,13 +18,12 @@ public class GazetteConfiguration {
         this.enabled = enabled;
     }
 
-    public GazetteDeliveryConfiguration forGroups(int adults, int minors) {
+    public GazetteDeliveryConfiguration forBatch() {
         if (!enabled || notify.apiKey().isBlank() || notify.retention().isEmpty()) {
             throw new GazetteRefusal(GazetteRefusal.Code.GAZETTE_UNAVAILABLE);
         }
-        String group = adults > 0 && minors > 0 ? "mixed" : adults > 0 ? "adult" : "minor";
         try {
-            String template = notify.templateId("gazette-" + group);
+            String template = notify.templateId("gazette");
             String replyTo = notify.emailReplyToId();
             UUID templateId = UUID.fromString(template);
             UUID replyId = UUID.fromString(replyTo);
