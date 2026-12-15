@@ -89,9 +89,9 @@ class GazetteSpreadsheetTest {
     @ParameterizedTest
     @EnumSource(value = DeedPollType.class, names = {"Adult", "AdultTransgender", "Minor", "MinorTransgender"})
     void singleGroupProducesOnlyItsOwnFile(DeedPollType type) throws IOException {
-        DeedPoll record = samples().getFirst();
-        record.setType(type);
-        var files = generate(List.of(record));
+        DeedPoll deedPoll = samples().getFirst();
+        deedPoll.setType(type);
+        var files = generate(List.of(deedPoll));
         boolean adult = type == DeedPollType.Adult || type == DeedPollType.AdultTransgender;
         assertThat(files).hasSize(1);
         assertThat(files.getFirst().filename()).isEqualTo(adult ? "gazette-adult-not-referred.xlsx"
@@ -156,22 +156,25 @@ class GazetteSpreadsheetTest {
 
     @Test
     void refusesEmptyDuplicateAndMissingCases() throws IOException {
-        DeedPoll record = samples().getFirst();
+        DeedPoll deedPoll = samples().getFirst();
         assertThatThrownBy(() -> generate(List.of())).isInstanceOf(InvalidInputError.class);
         assertThatThrownBy(() -> generate(null)).isInstanceOf(InvalidInputError.class);
-        assertThatThrownBy(() -> generate(List.of(record, record))).isInstanceOf(InvalidInputError.class);
-        assertThatThrownBy(() -> generate(Arrays.asList(record, null))).isInstanceOf(InvalidInputError.class);
-        record.setId(null);
-        assertThatThrownBy(() -> generate(List.of(record))).isInstanceOf(InvalidInputError.class);
+        List<DeedPoll> duplicateCases = List.of(deedPoll, deedPoll);
+        assertThatThrownBy(() -> generate(duplicateCases)).isInstanceOf(InvalidInputError.class);
+        List<DeedPoll> missingCase = Arrays.asList(deedPoll, null);
+        assertThatThrownBy(() -> generate(missingCase)).isInstanceOf(InvalidInputError.class);
+        deedPoll.setId(null);
+        List<DeedPoll> caseWithoutId = List.of(deedPoll);
+        assertThatThrownBy(() -> generate(caseWithoutId)).isInstanceOf(InvalidInputError.class);
     }
 
     @ParameterizedTest
     @ValueSource(strings = {"=HYPERLINK(\"https://example.com\")", "+SUM(1,2)", "-1+2", "@SUM(A1)",
         "  A & <B> 'C' \"D\"\r\n雪 😀  ", "_x0041_", "_x005F_x0041_", "Flat 4\u000B12 Road", "A\u0000B"})
     void preservesLiteralTextWithoutFormulasOrLinks(String value) throws IOException {
-        DeedPoll record = samples().getFirst();
-        record.setNewForename(value);
-        try (XSSFWorkbook workbook = open(generate(List.of(record)).getFirst())) {
+        DeedPoll deedPoll = samples().getFirst();
+        deedPoll.setNewForename(value);
+        try (XSSFWorkbook workbook = open(generate(List.of(deedPoll)).getFirst())) {
             var cell = workbook.getSheetAt(0).getRow(1).getCell(4);
             assertThat(cell.getCellType()).isEqualTo(CellType.STRING);
             assertThat(cell.getStringCellValue()).isEqualTo(value);
@@ -181,13 +184,13 @@ class GazetteSpreadsheetTest {
 
     @Test
     void datesUseTheStoredCalendarDayAndReferencesNeverFallBackToTheSerial() throws IOException {
-        DeedPoll record = samples().getFirst();
-        record.setDisplayReference(null);
-        record.setDateOfApplication(null);
-        record.setDateReceived(LocalDateTime.of(2026, 1, 1, 12, 0));
-        record.setDateEnroled(LocalDateTime.of(2026, 10, 8, 23, 59));
-        record.setNationality(Nationality.Unknown);
-        try (XSSFWorkbook workbook = open(generate(List.of(record)).getFirst())) {
+        DeedPoll deedPoll = samples().getFirst();
+        deedPoll.setDisplayReference(null);
+        deedPoll.setDateOfApplication(null);
+        deedPoll.setDateReceived(LocalDateTime.of(2026, 1, 1, 12, 0));
+        deedPoll.setDateEnroled(LocalDateTime.of(2026, 10, 8, 23, 59));
+        deedPoll.setNationality(Nationality.Unknown);
+        try (XSSFWorkbook workbook = open(generate(List.of(deedPoll)).getFirst())) {
             var row = workbook.getSheetAt(0).getRow(1);
             assertThat(row.getCell(0).getCellType()).isEqualTo(CellType.BLANK);
             assertThat(row.getCell(1).getCellType()).isEqualTo(CellType.BLANK);
@@ -199,25 +202,27 @@ class GazetteSpreadsheetTest {
     @ParameterizedTest
     @ValueSource(ints = {1899, 10000})
     void refusesUnrepresentableDatesInsteadOfChangingThem(int year) throws IOException {
-        DeedPoll record = samples().getFirst();
-        record.setDateOfApplication(LocalDateTime.of(year, 1, 1, 0, 0));
-        assertThatThrownBy(() -> generate(List.of(record))).isInstanceOf(ConflictError.class);
+        DeedPoll deedPoll = samples().getFirst();
+        deedPoll.setDateOfApplication(LocalDateTime.of(year, 1, 1, 0, 0));
+        List<DeedPoll> selection = List.of(deedPoll);
+        assertThatThrownBy(() -> generate(selection)).isInstanceOf(ConflictError.class);
     }
 
     @ParameterizedTest
     @ValueSource(ints = {0xD800, 0xDC00})
     void refusesMalformedUnicodeInsteadOfCorruptingTheWorkbook(int value) throws IOException {
-        DeedPoll record = samples().getFirst();
-        record.setNewForename("bad" + (char) value);
-        assertThatThrownBy(() -> generate(List.of(record))).isInstanceOf(ConflictError.class);
+        DeedPoll deedPoll = samples().getFirst();
+        deedPoll.setNewForename("bad" + (char) value);
+        List<DeedPoll> selection = List.of(deedPoll);
+        assertThatThrownBy(() -> generate(selection)).isInstanceOf(ConflictError.class);
     }
 
     @ParameterizedTest
     @NullAndEmptySource
     void absentTextStaysBlank(String value) throws IOException {
-        DeedPoll record = samples().getFirst();
-        record.setNewMiddleName(value);
-        try (XSSFWorkbook workbook = open(generate(List.of(record)).getFirst())) {
+        DeedPoll deedPoll = samples().getFirst();
+        deedPoll.setNewMiddleName(value);
+        try (XSSFWorkbook workbook = open(generate(List.of(deedPoll)).getFirst())) {
             assertThat(workbook.getSheetAt(0).getRow(1).getCell(5).getCellType()).isEqualTo(CellType.BLANK);
         }
     }
@@ -225,12 +230,12 @@ class GazetteSpreadsheetTest {
     @ParameterizedTest
     @EnumSource(value = DeedPollType.class, names = {"Adult", "Minor"})
     void missingDataLeavesEveryColumnPresentAndBlank(DeedPollType type) throws IOException {
-        DeedPoll record = new DeedPoll();
-        record.setId("sparse-case");
-        record.setType(type);
-        record.setRepresentativeEmail("not-exported@example.com");
-        record.setRepresentativeTelephone("not-exported");
-        try (XSSFWorkbook workbook = open(generate(List.of(record)).getFirst())) {
+        DeedPoll deedPoll = new DeedPoll();
+        deedPoll.setId("sparse-case");
+        deedPoll.setType(type);
+        deedPoll.setRepresentativeEmail("not-exported@example.com");
+        deedPoll.setRepresentativeTelephone("not-exported");
+        try (XSSFWorkbook workbook = open(generate(List.of(deedPoll)).getFirst())) {
             var row = workbook.getSheetAt(0).getRow(1);
             int count = type == DeedPollType.Adult ? 26 : 20;
             assertThat(row.getLastCellNum()).isEqualTo((short) count);
@@ -245,9 +250,9 @@ class GazetteSpreadsheetTest {
     void noGeneratedFileHasAnEmailColumnOrTheApplicantsAddress() throws IOException {
         String distinctive = "distinctive.applicant.8841@example.org";
         List<DeedPoll> cases = samples();
-        for (DeedPoll record : cases) {
-            record.setApplicantEmail(distinctive);
-            record.setRepresentativeEmail("distinctive.rep.8841@example.org");
+        for (DeedPoll deedPoll : cases) {
+            deedPoll.setApplicantEmail(distinctive);
+            deedPoll.setRepresentativeEmail("distinctive.rep.8841@example.org");
         }
         var files = generator.generate(cases, Set.of("synthetic-0", "synthetic-2"));
         assertThat(files).hasSize(4);
