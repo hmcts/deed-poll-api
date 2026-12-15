@@ -19,28 +19,27 @@ class GazetteLayoutTest {
     static Stream<Arguments> groups() {
         return Stream.of(
             Arguments.of(GazetteGroup.ADULT_NOT_REFERRED, "adult-not-referred", "gazette-adult-not-referred.xlsx",
-                "adult_not_referred_spreadsheet", true, false,
+                "adult_not_referred_spreadsheet", true,
                 EnumSet.of(GazetteLayout.THREE_SHEETS, GazetteLayout.FOUR_SHEETS)),
             Arguments.of(GazetteGroup.ADULT_REFERRED, "adult-referred", "gazette-adult-referred.xlsx",
-                "adult_referred_spreadsheet", true, true,
+                "adult_referred_spreadsheet", true,
                 EnumSet.of(GazetteLayout.THREE_SHEETS, GazetteLayout.FOUR_SHEETS)),
-            Arguments.of(GazetteGroup.MINORS, "minors", "gazette-minors.xlsx", "minors_spreadsheet", false, false,
+            Arguments.of(GazetteGroup.MINORS, "minors", "gazette-minors.xlsx", "minors_spreadsheet", false,
                 EnumSet.of(GazetteLayout.THREE_SHEETS)),
             Arguments.of(GazetteGroup.MINOR_REFERRED, "minor-referred", "gazette-minor-referred.xlsx",
-                "minor_referred_spreadsheet", false, true, EnumSet.of(GazetteLayout.FOUR_SHEETS)),
+                "minor_referred_spreadsheet", false, EnumSet.of(GazetteLayout.FOUR_SHEETS)),
             Arguments.of(GazetteGroup.MINOR_NOT_REFERRED, "minor-not-referred", "gazette-minor-not-referred.xlsx",
-                "minor_not_referred_spreadsheet", false, false, EnumSet.of(GazetteLayout.FOUR_SHEETS)));
+                "minor_not_referred_spreadsheet", false, EnumSet.of(GazetteLayout.FOUR_SHEETS)));
     }
 
     @ParameterizedTest
     @MethodSource("groups")
     void everyGroupsNamesLayoutAndHoldingLayouts(GazetteGroup group, String key, String filename, String placeholder,
-                                                 boolean adultLayout, boolean referred, Set<GazetteLayout> layouts) {
+                                                 boolean adultLayout, Set<GazetteLayout> layouts) {
         assertThat(group.key()).isEqualTo(key);
         assertThat(group.filename()).isEqualTo(filename);
         assertThat(group.placeholder()).isEqualTo(placeholder);
         assertThat(group.adultLayout()).isEqualTo(adultLayout);
-        assertThat(group.referred()).isEqualTo(referred);
         assertThat(Arrays.stream(GazetteLayout.values()).filter(layout -> layout.groups().contains(group)))
             .containsExactlyInAnyOrderElementsOf(layouts);
         assertThat(GazetteGroup.fromKey(key)).contains(group);

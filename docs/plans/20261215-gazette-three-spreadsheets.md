@@ -1,5 +1,8 @@
 # Plan: three Gazette spreadsheets (Adult, Adult referred, Minor) — API
 
+Status: implemented 2026-12-15; blocked on Steve's three-sheet Notify template ids (`NOTIFY_TEMPLATE_GAZETTE` in
+`charts/deed-poll-api/values.yaml`). Move to `completed/` once they are set and this merges.
+
 ## Overview
 
 Business feedback (Steve, 2026-12-15): a Gazette batch sends four spreadsheets today (plan

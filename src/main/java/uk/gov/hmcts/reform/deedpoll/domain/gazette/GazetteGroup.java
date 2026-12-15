@@ -11,20 +11,18 @@ import java.util.Optional;
  * <p>The legacy stored kinds {@code adult} and {@code minor} (sheets sent before the four-way split) are not groups.
  */
 public enum GazetteGroup {
-    ADULT_NOT_REFERRED("adult-not-referred", true, false),
-    ADULT_REFERRED("adult-referred", true, true),
-    MINORS("minors", false, false),
-    MINOR_REFERRED("minor-referred", false, true),
-    MINOR_NOT_REFERRED("minor-not-referred", false, false);
+    ADULT_NOT_REFERRED("adult-not-referred", true),
+    ADULT_REFERRED("adult-referred", true),
+    MINORS("minors", false),
+    MINOR_REFERRED("minor-referred", false),
+    MINOR_NOT_REFERRED("minor-not-referred", false);
 
     private final String key;
     private final boolean adultLayout;
-    private final boolean referred;
 
-    GazetteGroup(String key, boolean adultLayout, boolean referred) {
+    GazetteGroup(String key, boolean adultLayout) {
         this.key = key;
         this.adultLayout = adultLayout;
-        this.referred = referred;
     }
 
     /** The stored kind. */
@@ -45,14 +43,6 @@ public enum GazetteGroup {
     /** Whether the file uses the adult sheet's 26 columns rather than the minor's 20. */
     public boolean adultLayout() {
         return adultLayout;
-    }
-
-    /**
-     * Whether the group holds only cases a judge directed without rejecting. False for {@link #MINORS}, which holds
-     * every minor whatever the referral answer.
-     */
-    public boolean referred() {
-        return referred;
     }
 
     /**
