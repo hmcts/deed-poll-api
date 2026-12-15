@@ -37,7 +37,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
     "deedpoll.gazette.enabled=true", "notify.api-key=synthetic-not-used",
     "notify.email-reply-to-id=10000000-0000-0000-0000-000000000001", "notify.document-retention-weeks=4",
     "notify.templates.gazette=20000000-0000-0000-0000-000000000001",
-    "notify.templates.gazette-mixed=20000000-0000-0000-0000-000000000003"
+    "notify.templates.gazette-four-sheets=20000000-0000-0000-0000-000000000002"
 })
 class GazetteResendsTest extends AbstractPostgresContainerTest {
     private static final String SUBJECT = "gazette-resend-test";
@@ -107,10 +107,24 @@ class GazetteResendsTest extends AbstractPostgresContainerTest {
     }
 
     @Test
-    void everyBatchVariantFreezesTheSingleTemplate() {
+    void everyThreeSheetVariantFreezesTheThreeSheetTemplate() {
         for (int[] spec : new int[][] {{1, 0}, {0, 1}, {1, 1}}) {
             assertThat(resends.admit(TEAM_LEADER, sentBatch(spec[0], spec[1]), UUID.randomUUID(), 1).resend()
-                .configuration().templateId().toString()).endsWith("1");
+                .configuration().templateId()).isEqualTo(UUID.fromString("20000000-0000-0000-0000-000000000001"));
+        }
+        assertThat(resends.admit(TEAM_LEADER, sentBatch(Map.of("adult-referred", 1)), UUID.randomUUID(), 1)
+            .resend().configuration().templateId())
+            .isEqualTo(UUID.fromString("20000000-0000-0000-0000-000000000001"));
+    }
+
+    @Test
+    void fourSheetBatchFreezesTheFourSheetTemplate() {
+        for (Map<String, Integer> kinds : List.of(
+            Map.of("adult-referred", 1, "adult-not-referred", 1, "minor-referred", 1, "minor-not-referred", 1),
+            Map.of("minor-referred", 1), Map.of("adult-not-referred", 1, "minor-not-referred", 2))) {
+            assertThat(resends.admit(TEAM_LEADER, sentBatch(kinds), UUID.randomUUID(), 1).resend()
+                .configuration().templateId()).as(kinds.toString())
+                .isEqualTo(UUID.fromString("20000000-0000-0000-0000-000000000002"));
         }
     }
 
@@ -182,7 +196,7 @@ class GazetteResendsTest extends AbstractPostgresContainerTest {
             .isEqualTo(GazetteRefusal.Code.FILES_UNAVAILABLE);
         UUID partial = sentBatch(1, 1);
         jdbc.update("DELETE FROM deedpoll_gazette_request_file_content "
-            + "WHERE batch_id = ? AND kind = 'minor-not-referred'", partial);
+            + "WHERE batch_id = ? AND kind = 'minors'", partial);
         assertThat(refusal(() -> resends.admit(TEAM_LEADER, partial, UUID.randomUUID(), 1)))
             .isEqualTo(GazetteRefusal.Code.FILES_UNAVAILABLE);
     }
@@ -193,6 +207,17 @@ class GazetteResendsTest extends AbstractPostgresContainerTest {
         jdbc.update("UPDATE deedpoll_gazette_request_case SET kind = 'adult' WHERE batch_id = ?", legacy);
         assertThat(refusal(() -> resends.admit(TEAM_LEADER, legacy, UUID.randomUUID(), 1)))
             .isEqualTo(GazetteRefusal.Code.FILES_UNAVAILABLE);
+    }
+
+    @Test
+    void legacyFilesAndAMixOfLayoutsAreRefusedAndAdmitNothing() {
+        for (Map<String, Integer> kinds : List.of(Map.of("adult", 1, "minor", 1), Map.of("minor", 1),
+            Map.of("minors", 1, "minor-referred", 1), Map.of("adult-not-referred", 1, "minor", 1))) {
+            UUID batch = sentBatch(kinds);
+            assertThat(refusal(() -> resends.admit(TEAM_LEADER, batch, UUID.randomUUID(), 1)))
+                .as(kinds.toString()).isEqualTo(GazetteRefusal.Code.FILES_UNAVAILABLE);
+            assertThat(count("SELECT count(*) FROM deedpoll_gazette_resend WHERE batch_id = ?", batch)).isZero();
+        }
     }
 
     @Test
@@ -366,7 +391,9 @@ class GazetteResendsTest extends AbstractPostgresContainerTest {
         }
     }
 
-    /** Everything a resend must never write: the batch row, reservations, V31 history, files and each case's date. */
+    /**
+     * Everything a resend must never write: the batch row, reservations, V31 history, files and each case's date.
+     */
     private Map<String, Object> batchEvidence(UUID batch) {
         return Map.of(
             "request", jdbc.queryForList("SELECT * FROM deedpoll_gazette_request WHERE id = ?", batch),
@@ -383,7 +410,23 @@ class GazetteResendsTest extends AbstractPostgresContainerTest {
     }
 
     /** A Sent batch as the send path leaves it: request, members, files and their bytes, V31 history, reservations. */
+    /**
+     * A new-style (three-sheet) batch: adults not referred and minors.
+     */
     private UUID sentBatch(int adults, int minors) {
+        Map<String, Integer> kinds = new java.util.LinkedHashMap<>();
+        kinds.put("adult-not-referred", adults);
+        kinds.put("minors", minors);
+        return sentBatch(kinds);
+    }
+
+    /**
+     * A Sent batch whose stored files are exactly {@code kinds} (an empty count stores no file).
+     */
+    private UUID sentBatch(Map<String, Integer> kinds) {
+        int adults = kinds.entrySet().stream().filter(kind -> kind.getKey().startsWith("adult"))
+            .mapToInt(Map.Entry::getValue).sum();
+        int minors = kinds.values().stream().mapToInt(Integer::intValue).sum() - adults;
         UUID batch = UUID.randomUUID();
         jdbc.update("""
             INSERT INTO deedpoll_gazette_request (id, request_id, payload_hash, selection_fingerprint,
@@ -398,8 +441,7 @@ class GazetteResendsTest extends AbstractPostgresContainerTest {
         jdbc.update("INSERT INTO deedpoll_gazette_notice_batch "
             + "VALUES (?, now() - interval '2 days', ?, 'Sender', ?, ?)",
             batch, SUBJECT, UUID.randomUUID(), adults + minors);
-        addKind(batch, "adult-not-referred", adults);
-        addKind(batch, "minor-not-referred", minors);
+        kinds.forEach((kind, count) -> addKind(batch, kind, count));
         return batch;
     }
 

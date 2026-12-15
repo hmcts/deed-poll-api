@@ -294,6 +294,18 @@ class DeploymentChartConformanceTest {
     }
 
     @Test
+    void fourSheetGazetteTemplateKeepsTheIdsFourSheetBatchesWereSentWith() throws IOException {
+        // A batch sent with four sheets is resent as sent, under the template it was sent with (plan 20261215).
+        assertThat(environment()).containsEntry("NOTIFY_TEMPLATE_GAZETTE_FOUR_SHEETS",
+            "{{ if eq .Values.global.environment `prod` }}0d9e83bf-b128-43e7-a800-a7a18b42d3b4{{ else }}"
+                + "00596d55-0954-427d-ac95-d049166a1fab{{ end }}");
+        // The three-sheet templates (Steve, 2026-12-15): never the four-sheet ones, which lack minors_spreadsheet.
+        assertThat(environment()).containsEntry("NOTIFY_TEMPLATE_GAZETTE",
+            "{{ if eq .Values.global.environment `prod` }}dfaf7a34-4b5f-4ee4-b1f5-c2bbc354a690{{ else }}"
+                + "475e0aab-ac81-417a-9dde-2e05ee6a3034{{ end }}");
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void previewTurnsOffTheTimersThatWouldActOnAatData() throws IOException {
         // A preview runs against AAT's database before merge, so its sweep and Master email jobs must not run.

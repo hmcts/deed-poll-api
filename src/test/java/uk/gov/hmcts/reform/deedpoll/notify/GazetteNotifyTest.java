@@ -7,6 +7,7 @@ import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteDeliveryConfiguration;
+import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteLayout;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteRequest;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteRequestState;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GeneratedGazetteSpreadsheet;
@@ -37,8 +38,8 @@ class GazetteNotifyTest {
             "gazette@example.com", 1, 1, 0, new GazetteDeliveryConfiguration(UUID.fromString(StubNotify.TEMPLATE_ID),
                 UUID.fromString(StubNotify.REPLY_TO_ID), 4), UUID.randomUUID(), now.plusMinutes(5),
             GazetteRequestState.Sending, now, null, null);
-        files = sender.prepare(row, List.of(new GeneratedGazetteSpreadsheet("gazette-adult-not-referred.xlsx", 1,
-            "synthetic file".getBytes(java.nio.charset.StandardCharsets.UTF_8))),
+        files = sender.prepare(row, GazetteLayout.THREE_SHEETS, List.of(new GeneratedGazetteSpreadsheet(
+            "gazette-adult-not-referred.xlsx", 1, "synthetic file".getBytes(java.nio.charset.StandardCharsets.UTF_8))),
             java.util.Map.of("adult-not-referred", 1));
     }
 
@@ -59,12 +60,11 @@ class GazetteNotifyTest {
     }
 
     @Test
-    void personalisationCarriesFourPlaceholdersAndNoPassword() {
-        assertThat(files.values()).containsOnlyKeys("case_count", "adult_referred_spreadsheet",
-            "adult_not_referred_spreadsheet", "minor_referred_spreadsheet", "minor_not_referred_spreadsheet");
+    void personalisationCarriesThreePlaceholdersAndNoPassword() {
+        assertThat(files.values().keySet()).containsExactly("case_count", "adult_not_referred_spreadsheet",
+            "adult_referred_spreadsheet", "minors_spreadsheet");
         assertThat(files.values()).containsEntry("adult_referred_spreadsheet", "None in this batch")
-            .containsEntry("minor_referred_spreadsheet", "None in this batch")
-            .containsEntry("minor_not_referred_spreadsheet", "None in this batch")
+            .containsEntry("minors_spreadsheet", "None in this batch")
             .containsEntry("case_count", 1);
         assertThat(files.values().get("adult_not_referred_spreadsheet")).isInstanceOf(org.json.JSONObject.class);
         assertThat(files.evidence().getFirst().kind()).isEqualTo("adult-not-referred");
@@ -74,15 +74,68 @@ class GazetteNotifyTest {
     void refusesAMissingExtraOrWrongSizedGroup() {
         GeneratedGazetteSpreadsheet file = new GeneratedGazetteSpreadsheet("gazette-adult-not-referred.xlsx", 1,
             new byte[] {1});
-        assertThatThrownBy(() -> sender.prepare(row, List.of(file),
+        assertThatThrownBy(() -> sender.prepare(row, GazetteLayout.THREE_SHEETS, List.of(file),
             java.util.Map.of("adult-not-referred", 1, "minor-referred", 1)))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> sender.prepare(row, List.of(file),
+        assertThatThrownBy(() -> sender.prepare(row, GazetteLayout.THREE_SHEETS, List.of(file),
             java.util.Map.of("adult-not-referred", 2))).isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> sender.prepare(row, List.of(file), java.util.Map.of("minor-referred", 1)))
+        assertThatThrownBy(() -> sender.prepare(row, GazetteLayout.THREE_SHEETS, List.of(file),
+            java.util.Map.of("minor-referred", 1)))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> sender.prepare(row, List.of(file, file),
+        assertThatThrownBy(() -> sender.prepare(row, GazetteLayout.THREE_SHEETS, List.of(file, file),
             java.util.Map.of("adult-not-referred", 1))).isInstanceOf(IllegalArgumentException.class);
+    }
+
+    @Test
+    void threeSheetPersonalisationIsTheCountThenEachGroupInOrder() {
+        GazetteNotify.Prepared all = sender.prepare(row, GazetteLayout.THREE_SHEETS, List.of(
+            file("gazette-minors.xlsx", 3), file("gazette-adult-not-referred.xlsx", 1),
+            file("gazette-adult-referred.xlsx", 2)),
+            java.util.Map.of("adult-not-referred", 1, "adult-referred", 2, "minors", 3));
+        assertThat(all.values().keySet()).containsExactly("case_count", "adult_not_referred_spreadsheet",
+            "adult_referred_spreadsheet", "minors_spreadsheet");
+        assertThat(all.values()).containsEntry("case_count", 6);
+        assertThat(all.values().values().stream().skip(1)).allMatch(org.json.JSONObject.class::isInstance);
+        assertThat(all.evidence()).extracting(evidence -> evidence.kind())
+            .containsExactly("minors", "adult-not-referred", "adult-referred");
+
+        GazetteNotify.Prepared minorsOnly = sender.prepare(row, GazetteLayout.THREE_SHEETS,
+            List.of(file("gazette-minors.xlsx", 2)), java.util.Map.of("minors", 2));
+        assertThat(minorsOnly.values()).containsEntry("case_count", 2)
+            .containsEntry("adult_not_referred_spreadsheet", GazetteNotify.NONE)
+            .containsEntry("adult_referred_spreadsheet", GazetteNotify.NONE);
+        assertThat(minorsOnly.values().get("minors_spreadsheet")).isInstanceOf(org.json.JSONObject.class);
+    }
+
+    @Test
+    void fourSheetPersonalisationIsUnchanged() {
+        GazetteNotify.Prepared stored = sender.prepare(row, GazetteLayout.FOUR_SHEETS, List.of(
+            file("gazette-minor-not-referred.xlsx", 1), file("gazette-adult-referred.xlsx", 1),
+            file("gazette-minor-referred.xlsx", 2)),
+            java.util.Map.of("adult-referred", 1, "minor-referred", 2, "minor-not-referred", 1));
+        assertThat(stored.values().keySet()).containsExactly("case_count", "adult_referred_spreadsheet",
+            "adult_not_referred_spreadsheet", "minor_referred_spreadsheet", "minor_not_referred_spreadsheet");
+        assertThat(stored.values()).containsEntry("case_count", 4)
+            .containsEntry("adult_not_referred_spreadsheet", GazetteNotify.NONE)
+            .doesNotContainKey("minors_spreadsheet");
+        assertThat(stored.values().get("minor_referred_spreadsheet")).isInstanceOf(org.json.JSONObject.class);
+    }
+
+    @Test
+    void refusesAFileOutsideTheLayout() {
+        assertThatThrownBy(() -> sender.prepare(row, GazetteLayout.THREE_SHEETS,
+            List.of(file("gazette-minor-referred.xlsx", 1)), java.util.Map.of("minor-referred", 1)))
+            .isInstanceOf(IllegalArgumentException.class).hasMessage("Unexpected Gazette file");
+        assertThatThrownBy(() -> sender.prepare(row, GazetteLayout.FOUR_SHEETS,
+            List.of(file("gazette-minors.xlsx", 1)), java.util.Map.of("minors", 1)))
+            .isInstanceOf(IllegalArgumentException.class).hasMessage("Unexpected Gazette file");
+        assertThatThrownBy(() -> sender.prepare(row, GazetteLayout.THREE_SHEETS,
+            List.of(file("gazette-minor.xlsx", 1)), java.util.Map.of("minor", 1)))
+            .isInstanceOf(IllegalArgumentException.class).hasMessage("Unexpected Gazette file");
+    }
+
+    private static GeneratedGazetteSpreadsheet file(String name, int cases) {
+        return new GeneratedGazetteSpreadsheet(name, cases, name.getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
     @ParameterizedTest
