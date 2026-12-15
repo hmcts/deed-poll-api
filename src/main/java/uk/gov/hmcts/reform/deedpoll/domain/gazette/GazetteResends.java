@@ -64,8 +64,9 @@ public class GazetteResends {
     /**
      * Admits a resend of {@code batchId} to the saved recipient, whose revision the caller saw. Order, fixed: a
      * repeated key answers first (even if configuration or files have since changed), then the batch must exist and
-     * be Sent, Gazette must be provisioned, no resend may be live, the files must be held, and the recipient must be
-     * the one the caller saw. Only a fresh admission carries a claim.
+     * be Sent, its stored kinds must form one layout, that layout's template must be provisioned (frozen on the resend
+     * row), no resend may be live, the files must be held, and the recipient must be the one the caller saw. Only a
+     * fresh admission carries a claim.
      */
     public Admission admit(CurrentUser caller, UUID batchId, UUID key, int recipientRevision) {
         caller.require(Capability.ACCESS_GAZETTE);
@@ -94,14 +95,14 @@ public class GazetteResends {
             if (batch.state() != GazetteRequestState.Sent) {
                 throw new GazetteRefusal(GazetteRefusal.Code.BATCH_NOT_SENT);
             }
-            // A batch sent before the four groups holds adult/minor files only: the new
-            // template would mislabel them, so it is refused before any configuration is read.
+            // The stored kinds choose the template, never the caller: a four-sheet batch is resent as it was sent.
+            // A batch sent before the four groups holds adult/minor files only, and a mix fits neither template;
+            // either would be mislabelled, so both are refused before any configuration is read.
             Map<String, Integer> groups = requests.groupCounts(batchId);
-            if (groups.isEmpty() || groups.keySet().stream().anyMatch(kind -> GazetteGroup.fromKey(kind).isEmpty())) {
-                throw new GazetteRefusal(GazetteRefusal.Code.FILES_UNAVAILABLE);
-            }
+            GazetteLayout layout = GazetteLayout.of(groups.keySet())
+                .orElseThrow(() -> new GazetteRefusal(GazetteRefusal.Code.FILES_UNAVAILABLE));
             final GazetteDeliveryConfiguration frozen = Objects.requireNonNull(
-                configuration.forBatch());
+                configuration.forLayout(layout));
             if (resends.live(batchId)) {
                 throw new GazetteRefusal(GazetteRefusal.Code.RESEND_IN_PROGRESS);
             }

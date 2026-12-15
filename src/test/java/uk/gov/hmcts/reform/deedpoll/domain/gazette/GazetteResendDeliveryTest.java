@@ -39,7 +39,7 @@ import static org.assertj.core.api.Assertions.assertThat;
     "deedpoll.gazette.enabled=true",
     "notify.email-reply-to-id=10000000-0000-0000-0000-000000000001", "notify.document-retention-weeks=4",
     "notify.templates.gazette=20000000-0000-0000-0000-000000000001",
-    "notify.templates.gazette-mixed=20000000-0000-0000-0000-000000000003"
+    "notify.templates.gazette-four-sheets=20000000-0000-0000-0000-000000000002"
 })
 class GazetteResendDeliveryTest extends AbstractPostgresContainerTest {
     private static final String SUBJECT = "gazette-resend-delivery-test";
@@ -113,8 +113,8 @@ class GazetteResendDeliveryTest extends AbstractPostgresContainerTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = {"1,0,1", "0,1,2", "1,1,3"})
-    void oneTemplateCarriesTheStoredBytesAndNoPassword(String spec) throws Exception {
+    @ValueSource(strings = {"1,0", "0,2", "1,3"})
+    void threeSheetResendCarriesTheStoredBytesUnderTheThreeSheetTemplate(String spec) throws Exception {
         String[] parts = spec.split(",");
         int adults = Integer.parseInt(parts[0]);
         int minors = Integer.parseInt(parts[1]);
@@ -122,36 +122,79 @@ class GazetteResendDeliveryTest extends AbstractPostgresContainerTest {
         final Map<String, Object> before = batchEvidence(batch);
         final UUID id = delivery.submit(TEAM_LEADER, batch, UUID.randomUUID(), 1);
 
+        JsonNode body = theOneEmail(id);
+        assertThat(body.get("template_id").asText()).isEqualTo("20000000-0000-0000-0000-000000000001");
+        assertThat(placeholders(body)).containsExactlyInAnyOrder("case_count", "adult_not_referred_spreadsheet",
+            "adult_referred_spreadsheet", "minors_spreadsheet");
+        assertThat(body.at("/personalisation/case_count").asInt()).isEqualTo(adults + minors);
+        assertStoredBytes(body, batch, Map.of("adult-not-referred", adults, "adult-referred", 0, "minors", minors));
+        assertSettledAsSent(id, batch, before, adults + minors);
+    }
+
+    @Test
+    void fourSheetResendCarriesTheStoredBytesWithTheOldPlaceholdersUnderTheFourSheetTemplate() throws Exception {
+        Map<String, Integer> kinds = new java.util.LinkedHashMap<>();
+        kinds.put("adult-referred", 1);
+        kinds.put("adult-not-referred", 2);
+        kinds.put("minor-referred", 0);
+        kinds.put("minor-not-referred", 1);
+        UUID batch = sentBatch(kinds);
+        final Map<String, Object> before = batchEvidence(batch);
+        final UUID id = delivery.submit(TEAM_LEADER, batch, UUID.randomUUID(), 1);
+
+        JsonNode body = theOneEmail(id);
+        assertThat(body.get("template_id").asText()).isEqualTo("20000000-0000-0000-0000-000000000002");
+        assertThat(placeholders(body)).containsExactlyInAnyOrder("case_count", "adult_referred_spreadsheet",
+            "adult_not_referred_spreadsheet", "minor_referred_spreadsheet", "minor_not_referred_spreadsheet");
+        assertThat(body.at("/personalisation/case_count").asInt()).isEqualTo(4);
+        assertStoredBytes(body, batch, kinds);
+        assertSettledAsSent(id, batch, before, 4);
+    }
+
+    private JsonNode theOneEmail(UUID id) throws Exception {
         assertThat(NOTIFY.emailRequests()).hasSize(1);
         JsonNode body = JSON.readTree(NOTIFY.emailRequests().getFirst().getBody());
-        assertThat(body.get("template_id").asText()).isEqualTo("20000000-0000-0000-0000-000000000001");
         assertThat(body.at("/personalisation").has("password")).isFalse();
-        // A stored batch with minor files is four-sheet; an adult-only one reads as three-sheet.
-        for (String absent : minors > 0 ? List.of("adult_referred", "minor_referred")
-            : List.of("adult_referred", "minors")) {
-            assertThat(body.at("/personalisation/" + absent + "_spreadsheet").asText()).isEqualTo("None in this batch");
-        }
         assertThat(body.get("email_address").asText()).isEqualTo("gazette@example.com");
         assertThat(body.get("reference").asText()).isEqualTo(id.toString());
-        assertThat(body.at("/personalisation/case_count").asInt()).isEqualTo(adults + minors);
-        for (String kind : List.of("adult-not-referred", minors > 0 ? "minor-not-referred" : "minors")) {
+        return body;
+    }
+
+    private static List<String> placeholders(JsonNode body) {
+        List<String> names = new ArrayList<>();
+        body.at("/personalisation").fieldNames().forEachRemaining(names::add);
+        return names;
+    }
+
+    /**
+     * Each held group's link carries exactly the stored bytes (identical SHA-256); an empty group is plain text.
+     */
+    private void assertStoredBytes(JsonNode body, UUID batch, Map<String, Integer> kinds) {
+        kinds.forEach((kind, count) -> {
             JsonNode upload = body.at("/personalisation/" + kind.replace('-', '_') + "_spreadsheet");
-            if ((kind.startsWith("adult") ? adults : minors) == 0) {
-                assertThat(upload.asText()).isEqualTo("None in this batch");
-                continue;
+            if (count == 0) {
+                assertThat(upload.asText()).as(kind).isEqualTo("None in this batch");
+                return;
             }
             byte[] sent = Base64.getDecoder().decode(upload.get("file").asText());
-            assertThat(sha256(sent)).isEqualTo(jdbc.queryForObject(
+            assertThat(upload.get("filename").asText()).isEqualTo("gazette-" + kind + ".xlsx");
+            assertThat(sha256(sent)).as(kind).isEqualTo(jdbc.queryForObject(
                 "SELECT sha256 FROM deedpoll_gazette_request_file WHERE batch_id = ? AND kind = ?",
                 String.class, batch, kind));
-        }
+            assertThat(sha256(sent)).as(kind).isEqualTo(jdbc.queryForObject(
+                "SELECT sha256 FROM deedpoll_gazette_request_file_content WHERE batch_id = ? AND kind = ?",
+                String.class, batch, kind));
+        });
+    }
+
+    private void assertSettledAsSent(UUID id, UUID batch, Map<String, Object> before, int cases) {
         assertThat(state(id)).isEqualTo("Sent");
         assertThat(batchEvidence(batch)).isEqualTo(before);
         assertThat(count("SELECT count(*) FROM deedpoll_notes WHERE note = 'London Gazette publication email resent.' "
             + "AND \"deedPollId\" IN (SELECT deed_poll_id FROM deedpoll_gazette_request_case WHERE batch_id = ?)",
-            batch)).isEqualTo(adults + minors);
+            batch)).isEqualTo(cases);
         assertThat(count("SELECT count(*) FROM deedpoll_audit_event WHERE action = 'GAZETTE_NOTICE_RESENT' "
-            + "AND detail ->> 'batchId' = ?", batch.toString())).isEqualTo(adults + minors);
+            + "AND detail ->> 'batchId' = ?", batch.toString())).isEqualTo(cases);
     }
 
     @ParameterizedTest
@@ -271,7 +314,23 @@ class GazetteResendDeliveryTest extends AbstractPostgresContainerTest {
                 + "WHERE batch_id = ?) ORDER BY id", batch));
     }
 
+    /**
+     * A new-style (three-sheet) batch: adults not referred and minors.
+     */
     private UUID sentBatch(int adults, int minors) {
+        Map<String, Integer> kinds = new java.util.LinkedHashMap<>();
+        kinds.put("adult-not-referred", adults);
+        kinds.put("minors", minors);
+        return sentBatch(kinds);
+    }
+
+    /**
+     * A Sent batch whose stored files are exactly {@code kinds} (an empty count stores no file).
+     */
+    private UUID sentBatch(Map<String, Integer> kinds) {
+        int adults = kinds.entrySet().stream().filter(kind -> kind.getKey().startsWith("adult"))
+            .mapToInt(Map.Entry::getValue).sum();
+        int minors = kinds.values().stream().mapToInt(Integer::intValue).sum() - adults;
         UUID batch = UUID.randomUUID();
         jdbc.update("""
             INSERT INTO deedpoll_gazette_request (id, request_id, payload_hash, selection_fingerprint,
@@ -286,8 +345,7 @@ class GazetteResendDeliveryTest extends AbstractPostgresContainerTest {
         jdbc.update("INSERT INTO deedpoll_gazette_notice_batch "
             + "VALUES (?, now() - interval '2 days', ?, 'Sender', ?, ?)",
             batch, SUBJECT, UUID.randomUUID(), adults + minors);
-        addKind(batch, "adult-not-referred", adults);
-        addKind(batch, "minor-not-referred", minors);
+        kinds.forEach((kind, count) -> addKind(batch, kind, count));
         return batch;
     }
 

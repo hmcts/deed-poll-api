@@ -200,14 +200,14 @@ environment) and records the counts from the XML, not from Gradle's summary.
 
 ### Task 3: Notify, configuration and resend
 
-- [ ] `GazetteConfiguration`: both template ids, `forBatch()` (three-sheet) and `forLayout`. The four-sheet id is
+- [x] `GazetteConfiguration`: both template ids, `forBatch()` (three-sheet) and `forLayout`. The four-sheet id is
   needed only by a four-sheet resend. Update `GazetteConfigurationTest`, including an unset four-sheet id.
-- [ ] `GazetteNotify.prepare` takes the layout. Tests (`GazetteNotifyTest`): three-sheet personalisation exactly as the
+- [x] `GazetteNotify.prepare` takes the layout. Tests (`GazetteNotifyTest`): three-sheet personalisation exactly as the
   acceptance criteria say; four-sheet personalisation unchanged from master; a file outside the layout refused.
-- [ ] `GazetteResends.admit` and `GazetteResendDelivery` as Design says. Tests: four-sheet resend (stored bytes, old
+- [x] `GazetteResends.admit` and `GazetteResendDelivery` as Design says. Tests: four-sheet resend (stored bytes, old
   placeholders, four-sheet template id); three-sheet resend; legacy and mixed refused before configuration is read.
   Extend `GazetteResendDeliveryTest`'s checksum assertions.
-- [ ] The repository's fake Notify server test: a new batch's request carries the three-sheet template id and three
+- [x] The repository's fake Notify server test: a new batch's request carries the three-sheet template id and three
   link placeholders, and each link downloads its file.
 
 ### Task 4: Chart, docs and the final gate

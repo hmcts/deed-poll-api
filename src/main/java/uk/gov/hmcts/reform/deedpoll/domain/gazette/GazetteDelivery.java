@@ -39,7 +39,7 @@ public class GazetteDelivery {
         try {
             // Plain .xlsx, as Notify accepts only that: the hash and the stored evidence are of these bytes.
             files = spreadsheets.generateInputs(reservation.inputs());
-            prepared = notify.prepare(row, files, reservation.inputs().stream().collect(
+            prepared = notify.prepare(row, GazetteLayout.THREE_SHEETS, files, reservation.inputs().stream().collect(
                 java.util.stream.Collectors.toMap(input -> input.group().key(), input -> 1, Integer::sum)));
         } catch (RuntimeException failed) {
             settle(row.id(), () -> ledger.preparationFailed(claim));

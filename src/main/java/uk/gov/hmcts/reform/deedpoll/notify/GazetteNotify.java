@@ -55,11 +55,13 @@ public class GazetteNotify {
 
     /**
      * Local encoding only: SDK prepareUpload builds JSON/Base64 and performs no network upload. Needs exactly one file
-     * per non-empty group, each holding that group's member count;
-     * the files are plain, so the personalisation holds links only.
+     * per non-empty group of {@code layout}, each holding that group's member count, and nothing outside it; the files
+     * are plain, so the personalisation holds links only. The layout is the caller's: three-sheet for a new batch, the
+     * stored batch's own for a resend, so its placeholders always match the template frozen on the row.
      */
-    public Prepared prepare(GazetteRequest row, List<GeneratedGazetteSpreadsheet> files,
+    public Prepared prepare(GazetteRequest row, GazetteLayout layout, List<GeneratedGazetteSpreadsheet> files,
                             Map<String, Integer> groupCounts) {
+        java.util.Objects.requireNonNull(layout);
         List<GazetteFileEvidence> evidence = new ArrayList<>();
         Map<GazetteGroup, GeneratedGazetteSpreadsheet> byGroup = new java.util.EnumMap<>(GazetteGroup.class);
         for (GeneratedGazetteSpreadsheet file : files) {
@@ -71,15 +73,12 @@ public class GazetteNotify {
             byte[] bytes = file.content();
             evidence.add(new GazetteFileEvidence(group.key(), file.caseCount(), bytes.length, sha256(bytes)));
         }
-        // Until the caller names the layout, the files decide it, so a stored four-sheet batch keeps its placeholders.
-        java.util.Set<String> kinds = new java.util.HashSet<>(groupCounts.keySet());
-        byGroup.keySet().forEach(group -> kinds.add(group.key()));
-        List<GazetteGroup> layout = GazetteLayout.of(kinds).orElse(GazetteLayout.THREE_SHEETS).groups();
-        if (!layout.containsAll(byGroup.keySet())) {
+        List<GazetteGroup> groups = layout.groups();
+        if (!groups.containsAll(byGroup.keySet())) {
             throw new IllegalArgumentException("Unexpected Gazette file");
         }
         int total = 0;
-        for (GazetteGroup group : layout) {
+        for (GazetteGroup group : groups) {
             int expected = groupCounts.getOrDefault(group.key(), 0);
             GeneratedGazetteSpreadsheet file = byGroup.get(group);
             if ((expected > 0) != (file != null) || (file != null && file.caseCount() != expected)) {
@@ -92,7 +91,7 @@ public class GazetteNotify {
         }
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("case_count", total);
-        for (GazetteGroup group : layout) {
+        for (GazetteGroup group : groups) {
             GeneratedGazetteSpreadsheet file = byGroup.get(group);
             if (file == null) {
                 values.put(group.placeholder(), NONE);
