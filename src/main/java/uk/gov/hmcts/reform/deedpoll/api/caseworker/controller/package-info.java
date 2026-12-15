@@ -37,6 +37,9 @@
  *   <li>{@code CaseworkerCcdAttemptController} -- the CCD creation attempts that are not linked, and the two
  *       ways out of {@code NeedsRepair}. {@code REPAIR_CCD} is enforced in {@code CcdAttemptRepairs}; these routes
  *       cover this service's own plumbing rather than a case, so they sit beside the cases and not under one.</li>
+ *   <li>{@code CaseworkerCitizenEvidenceController} -- the staff retry of a citizen's uploaded file that needs
+ *       attention (plan 20261214-citizen-5a). {@code REPAIR_CCD} is enforced in {@code CitizenEvidenceRepairs}; it sits
+ *       beside the cases for the CCD attempts' reason.</li>
  *   <li>The three Gazette controllers -- history, settings, preview, submission, request status and members;
  *       all require {@code ACCESS_GAZETTE}, as does the named {@code readyForPublication} case-list filter.</li>
  * </ul>

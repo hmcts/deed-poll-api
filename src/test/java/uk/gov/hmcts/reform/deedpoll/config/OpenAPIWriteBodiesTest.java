@@ -10,6 +10,8 @@ import org.junit.jupiter.api.Test;
 import uk.gov.hmcts.reform.deedpoll.domain.witnesses.WitnessSchemas;
 import uk.gov.hmcts.reform.deedpoll.storage.DocumentStorageRule;
 
+import java.util.Set;
+
 import static org.assertj.core.api.Assertions.assertThat;
 
 class OpenAPIWriteBodiesTest {
@@ -71,7 +73,13 @@ class OpenAPIWriteBodiesTest {
 
         Schema<?> direction = schema(openApi, "JudicialDirectionRequest");
         assertThat(direction.getRequired())
-            .containsExactlyInAnyOrder("decision", "changesToStandardPublication");
+            .containsExactly("decision");
+        Schema<?> gazette = direction.getProperties().get("changesToStandardPublication");
+        Set<String> gazetteTypes = gazette.getTypes();
+        assertThat(gazetteTypes).containsExactly("boolean", "null");
+        assertThat(direction.getProperties().get("changesToStandardPublication").getDescription())
+            .contains("Required when decision is Approved")
+            .contains("Rejected it is ignored and stored as null");
         // The one-release alias is gone from the document as from the body.
         assertThat(direction.getProperties()).doesNotContainKey("publishToGazette");
 
