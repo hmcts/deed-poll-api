@@ -73,7 +73,7 @@ class ProcessSettingsPersistenceTest extends AbstractPostgresContainerTest {
             ON CONFLICT (id) DO UPDATE SET referral_claim_expiry_minutes = 10080, reminder_interval_hours = 48,
                 window_cap = 10, morning_window_start = '07:00', morning_window_end = '10:30',
                 afternoon_window_start = '14:00', afternoon_window_end = '14:30', deletion_grace_days = 14,
-                revision = 0, updated_at = NULL,
+                fee_amount_pence = NULL, revision = 0, updated_at = NULL,
                 updated_by_id = NULL, updated_by_name = NULL
             """);
         subject = "process-settings-" + UUID.randomUUID();
@@ -86,12 +86,13 @@ class ProcessSettingsPersistenceTest extends AbstractPostgresContainerTest {
 
         assertThat(settings).isEqualTo(new ProcessSettings(Duration.ofDays(7), Duration.ofHours(48), 10,
             LocalTime.of(7, 0), LocalTime.of(10, 30), LocalTime.of(14, 0), LocalTime.of(14, 30), Duration.ofDays(14),
-            Duration.ofDays(30), 0, null, null));
+            Duration.ofDays(30), null, 0, null, null));
         assertThat(service.processingWindow()).isEqualTo(Duration.ofMinutes(10080));
         assertThat(service.reminderInterval()).isEqualTo(Duration.ofHours(48));
         assertThat(service.windowCap()).isEqualTo(10);
         assertThat(service.referralWindows()).isEqualTo(settings.referralWindows());
         assertThat(service.deletionGracePeriod()).isEqualTo(Duration.ofDays(14));
+        assertThat(service.feeAmountPence()).isEmpty();
     }
 
     @Test
@@ -104,7 +105,8 @@ class ProcessSettingsPersistenceTest extends AbstractPostgresContainerTest {
                                          "morning_window_start = '07:10'", "afternoon_window_end = '14:30:30'",
                                          "morning_window_end = '07:00'", "morning_window_end = '14:00'",
                                          "afternoon_window_end = '14:00'", "deletion_grace_days = 0",
-                                         "deletion_grace_days = 91", "deletion_grace_days = NULL")) {
+                                         "deletion_grace_days = 91", "deletion_grace_days = NULL",
+                                         "fee_amount_pence = 0", "fee_amount_pence = 100001")) {
             assertThatThrownBy(() -> jdbc.update("UPDATE deedpoll_process_settings SET " + assignment
                 + " WHERE id = 1")).as(assignment).isInstanceOf(DataIntegrityViolationException.class);
         }
@@ -249,6 +251,34 @@ class ProcessSettingsPersistenceTest extends AbstractPostgresContainerTest {
 
         assertThatThrownBy(service::processingWindow).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(service::deletionGracePeriod).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(service::feeAmountPence).isInstanceOf(IllegalStateException.class);
+    }
+
+    @Test
+    @DisplayName("a first fee commits the column and one history row with no previous value; a second names both")
+    void feeChange() {
+        Map<String, Object> fields = body(10080, 0);
+        fields.put("feeAmountPence", 4500);
+
+        service.update(deliveryManager(subject), fields);
+
+        assertThat(row()).containsEntry("fee_amount_pence", 4500).containsEntry("revision", 1);
+        assertThat(history()).singleElement().satisfies(change -> assertThat(change)
+            .containsEntry("field", "feeAmountPence")
+            .containsEntry("previous_value", null)
+            .containsEntry("new_value", "4500"));
+        assertThat(events()).singleElement().satisfies(event -> assertThat(event)
+            .containsEntry("fields", "feeAmountPence").containsEntry("value_rows", 0L));
+        assertThat(service.feeAmountPence()).contains(4500);
+
+        Map<String, Object> second = body(10080, 1);
+        second.put("feeAmountPence", 100_000);
+        service.update(deliveryManager(subject), second);
+
+        assertThat(row()).containsEntry("fee_amount_pence", 100_000).containsEntry("revision", 2);
+        assertThat(history()).filteredOn(change -> Integer.valueOf(2).equals(change.get("revision")))
+            .singleElement().satisfies(change -> assertThat(change)
+                .containsEntry("previous_value", "4500").containsEntry("new_value", "100000"));
     }
 
     @Test

@@ -19,8 +19,9 @@ it. It is proven against WireMock and a local cftlib stack on placeholder identi
 onboarded**, and `docs/CCD-SMOKE.md` is the AAT procedure that waits on it. Plan 03a adds CDAM uploads behind
 `deedpoll.documents.store` (the filesystem stays the default), attached to the case by its document event.
 Plan 03b adds durable deed preparation, service-authorised correspondence reads, per-row notification claims,
-and owned staging with bounded scheduled expiry. The citizen adapter is absent; existing Local rows still
-require 03c. Local proof is not onboarding or rollout approval. See
+and owned staging with bounded scheduled expiry. Plan 20261214-citizen-5a adds the citizen adapter: draft uploads,
+queued at submit and attached by a job once the case is linked (`docs/CITIZEN-DOCUMENTS.md`), behind staging, which
+the chart keeps off. Existing Local rows still require 03c. Local proof is not onboarding or rollout approval. See
 `docs/RESUME.md` and `docs/plans/`.
 
 ## Layout
@@ -28,6 +29,7 @@ require 03c. Local proof is not onboarding or rollout approval. See
 ```
 api/caseworker/{controller,dto}   the caseworker HTTP surface — 35 operations across 22 paths, plus the REPAIR_CCD-protected
                                   /caseworker/ccd-attempts (3 operations, counted apart as CCD_ATTEMPT_PATHS)
+                                  and POST /caseworker/citizen-evidence/{id}/retry (REPAIR_CCD; counted apart)
                                   and /caseworker/gazette-notices (1 history GET, counted apart)
                                   and /caseworker/gazette-settings (ACCESS_GAZETTE and MANAGE_PROCESS_CONFIG GET/PUT: Delivery Manager only)
                                   and /caseworker/process-settings (MANAGE_PROCESS_CONFIG GET/PUT, counted apart)
@@ -49,17 +51,21 @@ api/caseworker/{controller,dto}   the caseworker HTTP surface — 35 operations 
                                   route; counted apart as DOCUMENT_DELETION_PATHS)
 api/judicial/{controller,dto}     the judicial surface — 8 operations, keyed on the referral, never on the case,
                                   plus its own document preview (counted apart with the caseworker one)
-api/citizen/{controller,dto}      the citizen's draft applications (5 operations under /citizen/applications), for
+api/citizen/{controller,dto}      the citizen's draft applications (11 operations under /citizen/applications: five draft ones, submit,
+                                  POST/GET …/{id}/payment, and POST/GET …/{id}/documents and DELETE …/{documentId}), for
                                   deed-poll-web only, behind citizenFilterChain (S2S plus the citizen's own bearer)
-domain/citizen                    CitizenCaller (the uid), the draft service and schemas, CitizenDraftExpiry — NOT a port
+domain/citizen                    CitizenCaller (the uid), the draft service and schemas, CitizenDraftExpiry, CitizenSubmitService, CitizenApplicationMapper, CitizenApplicationCheck (the mapping and completeness check submit and payment start share), the PaymentGate seam (PaymentGateChoice, GovUkPayPaymentGate), CitizenPaymentService, CitizenConfirmation*, CitizenDocumentService (draft uploads), CitizenEvidenceAttachment (the job) and CitizenEvidenceRepairs (the staff retry) — NOT a port
+govukpay/                         the GOV.UK Pay public API client (create and get a payment): key, URL, return URL and bounded
+                                  timeouts in GovUkPayProperties — NOT a port
 api/caller/{controller,dto}       GET /me, the caller's own areas and capabilities — outside both staff areas,
                                   because a caller with no deed-poll role must be told so rather than refused
 domain/{deedpoll,notes,witnesses,documents}   the ported specification layer
 domain/savedqueries               saved and shared case-list queries — NOT a port, no reference to compare
 domain/referrals                  referrals to the judiciary and the applicant's confirmation — NOT a port
-domain/settings                   the Delivery Manager's process settings (V40, extended by V42): the processing
-                                  window, reminder interval, window cap and two referral windows, plus the
-                                  England and Wales bank holidays (BankHolidays.isWorkingDay) — NOT a port
+domain/settings                   the Delivery Manager's process settings (V40, extended by V42 and later): the
+                                  processing window, reminder interval, window cap and two referral windows, the
+                                  citizen fee (V64), plus the England and Wales bank holidays
+                                  (BankHolidays.isWorkingDay) — NOT a port
 domain/masters                    the Masters list (V42) a Delivery Manager keeps, linked to IDAM by email on a
                                   judge's first judicial request (config/MasterLinking), and the Masters' sent and
                                   reminder emails with their ledger (V44) — NOT a port
@@ -67,7 +73,8 @@ domain/deletion                   the Delivery Manager's permanent application d
                                   (DeletionFence), restore in the grace period (DeletionRestoreRule), the cleanup
                                   worker (DeletionCleanup, off by default) and DeletionFinalisation — NOT a port
 domain/mi                         the management information figures (K1 to K4) from the case's dates, read
-                                  by repository/ManagementInformationRepository's constant SQL — NOT a port
+                                  by repository/ManagementInformationRepository's constant SQL, and StageTimings, the
+                                  citizen dashboard's internal 90-day medians — NOT a port
 domain/deeds                      fills the court's two Word deed templates from a case — NOT a port
 domain/documents/deletion         staff permanent document deletion: admission, the in-request remote steps, the
                                   recovery sweep and completion (DocumentDeletions, docs/DOCUMENT-DELETION.md) — NOT a port
@@ -205,17 +212,125 @@ alone or a bearer for another client is 401; another service is 403. No role is 
   `owner_uid` and `expires_at > now()`; another citizen's id, an expired draft and an unknown id are the same 404.
   `expires_at` is stored at each save (the `draft_retention_days` setting then, capped at 90 days from creation);
   `CitizenDraftExpiry` deletes the expired, on by default (`CITIZEN_DRAFT_EXPIRY_ENABLED`). Application deletion
-  clears `deed_poll_id`. There are no draft documents: no citizen staging budget is agreed, so Task 4 of
-  `docs/plans/20261202-citizen-2a-api-drafts.md` was skipped.
-- **Rate limits** are `CitizenRateLimitFilter` after the chain's authorisation, the `citizen-draft-read` and
-  `citizen-draft-write` buckets (`RateLimitBucket.citizen()`), keyed on the `uid`'s SHA-256 and honouring
-  `RATE_LIMIT_MODE`. `RateLimitFilter` stays on `securityFilterChain` only and never matches a citizen route.
+  clears `deed_poll_id`. **At most 3 open drafts per citizen**: a fourth create is 409 `TOO_MANY_DRAFTS`, counted under
+  a lock on the caller; submitted applications do not count.
+- **A draft holds the citizen's evidence as owned stages** (plan 20261214-citizen-5a; `docs/CITIZEN-DOCUMENTS.md`).
+  `POST`/`GET /citizen/applications/{id}/documents` and `DELETE …/{documentId}`, on the caller's own live draft only,
+  503 `DOCUMENT_UPLOAD_UNAVAILABLE` while `DOCUMENT_STAGING_ENABLED` is false (the chart's value everywhere). `field` is
+  one of exactly three names (the minor's consent letter is the third, V67), and `EvidenceField` is the one field-to-type mapping. Content is checked before anything is
+  stored (the five staff types, 7 MB), the limits (10 per field, 20 and 140 MB per draft, 210 MB per citizen, 2 GiB
+  for all citizens, outside `DOCUMENT_STAGING_MAX_TOTAL_BYTES` so a deed can always be prepared) are checked under the
+  quota lock, and a file expires with its draft's 90-day cap and is discarded with the draft. The `Idempotency-Key`
+  is the stage's operation id. Never publish a checksum, operation id, expiry, subject, stage state or case id, and
+  never log or audit a file name. Payment start and submit refuse an application missing its required evidence
+  (`CitizenApplicationCheck`); submit moves the files to `Queued` with one `deedpoll_citizen_evidence` row each (V66)
+  in the case's own transaction. **`CitizenEvidenceAttachment`** attaches them on every pod's timer once the case is
+  linked, deciding each outcome from the document row, never the exception; it stops a run at the first temporary
+  outcome, never sends a file a third time, and a `NeedsAttention` row is one WARN (`Citizen evidence <id> needs
+  attention: <OUTCOME>`, the line to alert on) and one case note per case, committed with the rows' `noted_at` and
+  written by any later run if it was missed. **The staff retry**
+  (`POST /caseworker/citizen-evidence/{id}/retry`, `REPAIR_CCD`) reopens only a row whose document is `Uploaded`/
+  `AttachUncertain`, `UploadPending` with no upload counted, `Attached` with its read-back's tries used up (`ATTEMPTS_EXHAUSTED`, stage `Promoting`), or whose stage is still `Queued`; anything else is 409 `NEEDS_INVESTIGATION`. Application deletion
+  refuses an unattached file (`CITIZEN_EVIDENCE_UNRESOLVED`). Demo cannot enable staging (no CDAM), and ADR-0008's
+  retention sign-off is still open.
+- **The list is the dashboard, and its default never changes** (plan 20261214; `docs/CITIZEN-DASHBOARD.md`). Without
+  `include`, `GET /citizen/applications` answers exactly the unsubmitted, unexpired drafts it always did (today's web
+  resume opens the newest); `?include=submitted` adds the caller's V62 submissions joined to the **live, unfenced** case
+  (`DeletionFenceSql`), at most 100, so a case being deleted or deleted is absent. Any other `include` is 400. Each item is
+  built field by field (`ApplicationSummaryResponse.from`): no case id, CCD reference, note, referral, Master, document,
+  Gazette, fee or payment data. `status` is `CitizenApplicationStatus`, mapped only in `CitizenStatuses.of` from the
+  stored `state` and `awaitingConfirmationSince` by an exhaustive `switch` with no `default`; never put a caseworker state
+  on the wire, and never rename a member (web branches on them). `deletable` and `paid` are stored-status hints only.
+  `next_step` (plan 20261214-citizen-4a) is null or `{usual_days, longer_than_usual}`, only for `RECEIVED` in state
+  `Received` and for `BEING_ENROLLED` (`CitizenNextSteps`, the one statement of that rule), and never a count or a date.
+- **A citizen's delete never removes a draft that holds money.** `CitizenDraftService.delete` refuses a caller
+  transaction, abandons stale claims, refreshes an unfinished payment from GOV.UK Pay once (recorded only when
+  `answeredBy` matches), then locks the draft and deletes `AND NOT HOLDS_MONEY`, re-asked after the lock because a
+  payment claim holds the draft `FOR SHARE`. Still holding money is 409 `HOLDS_PAYMENT`, nothing audited; a failed read
+  or no key refuses too, never a 503 and never a delete. `docs/CITIZEN-PAYMENT.md`.
+- **Rate limits** are `CitizenRateLimitFilter` after the chain's authorisation, the `citizen-draft-read`,
+  `citizen-draft-write` and `citizen-document-write` (60 per 10 minutes; upload and remove) buckets
+  (`RateLimitBucket.citizen()`), keyed on the `uid`'s SHA-256 and honouring `RATE_LIMIT_MODE`. A citizen upload also
+  takes the pod's in-flight permit shared with the staff upload (`UploadsInFlight`, 429 `Retry-After: 5`, every mode). `RateLimitFilter` stays on `securityFilterChain` only and never matches a citizen route.
 - **Audit**: `CITIZEN_DRAFT_CREATED` (field names of the first page) and `CITIZEN_DRAFT_DELETED` under
   `AuditActor.citizen(uid)` (the `uid`, the fixed name "Citizen"), `CITIZEN_DRAFT_EXPIRED` under the system actor. No
-  answer value is ever written; a page save is not audited (`save_count` counts them).
+  answer value is ever written; a page save is not audited (`save_count` counts them). `CITIZEN_DOCUMENT_UPLOADED` and
+  `_REMOVED`, under the citizen, record the upload field's name only, never the file's name, size, type or checksum;
+  `CITIZEN_EVIDENCE_QUEUED`, under the citizen on the draft and owned by the case, records `fileCount` only;
+  `CITIZEN_EVIDENCE_RETRIED`, under the member of staff on the queue row, records `fromState`, `toState` and
+  `outcome`. `CITIZEN_PAYMENT_STARTED`, under
+  the citizen, records the field name and allowlisted detail `amountPence` only: never the payment id, reference or
+  `nextUrl`.
 - **Published** under `CitizenAuthorization` (the citizen's bearer) and `ServiceAuthorization` together, by
   `OpenAPICitizenSecurity`. See `docs/plans/completed/20261019-citizen-s2s-gate.md` and
   `docs/plans/20261202-citizen-2a-api-drafts.md`.
+
+### Citizen submit turns a paid draft into a case (plan 20261207; `docs/CITIZEN-SUBMIT.md`)
+
+`POST /citizen/applications/{id}/submit` checks in a fixed order: owner-scoped draft lock, replay (200 with the existing
+reference, no payment re-check), creation switch (503 before anything is allocated), mapping, correspondence email and
+completeness (400, field names only), `PaymentGate`, then one transaction (case, V62 `deedpoll_citizen_submission`, draft
+marked submitted, V63 confirmation row). `CcdLinkOnCreate` and the confirmation drain run after commit, outside any
+transaction, and never change the answer.
+- **`PaymentGate` is the only evidence of payment**; a request never carries one. `PaymentGateChoice` picks one gate,
+  failing closed: the stand-in only when `CITIZEN_PAYMENT_STAND_IN` is exactly true (tests and local; the chart sets it
+  `false` everywhere, `DeploymentChartConformanceTest`), else `GovUkPayPaymentGate` when
+  `GOVUK_PAY_API_KEY` is not blank, else `NotOnboardedPaymentGate`, which refuses everything.
+- **The draft-to-case link is the submission row, not the draft**, so draft expiry cannot lose it; it goes with the case.
+- **The case's `feeReference` is the GOV.UK Pay payment ID** (`VerifiedPayment.paymentId`; the stand-in's recorded
+  reference), set on the patch in `persist` after the gate and before `createDeedPoll`, so one create and one audit event.
+  It is not the merchant reference, which stays the replay key in the submission row. **On an online case (a submission
+  row names it) staff cannot change it** (ADR-0015 in deed-poll-documentation): `DeedPollService.update` refuses a
+  different value or a null with a 400 on `feeReference`, the same value is no change, and the case detail's required
+  `readOnlyFields` (`OnlineCaseFields`, the one statement of the rule) says so. Earlier online cases keep an empty one;
+  no backfill. Admin's copied spec needs a refresh for `readOnlyFields`, and this api deploys before admin's read-only
+  Fee reference; admin must send the stored value or a null over an empty one, or omit the key.
+- **The confirmation is not an `EmailTemplate`** and is not in `deedpoll_notification`: it has its own ledger
+  (`deedpoll_citizen_confirmation`), is skipped while its template is unprovisioned, and writes no case note.
+- The journey-to-column table is `docs/CITIZEN-ANSWER-MAPPING.md`, pinned to the vendored journey field list.
+- **Three adult `/ajyourself` branches are accepted** (plan 20261213, Steve 2026-12-13): own name, a legal
+  representative, and on behalf of an adult who cannot complete the form. The two latter require the
+  `legalrepresentative_*` answers, written to the existing `representative*` columns (no migration, no branch column);
+  own name refuses them. The submitter's email is still `applicantEmail` and gets the confirmation.
+- **A parent's application for a minor is accepted** (plan 20261214-citizen-minor-journey, Steve 2026-12-14): always
+  `Minor`, never `MinorTransgender`. The person with parental responsibility is the contact, on the applicant columns
+  and also the representative's (the minor Gazette sheet publishes the representative); `parents` holds names only,
+  because LOC022 prints it, and the relationships and second parent go to `parentRelationship`,
+  `secondParentRelationship` and `secondParentName` (writable, not readable, not yet shown to staff). The age comes
+  from `minorsdateofbirthandstatus_date_1` alone, as at the day received (`CitizenApplicationMapper.minorAge`); a
+  married minor, 18 or over on that day, or a future date is refused, and 16 or 17 requires
+  `minorsconsentletter_multiupload_1` (`CitizenApplicationCheck.requiredEvidence`, read from the patch's `ageOfMinor`).
+  Each route refuses the other's answers by name, and a minor's column refusal names the minor's journey field
+  (`journeyField(column, type)`).
+
+### Citizen payment is GOV.UK Pay direct, polled (plan 20261208; `docs/CITIZEN-PAYMENT.md`)
+
+No CFT Fees & Pay and no webhook. `POST /citizen/applications/{id}/payment` starts a payment and
+`GET …/payment` reads one; the api holds the key, and web holds none.
+- **The fee is the Delivery Manager's `feeAmountPence`** (V64, 1–100,000 pence, NULL until set: start is a 503 and nothing
+  reaches GOV.UK Pay). **It is frozen onto each payment** (V65's `amount_pence`) and the gate compares GOV.UK Pay's
+  amount with that, never with the current setting.
+- **Start refuses a draft submit would refuse** (`CitizenApplicationCheck`, shared with submit): submit's 400, only on
+  the path that would create a payment, before any claim or GOV.UK Pay call. An in-progress or paid draft is answered
+  as before, whatever its answers, so its return route still reaches submit.
+- **The gate asks GOV.UK Pay at submit**: the stored id and the stored reference, `success`, the frozen amount. The stored
+  `status` is a convenience and is never evidence. A 404 from GOV.UK Pay is 503, not "unpaid" (the key changed). At most one
+  read retry, only on no answer or a 5xx.
+- **A create is sent at most once and never retried.** A `creating` claim is committed first, and V65's partial unique
+  index allows one per draft. Start is idempotent per draft: not finished answers the same `nextUrl`, `success` answers
+  paid, and only `failed`/`cancelled`/`error` is replaced. An unknown status is never replaced.
+- **Nothing from a request reaches GOV.UK Pay**: the reference is random (`DP-` + 20 hex digits), the description is
+  fixed, the return URL is `CITIZEN_PAYMENT_RETURN_URL` + `/{draftId}`.
+- **Money taken never loses its draft.** `CitizenApplicationRepository.HOLDS_MONEY` keeps an unsubmitted draft from
+  expiry, or the citizen's own delete, unless its payment is known to have ended unpaid, and `ExpiredDraftPayments`
+  refreshes up to 25 a run. V65 has
+  **no foreign key** to the draft, so a deleted draft leaves its payment rows; never add a cascade.
+- **Never log, audit or put in an error** the key, `nextUrl`, a response body, the `uid` or an email; a payment id only as
+  its last four (`GovUkPayment.lastFour`). The one exception is the case's own `feeReference`: once the payment id is
+  the case's Fee reference it is case data, so `CASE_CREATED`'s value rows hold it in full, as any field's value, and
+  they are disposed with the case. `GovUkPayProperties.toString` hides the key. Tests use WireMock only.
+- **The chart mounts `govuk-pay-api-key` in aat, demo and ithc**, so that vault secret must exist before the chart deploys
+  there. Prod's Flux list omits it, so prod mounts no key and stays fail-closed.
 
 ## Rules that break things silently if ignored
 
@@ -233,7 +348,11 @@ alone or a bearer for another client is 401; another service is 403. No role is 
   Log only fixed refusal categories, not names, bytes or parser diagnostics. See README for the exact limits.
 - **The CDAM hash token is transient.** Keep it only while `Uploaded`/`AttachUncertain`; never log, project or
   publish it. An uncertain upload gets exactly one fresh upload within the same request (two sends total), then
-  stays uncertain. There is no background retry or operator resume endpoint in 03a.
+  stays uncertain. There is no background retry or operator resume endpoint in 03a. The one exception is queued
+  citizen evidence (plan 20261214-citizen-5a): `CitizenEvidenceAttachment` resubmits the attach event alone on a later
+  run for an `Uploaded`/`AttachUncertain` row (`CdamDocumentUploads.attachQueued`), never a third send, and staff may
+  reopen such a row with `POST /caseworker/citizen-evidence/{id}/retry`. On that path an event that never reached the
+  submission (`NotSubmitted`) leaves the row `Uploaded`, not `Failed`.
 - **`permanent=true` has exactly one sender: staff document deletion** (Steve, 2026-11-25;
   `docs/DOCUMENT-DELETION.md`). `storage/CdamPermanentDelete` sends it, only for a step of a document deletion request
   whose admission has already committed, and **directly, never after a soft delete**: dm-store's lookup hides a
@@ -252,9 +371,11 @@ alone or a bearer for another client is 401; another service is 403. No role is 
   and input fingerprint per case before remote work. Retain its payload until Attached read-back verifies it;
   a failed final enqueue never authorises regeneration. The shared `DOCUMENT_STAGING_MAX_TOTAL_BYTES` cap
   also applies when owned staging is disabled. Zero refuses new preparations.
-- **Owned staging is a trusted domain seam, not a citizen upload API.** V29 binds owner kind/ID, authenticated
-  subject, operation UUID and original expiry. Only Staged rows expire; Promoting and generated preparations
-  retain their bytes. Admission, promotion and cleanup use short commits and preserve ambiguous outcomes.
+- **Owned staging is a trusted domain seam, and the citizen document routes are its one HTTP adapter.** V29 binds owner
+  kind/ID, authenticated subject, operation UUID and original expiry; `CitizenDocumentService` establishes the citizen's
+  draft ownership before calling it, and no other route may admit a stage. V66 adds `Queued` (`Staged` to `Queued` to
+  `Promoting` only, its case and type never rewritten). Only Staged rows expire; Queued, Promoting and generated
+  preparations retain their bytes. Admission, promotion and cleanup use short commits and preserve ambiguous outcomes.
   All production quotas, durations and cleanup budgets need release agreement. No retry extends expiry.
   Before disabling staging, quiesce its adapters/promoters and account for the stopped cleanup scheduler.
   Recovery, monitoring queries, rollout boundaries and 03c inputs are in `docs/CDAM-RECOVERY.md`.
@@ -610,10 +731,17 @@ alone or a bearer for another client is 401; another service is 403. No role is 
   and never retried), settled by `GazetteRecovery` too. **A resend never writes the batch's own row, its reservations,
   V31 history or any case's `dateNoticeSentToLondonGazette`**; it writes its own row, one case note per case and
   `GAZETTE_NOTICE_RESENT`. See `docs/GAZETTE-RECOVERY.md` before investigating an uncertain request.
-- **A Gazette batch is four plain workbooks, one per non-empty `GazetteGroup`** (plan 20261205, Steve
-  2026-12-05): adult/minor layout times referred/not referred, in the order adult referred, adult not referred, minor
-  referred, minor not referred; an empty group has no file and reads `None in this batch` in the one email. **Referred**
-  is frozen at admission by `GazetteRequestRepository.referred`: the latest directed (`Decided`/`Closed` with a
+- **A new Gazette batch is three plain workbooks, one per non-empty `GazetteGroup` of `GazetteLayout.THREE_SHEETS`**
+  (plan 20261215, Steve 2026-12-15, replacing plan 20261205's four): in the order Adult (`adult-not-referred`), Adult
+  referred (`adult-referred`) and Minor (`minors`, `gazette-minors.xlsx`, `minors_spreadsheet`: every minor, referred or
+  not, in the minor layout's 20 columns with no referral marker); an empty group has no file and reads `None in this
+  batch` in the one email. `minors` is not the legacy `minor` kind, so a stored kind always says its layout (V68).
+  **A four-sheet batch is resent as sent**: `GazetteLayout.of` reads the stored kinds, and a four-sheet batch's stored
+  files go under `NOTIFY_TEMPLATE_GAZETTE_FOUR_SHEETS` (`gazette-four-sheets`, `GazetteConfiguration.forLayout`) with the
+  four placeholders, never regrouped; that id is read only by such a resend, so unset it never stops a new batch. An
+  adult-only batch reads as three-sheet (both templates label adult files alike); a legacy or mixed batch is
+  `FILES_UNAVAILABLE` before configuration is read. The caller never chooses a template. **Referred**
+  (it decides only an adult's sheet) is frozen at admission by `GazetteRequestRepository.referred`: the latest directed (`Decided`/`Closed` with a
   `decision`) referral, by `decisionDate` then id, is referred when `Approved`; **only a case with no directed referral
   follows its legacy `masterDecision`**, because V7 left every migrated referral Closed with a NULL decision and
   querying referrals alone would put migrated approved cases in the not-referred files. It is a plain read under the
@@ -623,8 +751,8 @@ alone or a bearer for another client is 401; another service is 403. No role is 
   download link, email confirmation and expiry are the protection. Nothing encrypts, stores, logs or emails a password;
   the stored SHA-256 and evidence are of the generated bytes, the personalisation has no `password` key, and V60's
   `file_password` stays as an unused nullable column (V60's check was dropped by a later migration). Never send
-  anything but `.xlsx`. One template (`NOTIFY_TEMPLATE_GAZETTE`) replaces the three; `adultCount`/`minorCount` stay
-  totals; resend of a legacy `adult`/`minor` batch is `FILES_UNAVAILABLE`.
+  anything but `.xlsx`. `NOTIFY_TEMPLATE_GAZETTE` is the three-sheet template for every new batch;
+  `adultCount`/`minorCount` stay totals.
 - **A case's Gazette publication is a three-way choice, derived and writable, and one rule decides what is withheld**
   (plan 20261204, Steve 2026-12-04). `gazettePublication` (`Publish`, `DoNotPublish`, `Customise`) has no column: it is
   derived from the stored `publishToLondonGazette` (still the ready list's, the forms email's and the notice-date
@@ -723,7 +851,7 @@ alone or a bearer for another client is 401; another service is 403. No role is 
   of `masterWindowCap` with no alias: the most referrals sent in one window across every Master, 1–100, 10) and the morning and afternoon windows (`HH:mm` on the quarter hour, `Europe/London`, 07:00–10:30 and
   14:00–14:30, each start before its end and the morning end before the afternoon start), and V50's
   `deletionGraceDays` (1–90, default 14, optional on the PUT; read through `deletionGracePeriod()` at each deletion
-  admission and frozen onto the request, so a change affects only new requests), and V58's `draftRetentionDays` (1–90, default 30, optional on the PUT; read through `draftRetention()` at each citizen draft save, which stores `expires_at`, so a change affects only later saves). `ProcessSettingsService`
+  admission and frozen onto the request, so a change affects only new requests), and V58's `draftRetentionDays` (1–90, default 30, optional on the PUT; read through `draftRetention()` at each citizen draft save, which stores `expires_at`, so a change affects only later saves), and V64's `feeAmountPence` (1–100,000 pence, **NULL until a Delivery Manager sets it, with no default**, optional on the PUT; read through `feeAmountPence()`, an `Optional`, at each citizen payment start and frozen onto the payment, so a change affects only later starts; a nullable setting is compared with `Objects.equals` when changed fields are worked out). `ProcessSettingsService`
   reads them through `processingWindow()`, `reminderInterval()`, `windowCap()` and `referralWindows()` with no
   capability check and no cache; `ReferralService` asks `processingWindow()` once per `unassignOverdue`, so a
   Delivery Manager's `PUT` applies at once. Never cache them or reintroduce a property default, and a missing row
@@ -833,6 +961,13 @@ alone or a bearer for another client is 401; another service is 403. No role is 
   together with a period-edge test. No response may name a case or referral; the controller test refuses schema
   properties that look like ids, references, names or text, which is why there is no read audit (decision D5 of
   `docs/plans/completed/20261103-mi-dashboard.md`).
+  **One internal aggregate reaches citizens, and it publishes no count** (plan 20261214-citizen-4a).
+  `domain/mi/StageTimings` gives each K2 interval's median over intervals that ended in the last 90 days, from a query
+  that shares the `spans` SQL with `STAGE_DURATIONS` (one constant, so the two cannot drift). It has no endpoint, and
+  only the citizen dashboard's `next_step` (`CitizenNextSteps`) reads it. The count is the court's throughput, so it
+  only gates the figure (`CITIZEN_TIMING_MIN_INTERVALS`, default 20) and never reaches a DTO. It is cached for an hour
+  per pod, and a failure is cached for a minute and never thrown. The staff figures are unchanged by it. See
+  `docs/CITIZEN-DASHBOARD.md`.
 - **Ownership is the token's IDAM subject, never a display name.** `claimedById`/`decidedById` (V14) are what
   `claim`, `requireHeldBy`, `visibleTo` and the personal list compare; `claimedBy`/`decidedBy` are attribution
   only, and neither id is published in a DTO, a note or a log. A null owner id belongs to nobody — no fallback

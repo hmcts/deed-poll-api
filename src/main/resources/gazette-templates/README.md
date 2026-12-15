@@ -29,7 +29,7 @@ blank, including absent representative details. Existing Dynamics labels are use
 Adult and Adult Transgender cases use the adult file; Minor and Minor Transgender
 use the minor file. Relinquishment, Unknown and missing types refuse the whole
 selection. There is no default file and no silent omission. Order within each file
-matches the input selection. Only populated groups produce a file. Each layout is generated once for referred and once for not-referred cases (up to four files), and each output is a plain `.xlsx`: nothing is encrypted and no password exists, because Notify refuses an open-password file and its download link, email confirmation and expiry are the protection (ADR-0014, deed-poll-documentation).
+matches the input selection. Only populated groups produce a file. A new batch has at most three files, in this order: Adult (adults not referred), Adult referred, and Minor (every minor, referred or not, in the minor layout with no referral marker). Each output is a plain `.xlsx`: nothing is encrypted and no password exists, because Notify refuses an open-password file and its download link, email confirmation and expiry are the protection (ADR-0014, deed-poll-documentation).
 
 The generator has no persistence or delivery side effects. Its future caller must
 freeze the selected input and validate current publication readiness as part of the

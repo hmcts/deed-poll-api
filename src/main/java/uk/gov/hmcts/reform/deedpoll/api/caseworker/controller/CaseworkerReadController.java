@@ -297,7 +297,8 @@ public class CaseworkerReadController {
     @GetMapping("/cases/{id}")
     public CaseDetailResponse caseDetail(@PathVariable("id") String id) {
         DeedPollService.CaseForReview review = deedPolls.findDeedPollForReview(id);
-        CaseDetailResponse detail = CaseDetailResponse.from(review.found(), review.lastChangedOn());
+        CaseDetailResponse detail = CaseDetailResponse.from(review.found(), review.lastChangedOn(),
+            review.readOnlyFields());
         readAudit.caseViewed(detail.id(), CurrentUsers.required());
         return detail;
     }

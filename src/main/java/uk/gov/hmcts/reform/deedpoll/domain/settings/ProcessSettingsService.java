@@ -21,6 +21,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 
@@ -28,6 +29,7 @@ import static uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettings.AFTER
 import static uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettings.AFTERNOON_WINDOW_START;
 import static uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettings.DELETION_GRACE_DAYS;
 import static uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettings.DRAFT_RETENTION_DAYS;
+import static uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettings.FEE_AMOUNT_PENCE;
 import static uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettings.WINDOW_CAP;
 import static uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettings.MORNING_WINDOW_END;
 import static uk.gov.hmcts.reform.deedpoll.domain.settings.ProcessSettings.MORNING_WINDOW_START;
@@ -72,6 +74,12 @@ public class ProcessSettingsService {
 
     /** The longest draft retention, in days. V58's check states it too. */
     public static final int MAX_DRAFT_RETENTION_DAYS = 90;
+
+    /** The smallest fee a Delivery Manager may set, in pence. V64's check states it too. */
+    public static final int MIN_FEE_AMOUNT_PENCE = 1;
+
+    /** The largest fee a Delivery Manager may set, in pence (one thousand pounds). V64's check states it too. */
+    public static final int MAX_FEE_AMOUNT_PENCE = 100_000;
 
     private static final String REVISION = "revision";
 
@@ -131,6 +139,9 @@ public class ProcessSettingsService {
         final Optional<Integer> retentionDays = optionalWhole(fields, DRAFT_RETENTION_DAYS,
             MIN_DRAFT_RETENTION_DAYS, MAX_DRAFT_RETENTION_DAYS, "Enter a draft retention from "
                 + MIN_DRAFT_RETENTION_DAYS + " to " + MAX_DRAFT_RETENTION_DAYS + " days, in whole days.");
+        final Optional<Integer> fee = optionalWhole(fields, FEE_AMOUNT_PENCE, MIN_FEE_AMOUNT_PENCE,
+            MAX_FEE_AMOUNT_PENCE, "Enter a fee from " + MIN_FEE_AMOUNT_PENCE + " to " + MAX_FEE_AMOUNT_PENCE
+                + " pence, in whole pence.");
         Map<String, LocalTime> times = new HashMap<>();
         for (String field : ProcessSettings.WINDOW_FIELDS) {
             if (fields.containsKey(field)) {
@@ -156,10 +167,11 @@ public class ProcessSettingsService {
             times.getOrDefault(AFTERNOON_WINDOW_END, previous.afternoonWindowEnd()),
             graceDays.map(Duration::ofDays).orElse(previous.deletionGracePeriod()),
             retentionDays.map(Duration::ofDays).orElse(previous.draftRetention()),
+            fee.orElse(previous.feeAmountPence()),
             previous.revision(), previous.updatedAt(), previous.updatedBy());
         requireOrdered(candidate);
         List<String> changed = ProcessSettings.FIELDS.stream()
-            .filter(field -> !previous.valueOf(field).equals(candidate.valueOf(field)))
+            .filter(field -> !Objects.equals(previous.valueOf(field), candidate.valueOf(field)))
             .toList();
         if (changed.isEmpty()) {
             return previous;
@@ -231,6 +243,17 @@ public class ProcessSettingsService {
      */
     public Duration draftRetention() {
         return read(false).draftRetention();
+    }
+
+    /**
+     * The citizen's application fee in whole pence, or empty while no Delivery Manager has set one, in which case no
+     * payment may be started. Read when a payment starts, which freezes it onto the payment, so a change applies to
+     * payments started afterwards only. No capability check, no cache.
+     *
+     * @throws IllegalStateException if the seeded row is missing; there is no default to fall back to
+     */
+    public Optional<Integer> feeAmountPence() {
+        return read(false).fee();
     }
 
     /** Each window starts before it ends, and the morning one ends before the afternoon one starts. */

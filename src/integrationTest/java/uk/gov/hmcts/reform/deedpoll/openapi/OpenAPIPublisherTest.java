@@ -284,6 +284,21 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
     }
 
     @Test
+    void documentsTheCaseDetailsReadOnlyFields() throws Exception {
+        JsonNode spec = JSON.readTree(mvc.perform(get("/v3/api-docs"))
+            .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray());
+        JsonNode detail = spec.at("/components/schemas/CaseDetailResponse");
+        assertThat(detail.get("required")).extracting(JsonNode::asText).contains("readOnlyFields");
+        JsonNode field = detail.at("/properties/readOnlyFields");
+        assertThat(field.get("type").asText()).isEqualTo("array");
+        assertThat(field.at("/items/type").asText()).isEqualTo("string");
+        assertThat(field.get("description").asText()).contains("feeReference", "GOV.UK Pay payment ID", "400");
+        // Detail only: the saved-case response and the list rows do not carry it.
+        assertThat(spec.at("/components/schemas/SavedCaseResponse/properties/readOnlyFields").isMissingNode())
+            .isTrue();
+    }
+
+    @Test
     void documentsGazetteSettingsAndTheStaleEditContract() throws Exception {
         JsonNode spec = JSON.readTree(mvc.perform(get("/v3/api-docs"))
             .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray());
@@ -341,7 +356,7 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
         assertThat(spec.at("/components/schemas/ProcessSettingsResponse/properties").fieldNames()).toIterable()
             .containsExactlyInAnyOrder("referralClaimExpiryMinutes", "reminderIntervalHours", "windowCap",
                 "morningWindowStart", "morningWindowEnd", "afternoonWindowStart", "afternoonWindowEnd",
-                "deletionGraceDays", "draftRetentionDays", "revision", "updatedAt", "updatedBy");
+                "deletionGraceDays", "draftRetentionDays", "feeAmountPence", "revision", "updatedAt", "updatedBy");
         JsonNode body = spec.at("/components/schemas/UpdateProcessSettingsRequest");
         assertThat(body.get("required")).extracting(JsonNode::asText)
             .containsExactlyInAnyOrder("referralClaimExpiryMinutes", "revision");
@@ -367,6 +382,14 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
         assertThat(body.at("/properties/draftRetentionDays/minimum").asInt()).isEqualTo(1);
         assertThat(body.at("/properties/draftRetentionDays/maximum").asInt()).isEqualTo(90);
         assertThat(body.get("required").toString()).doesNotContain("draftRetentionDays");
+        assertThat(body.at("/properties/feeAmountPence/minimum").asInt()).isEqualTo(1);
+        assertThat(body.at("/properties/feeAmountPence/maximum").asInt()).isEqualTo(100_000);
+        assertThat(body.get("required").toString()).doesNotContain("feeAmountPence");
+        JsonNode fee = spec.at("/components/schemas/ProcessSettingsResponse/properties/feeAmountPence");
+        assertThat(fee.get("maximum").asInt()).isEqualTo(100_000);
+        assertThat(fee.toString()).contains("null");
+        assertThat(spec.at("/components/schemas/ProcessSettingsResponse/required").toString())
+            .doesNotContain("feeAmountPence");
         assertThat(body.at("/properties/revision/minimum").asInt()).isZero();
     }
 
@@ -961,8 +984,13 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
         known.add("/caseworker/gazette-notices/{batchId}/resend-recipient");
         known.add("/caseworker/gazette-notices/{batchId}/resends");
         known.add("/caseworker/gazette-notices/{batchId}/resends/{resendId}");
+        known.add("/caseworker/citizen-evidence/{id}/retry");
         known.add("/citizen/applications");
         known.add("/citizen/applications/{id}");
+        known.add("/citizen/applications/{id}/submit");
+        known.add("/citizen/applications/{id}/payment");
+        known.add("/citizen/applications/{id}/documents");
+        known.add("/citizen/applications/{id}/documents/{documentId}");
         known.add("/");
         known.add("/me");
 

@@ -25,6 +25,12 @@ import java.util.UUID;
  * <p>One batch per commit ({@code FOR UPDATE SKIP LOCKED}), so two runs never delete one row twice, and a run stops
  * after a bounded number of batches. On by default; {@code deedpoll.citizen.draft-expiry.enabled=false} switches it
  * off. It logs counts only, and a WARN names the count when drafts more than 24 hours past expiry remain.
+ *
+ * <p><strong>Money taken never loses its draft</strong> (plan 20261208, decision 9): a draft whose payment is paid, or
+ * not known to have ended unpaid, is not deleted. Each run first asks GOV.UK Pay about a bounded number of such
+ * payments ({@link ExpiredDraftPayments#refresh}), so an abandoned payment's draft goes once GOV.UK Pay reports it
+ * ended unpaid, and ends with one WARN naming how many expired drafts are kept with a successful payment, for the
+ * operator query in {@code docs/CITIZEN-PAYMENT.md}.
  */
 @Component
 @EnableScheduling
@@ -41,10 +47,11 @@ public class CitizenDraftExpiry {
 
     private final CitizenApplicationRepository drafts;
     private final AuditTrail audit;
+    private final ExpiredDraftPayments payments;
     private final TransactionTemplate transaction;
     private final int batchSize;
 
-    public CitizenDraftExpiry(CitizenApplicationRepository drafts, AuditTrail audit,
+    public CitizenDraftExpiry(CitizenApplicationRepository drafts, AuditTrail audit, ExpiredDraftPayments payments,
                               PlatformTransactionManager transactions,
                               @Value("${deedpoll.citizen.draft-expiry.batch-size:100}") int batchSize) {
         if (batchSize < 1) {
@@ -52,6 +59,7 @@ public class CitizenDraftExpiry {
         }
         this.drafts = drafts;
         this.audit = audit;
+        this.payments = payments;
         this.transaction = new TransactionTemplate(transactions);
         this.batchSize = batchSize;
     }
@@ -66,6 +74,15 @@ public class CitizenDraftExpiry {
         return expired.size();
     }
 
+    /** Asks about expired drafts' payments; a failure here must not stop unpaid drafts being deleted. */
+    private void refreshPayments() {
+        try {
+            payments.refresh();
+        } catch (RuntimeException e) {
+            LOG.warn("Citizen draft expiry could not refresh payments: {}", e.getClass().getName());
+        }
+    }
+
     /**
      * One run: batches until one comes back short or the run's limit is reached. Never throws: a failure is one WARN
      * naming the exception class, and the next run tries again.
@@ -77,6 +94,7 @@ public class CitizenDraftExpiry {
     public int run() {
         int deleted = 0;
         try {
+            refreshPayments();
             for (int batch = 0; batch < MAX_BATCHES_PER_RUN; batch++) {
                 Integer removed = transaction.execute(status -> expireBatch());
                 int count = removed == null ? 0 : removed;
@@ -89,6 +107,11 @@ public class CitizenDraftExpiry {
             if (overdue > 0) {
                 LOG.warn("{} citizen drafts are more than {} hours past their expiry and remain", overdue,
                     OVERDUE_HOURS);
+            }
+            int paid = drafts.countPaidExpired();
+            if (paid > 0) {
+                LOG.warn("{} expired citizen drafts are kept because their payment succeeded and they were never "
+                    + "submitted", paid);
             }
         } catch (RuntimeException e) {
             LOG.warn("Citizen draft expiry failed: {}", e.getClass().getName());

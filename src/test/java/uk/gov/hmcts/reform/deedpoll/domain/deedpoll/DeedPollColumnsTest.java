@@ -43,12 +43,19 @@ class DeedPollColumnsTest {
         "placeOfBirth",
         "nationalitySubject",
         "nationalitySectionProvenance",
-        "parentRelationship",
         "parentAddress1",
         "parentAddress2",
         "parentTownCity",
         "parentPostcode",
-        "parentCountry",
+        "parentCountry");
+
+    /**
+     * The three of the parent block citizen submit stores for a minor (plan 20261214-citizen-minor-journey, decision
+     * 6): writable, so the mapper can set them on its patch, but not readable, because showing them to staff is an
+     * admin change still to be decided, and in no write body, so only citizen submit writes them.
+     */
+    private static final List<String> CITIZEN_SUBMITTED = List.of(
+        "parentRelationship",
         "secondParentName",
         "secondParentRelationship");
 
@@ -73,6 +80,7 @@ class DeedPollColumnsTest {
     private static Map<String, String> exemptions() {
         Map<String, String> exempt = new LinkedHashMap<>();
         CITIZEN_JOURNEY.forEach(name -> exempt.put(name, "the citizen journey's, not this API's"));
+        CITIZEN_SUBMITTED.forEach(name -> exempt.put(name, "written by citizen submit alone; not yet shown to staff"));
         exempt.put(CUSTOMISED, "carried by the derived gazettePublication, which is the only way to read or set it");
         exempt.put(REFERENCE, "bound once by the linking operation; never patched, queried or published");
         return exempt;
@@ -99,7 +107,20 @@ class DeedPollColumnsTest {
         // later declared after all, fails here rather than sitting in the list excusing nothing.
         assertThat(columnFields()).containsAll(EXEMPT.keySet());
         assertThat(DeedPollFields.readableFields()).doesNotContainAnyElementsOf(EXEMPT.keySet());
-        assertThat(DeedPollFields.writableFields()).doesNotContainAnyElementsOf(EXEMPT.keySet());
+        assertThat(DeedPollFields.writableFields())
+            .doesNotContainAnyElementsOf(EXEMPT.keySet().stream().filter(name -> !CITIZEN_SUBMITTED.contains(name))
+                .toList());
+    }
+
+    @Test
+    @DisplayName("the parent block citizen submit stores is writable by a patch, and named by no write body")
+    void theCitizenSubmittedColumnsAreWritableOnlyByCode() {
+        assertThat(DeedPollFields.writableFields()).containsAll(CITIZEN_SUBMITTED);
+        assertThat(DeedPollSchemas.writeBodyFields().keySet()).doesNotContainAnyElementsOf(CITIZEN_SUBMITTED);
+        Map<String, Object> body = new LinkedHashMap<>();
+        CITIZEN_SUBMITTED.forEach(name -> body.put(name, "x"));
+        assertThat(DeedPollSchemas.parseCreate(body).isEmpty()).isTrue();
+        assertThat(DeedPollSchemas.parseUpdate(body).isEmpty()).isTrue();
     }
 
     @Test

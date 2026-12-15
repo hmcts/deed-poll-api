@@ -11,7 +11,7 @@ import java.util.List;
 import java.util.Optional;
 
 /**
- * The singleton is seeded by Flyway (V40, extended by V42, V50 and V58), so the first editor has the same lock and
+ * The singleton is seeded by Flyway (V40, extended by V42, V50, V58 and V64), so the first editor has the same lock and
  * revision as every later one, and a missing row is an error rather than a default.
  */
 @Repository
@@ -20,7 +20,7 @@ public class ProcessSettingsRepository {
     // Compile-time constants, one per variant, so no statement is assembled at runtime.
     private static final String READ = "SELECT referral_claim_expiry_minutes, reminder_interval_hours, "
         + "window_cap, morning_window_start, morning_window_end, afternoon_window_start, afternoon_window_end, "
-        + "deletion_grace_days, draft_retention_days, revision, updated_at, updated_by_name "
+        + "deletion_grace_days, draft_retention_days, fee_amount_pence, revision, updated_at, updated_by_name "
         + "FROM deedpoll_process_settings WHERE id = 1";
     private static final String READ_FOR_UPDATE = READ + " FOR UPDATE";
 
@@ -41,6 +41,7 @@ public class ProcessSettingsRepository {
                 row.getObject("afternoon_window_end", LocalTime.class),
                 Duration.ofDays(row.getInt("deletion_grace_days")),
                 Duration.ofDays(row.getInt("draft_retention_days")),
+                row.getObject("fee_amount_pence", Integer.class),
                 row.getInt("revision"), row.getObject("updated_at", LocalDateTime.class),
                 row.getString("updated_by_name")));
         return rows.stream().findFirst();
@@ -62,14 +63,15 @@ public class ProcessSettingsRepository {
         jdbc.update("""
             UPDATE deedpoll_process_settings SET referral_claim_expiry_minutes = ?, reminder_interval_hours = ?,
                 window_cap = ?, morning_window_start = ?, morning_window_end = ?, afternoon_window_start = ?,
-                afternoon_window_end = ?, deletion_grace_days = ?, draft_retention_days = ?, revision = ?,
+                afternoon_window_end = ?, deletion_grace_days = ?, draft_retention_days = ?, fee_amount_pence = ?,
+                revision = ?,
                 updated_at = ?,
                 updated_by_id = ?, updated_by_name = ?
             WHERE id = 1
             """, next.referralClaimExpiryMinutes(), next.reminderIntervalHours(), next.windowCap(),
             next.morningWindowStart(), next.morningWindowEnd(), next.afternoonWindowStart(),
             next.afternoonWindowEnd(), next.deletionGraceDays(),
-            next.draftRetentionDays(), next.revision(), next.updatedAt(), subject,
+            next.draftRetentionDays(), next.feeAmountPence(), next.revision(), next.updatedAt(), subject,
             next.updatedBy());
     }
 }

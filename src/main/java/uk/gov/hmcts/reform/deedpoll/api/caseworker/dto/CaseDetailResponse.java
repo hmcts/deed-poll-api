@@ -1,5 +1,6 @@
 package uk.gov.hmcts.reform.deedpoll.api.caseworker.dto;
 
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.ComputedFields;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollFields;
@@ -203,18 +204,27 @@ public record CaseDetailResponse(
     // deletion sends it back as expectedLastChangedOn, and any change since refuses the deletion as stale.
     LocalDateTime lastChangedOn,
 
+    // --- Detail only: the fields staff may not change on this case (OnlineCaseFields, ADR-0015) ---
+    @ArraySchema(arraySchema = @Schema(requiredMode = Schema.RequiredMode.REQUIRED,
+        description = "The case fields staff may not change on this case: [\"feeReference\"] for an online "
+            + "application, whose Fee reference is its GOV.UK Pay payment ID, and empty otherwise. A PATCH that "
+            + "changes a listed field is refused 400 on that field; sending its current value is no change."))
+    List<String> readOnlyFields,
+
     // --- Children, from the same read ---
     List<NoteResponse> notes,
     List<WitnessResponse> witnesses,
     List<DocumentResponse> documents) {
 
     /**
-     * One case, its derived counts, when it last changed and its three child collections.
+     * One case, its derived counts, when it last changed, the fields staff may not change on it and its three child
+     * collections.
      *
      * <p>The collections must already be initialised: the domain fetches them inside its own transaction,
      * because {@code open-in-view} is off and there is no session left by the time a response is being built.
      */
-    public static CaseDetailResponse from(DeedPollWithComputed found, LocalDateTime lastChangedOn) {
+    public static CaseDetailResponse from(DeedPollWithComputed found, LocalDateTime lastChangedOn,
+                                          List<String> readOnlyFields) {
         DeedPoll record = found.deedPoll();
         ComputedFields computed = found.computed();
 
@@ -319,6 +329,8 @@ public record CaseDetailResponse(
             computed.daysReceivedToReturned(),
 
             lastChangedOn,
+
+            readOnlyFields,
 
             NoteResponse.from(record.getNotes()),
             WitnessResponse.from(record.getWitnesses()),

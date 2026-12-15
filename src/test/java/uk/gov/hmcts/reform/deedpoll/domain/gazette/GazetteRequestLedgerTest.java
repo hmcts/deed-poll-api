@@ -617,18 +617,19 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
         return id;
     }
 
-    private static final String[] GROUP_KEYS = {"adult-referred", "adult-not-referred", "minor-referred",
-        "minor-not-referred"};
+    private static final String[] GROUP_KEYS = {"adult-referred", "adult-not-referred", "minors"};
 
+    /** Four cases, the last a referred minor, which shares the one Minor file with the minor before it. */
     @org.junit.jupiter.params.ParameterizedTest
     @org.junit.jupiter.params.provider.ValueSource(ints = {1, 2, 3, 4})
-    void oneFilePerNonEmptyGroupIsStoredPlainOnEveryRow(int groups) {
-        String[] ids = {readyReferred("Adult"), ready("Adult"), readyReferred("Minor"), ready("Minor")};
-        String[] chosen = java.util.Arrays.copyOf(ids, groups);
+    void oneFilePerNonEmptyGroupIsStoredPlainOnEveryRow(int cases) {
+        String[] ids = {readyReferred("Adult"), ready("Adult"), ready("Minor"), readyReferred("Minor")};
+        String[] chosen = java.util.Arrays.copyOf(ids, cases);
         Reservation result = reserve(UUID.randomUUID(), chosen);
+        int groups = Math.min(cases, 3);
         List<GeneratedGazetteSpreadsheet> sent = new ArrayList<>();
         for (int index = 0; index < groups; index++) {
-            sent.add(file(GROUP_KEYS[index], 1));
+            sent.add(file(GROUP_KEYS[index], index == 2 ? cases - 2 : 1));
         }
         assertThat(requestRepository.groupCounts(result.request().id())).hasSize(groups);
         assertThat(ledger.startSend(result.claim(), sent)).isTrue();
@@ -659,9 +660,11 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
             .isInstanceOf(IllegalArgumentException.class);
         assertThatThrownBy(() -> ledger.startSend(claim, wrongGroup))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> ledger.startSend(claim, wrongCount))
+        assertThatThrownBy(() -> ledger.startSend(result.claim(),
+            List.of(file("adult-referred", 2), file("minors", 1))))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> ledger.startSend(claim, extraGroup))
+        assertThatThrownBy(() -> ledger.startSend(result.claim(),
+            List.of(file("adult-referred", 1), file("minors", 1), file("adult-not-referred", 1))))
             .isInstanceOf(IllegalArgumentException.class);
         assertThat(state(result)).isEqualTo(GazetteRequestState.Preparing);
     }
@@ -724,7 +727,7 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
             result.add(file("adult-not-referred", row.request().adultCount()));
         }
         if (row.request().minorCount() > 0) {
-            result.add(file("minor-not-referred", row.request().minorCount()));
+            result.add(file("minors", row.request().minorCount()));
         }
         return result;
     }

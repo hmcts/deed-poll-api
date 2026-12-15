@@ -117,7 +117,37 @@ class CitizenApplicationControllerTest extends AbstractPostgresContainerTest {
             .andExpect(jsonPath("$.progress[0]").value("name"))
             .andExpect(jsonPath("$.citizenship").isEmpty())
             .andExpect(jsonPath("$.revision").value(1))
-            .andExpect(jsonPath("$.expires_at").exists()).andExpect(jsonPath("$.created_at").exists());
+            .andExpect(jsonPath("$.expires_at").exists()).andExpect(jsonPath("$.created_at").exists())
+            // deed-poll-web's client refuses a draft without updated_at, so the citizen sees "unavailable".
+            .andExpect(jsonPath("$.updated_at").exists());
+    }
+
+    /**
+     * deed-poll-web's client (libs/deed-poll-api-client, `draftSchema`) requires every one of these keys on a draft and
+     * refuses a response missing any as invalid, which the citizen sees as "the service is unavailable". Until
+     * 2026-12-11 `updated_at` was missing, so no first page could be saved in any environment.
+     */
+    private static final java.util.Set<String> DRAFT_KEYS = java.util.Set.of(
+        "id", "answers", "progress", "citizenship", "revision", "created_at", "updated_at", "expires_at");
+
+    private static java.util.Set<String> keysOf(MvcResult result) throws Exception {
+        java.util.Map<String, Object> draft = JsonPath.read(result.getResponse().getContentAsString(), "$");
+        return draft.keySet();
+    }
+
+    @Test
+    @DisplayName("create, read and save each answer a draft with every key deed-poll-web requires")
+    void draftCarriesEveryKeyWebRequires() throws Exception {
+        MvcResult created = mvc.perform(as(post(PATH)).content(FIRST)).andExpect(status().isCreated()).andReturn();
+        assertThat(keysOf(created)).as("create").containsExactlyInAnyOrderElementsOf(DRAFT_KEYS);
+        String id = JsonPath.read(created.getResponse().getContentAsString(), "$.id");
+
+        MvcResult read = mvc.perform(as(get(PATH + "/" + id))).andExpect(status().isOk()).andReturn();
+        assertThat(keysOf(read)).as("read").containsExactlyInAnyOrderElementsOf(DRAFT_KEYS);
+
+        MvcResult saved = mvc.perform(as(patch(PATH + "/" + id)).content("{\"revision\":1,\"answers\":{}}"))
+            .andExpect(status().isOk()).andReturn();
+        assertThat(keysOf(saved)).as("save").containsExactlyInAnyOrderElementsOf(DRAFT_KEYS);
     }
 
     @Test
@@ -168,17 +198,45 @@ class CitizenApplicationControllerTest extends AbstractPostgresContainerTest {
     }
 
     @Test
-    @DisplayName("an eleventh draft is 409 TOO_MANY_DRAFTS, and another citizen's count is their own")
+    @DisplayName("a fourth open draft is 409 TOO_MANY_DRAFTS; a submitted one does not count, nor another citizen's")
     void tooManyDrafts() throws Exception {
-        for (int i = 0; i < 10; i++) {
-            create(FIRST);
-        }
+        final String first = create(FIRST);
+        create(FIRST);
+        create(FIRST);
 
+        mvc.perform(as(post(PATH)).content(FIRST)).andExpect(status().isConflict())
+            .andExpect(jsonPath("$.code").value("TOO_MANY_DRAFTS"));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_citizen_application WHERE owner_uid = ?",
+            Integer.class, uid)).isEqualTo(3);
+
+        // A submitted application is no longer an open draft, so it frees its place.
+        jdbc.update("UPDATE deedpoll_citizen_application SET submitted_at = now() WHERE id = ?::uuid", first);
+        create(FIRST);
         mvc.perform(as(post(PATH)).content(FIRST)).andExpect(status().isConflict())
             .andExpect(jsonPath("$.code").value("TOO_MANY_DRAFTS"));
 
         signIn("someone-else-" + uid);
         create(FIRST);
+    }
+
+    @Test
+    @DisplayName("with staging off, the three document routes are 503 DOCUMENT_UPLOAD_UNAVAILABLE")
+    void documentRoutesUnavailableWhileStagingIsOff() throws Exception {
+        String id = create(FIRST);
+        mvc.perform(as(get(PATH + "/" + id + "/documents"))).andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.code").value("DOCUMENT_UPLOAD_UNAVAILABLE"));
+        mvc.perform(as(delete(PATH + "/" + id + "/documents/" + java.util.UUID.randomUUID())))
+            .andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.code").value("DOCUMENT_UPLOAD_UNAVAILABLE"));
+        var file = new org.springframework.mock.web.MockMultipartFile("file", "a.pdf", "application/pdf",
+            "%PDF-1.4\n%%EOF".getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        mvc.perform(as(org.springframework.test.web.servlet.request.MockMvcRequestBuilders
+                .multipart(PATH + "/" + id + "/documents").file(file)
+                .param("field", "ajuploadsupporting_multiupload_1"))
+                .contentType(org.springframework.http.MediaType.MULTIPART_FORM_DATA)
+                .header("Idempotency-Key", java.util.UUID.randomUUID().toString()))
+            .andExpect(status().isServiceUnavailable())
+            .andExpect(jsonPath("$.code").value("DOCUMENT_UPLOAD_UNAVAILABLE"));
     }
 
     @Test

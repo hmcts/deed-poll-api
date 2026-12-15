@@ -9,7 +9,8 @@ import java.util.List;
 
 /**
  * The staff budgets {@link RateLimitFilter} spends from, and the six routes that spend them (abuse-limits plan,
- * decision 1), then the two citizen buckets {@link CitizenRateLimitFilter} spends (citizen drafts plan, decision 10).
+ * decision 1), then the citizen buckets {@link CitizenRateLimitFilter} spends (citizen drafts plan, decision 10,
+ * and plan 20261214-citizen-5a, decision 11).
  *
  * <p>Each route is a method and the controller's own path pattern, written as the controller writes it, so
  * {@code RateLimitRoutesTest} can hold every one to a real handler mapping: a route renamed in a controller and
@@ -37,12 +38,27 @@ public enum RateLimitBucket {
      */
     CITIZEN_DRAFT_READ("citizen-draft-read", 300, Duration.ofMinutes(10),
                        List.of(new Route(HttpMethod.GET, "/citizen/applications"),
-                               new Route(HttpMethod.GET, "/citizen/applications/{id}"))),
-    /** A citizen's draft writes: a page save is one PATCH, so a long journey stays well inside it. */
+                               new Route(HttpMethod.GET, "/citizen/applications/{id}"),
+                               new Route(HttpMethod.GET, "/citizen/applications/{id}/payment"),
+                               new Route(HttpMethod.GET, "/citizen/applications/{id}/documents"))),
+    /**
+     * A citizen's draft writes, submit and starting a payment: a page save is one PATCH, so a long journey stays well
+     * inside it.
+     */
     CITIZEN_DRAFT_WRITE("citizen-draft-write", 120, Duration.ofMinutes(10),
                         List.of(new Route(HttpMethod.POST, "/citizen/applications"),
+                                new Route(HttpMethod.POST, "/citizen/applications/{id}/submit"),
+                                new Route(HttpMethod.POST, "/citizen/applications/{id}/payment"),
                                 new Route(HttpMethod.PATCH, "/citizen/applications/{id}"),
-                                new Route(HttpMethod.DELETE, "/citizen/applications/{id}")));
+                                new Route(HttpMethod.DELETE, "/citizen/applications/{id}"))),
+    /**
+     * A citizen's uploads to, and removals from, their draft (plan 20261214-citizen-5a, decision 11). An upload also
+     * takes the pod's in-flight upload permit ({@link UploadsInFlight}), whatever the mode.
+     */
+    CITIZEN_DOCUMENT_WRITE("citizen-document-write", 60, Duration.ofMinutes(10),
+                           List.of(new Route(HttpMethod.POST, "/citizen/applications/{id}/documents"),
+                                   new Route(HttpMethod.DELETE,
+                                             "/citizen/applications/{id}/documents/{documentId}")));
 
     private final String key;
     private final RateLimitProperties.Budget defaultBudget;

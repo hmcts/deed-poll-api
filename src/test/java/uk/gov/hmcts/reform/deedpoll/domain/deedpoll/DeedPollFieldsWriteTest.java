@@ -74,4 +74,23 @@ class DeedPollFieldsWriteTest {
 
         assertThat(record.getAgeOfMinor()).isNull();
     }
+
+    @Test
+    @DisplayName("the audit reads the write-only parent fields, and no staff read does")
+    void auditReadsTheWriteOnlyParentFields() {
+        DeedPoll record = new DeedPoll();
+        DeedPollFields.write(record, "parentRelationship", "Mother");
+        DeedPollFields.write(record, "secondParentName", "John Smith");
+        DeedPollFields.write(record, "secondParentRelationship", "Father");
+
+        assertThat(DeedPollFields.auditValues(record))
+            .containsEntry("parentRelationship", "Mother")
+            .containsEntry("secondParentName", "John Smith")
+            .containsEntry("secondParentRelationship", "Father")
+            .containsAllEntriesOf(DeedPollFields.readAll(record));
+        assertThat(DeedPollFields.readAll(record))
+            .doesNotContainKeys("parentRelationship", "secondParentName", "secondParentRelationship");
+        assertThat(DeedPollFields.readableFields())
+            .doesNotContain("parentRelationship", "secondParentName", "secondParentRelationship");
+    }
 }

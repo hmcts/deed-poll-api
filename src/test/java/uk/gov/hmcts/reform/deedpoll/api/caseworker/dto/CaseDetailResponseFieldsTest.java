@@ -11,6 +11,7 @@ import uk.gov.hmcts.reform.deedpoll.entity.DeedPoll;
 
 import java.time.LocalDateTime;
 import java.util.LinkedHashSet;
+import java.util.List;
 import java.util.Set;
 
 import static org.assertj.core.api.Assertions.assertThat;
@@ -101,7 +102,8 @@ class CaseDetailResponseFieldsTest {
 
         LocalDateTime lastChanged = LocalDateTime.of(2031, 7, 9, 8, 7, 6);
         CaseDetailResponse published = CaseDetailResponse.from(
-            new DeedPollWithComputed(populated.record(), new ComputedFields(11, 22)), lastChanged);
+            new DeedPollWithComputed(populated.record(), new ComputedFields(11, 22)), lastChanged,
+            List.of("feeReference"));
 
         CaseResponseFields.assertCarriesItsOwnValue(
             CaseDetailResponse.class, published, populated.expected());
@@ -109,6 +111,7 @@ class CaseDetailResponseFieldsTest {
         assertThat(published.daysReceivedToEnroled()).isEqualTo(11);
         assertThat(published.daysReceivedToReturned()).isEqualTo(22);
         assertThat(published.lastChangedOn()).isEqualTo(lastChanged);
+        assertThat(published.readOnlyFields()).containsExactly("feeReference");
         assertThat(published.notes()).isEmpty();
         assertThat(published.witnesses()).isEmpty();
         assertThat(published.documents()).isEmpty();
@@ -123,7 +126,7 @@ class CaseDetailResponseFieldsTest {
         record.setGazetteCustomised(true);
         record.setGazetteDetails(new Integer[] {7});
         var customised = CaseDetailResponse.from(
-            new DeedPollWithComputed(record, new ComputedFields(null, null)), null);
+            new DeedPollWithComputed(record, new ComputedFields(null, null)), null, List.of());
         assertThat(customised.gazetteWithheld()).contains("newForename", "applicantPostcode")
             .doesNotContain("newSurname", "applicantEmail");
 
@@ -131,12 +134,13 @@ class CaseDetailResponseFieldsTest {
         record.setGazetteCustomised(false);
         record.setGazetteDetails(new Integer[0]);
         var minor = CaseDetailResponse.from(
-            new DeedPollWithComputed(record, new ComputedFields(null, null)), null);
+            new DeedPollWithComputed(record, new ComputedFields(null, null)), null, List.of());
         assertThat(minor.gazetteWithheld())
             .containsExactly("newForename", "newMiddleName", "oldForename", "oldMiddleName");
 
         record.setType(uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType.Adult);
         assertThat(CaseDetailResponse.from(
-            new DeedPollWithComputed(record, new ComputedFields(null, null)), null).gazetteWithheld()).isEmpty();
+            new DeedPollWithComputed(record, new ComputedFields(null, null)), null, List.of())
+            .gazetteWithheld()).isEmpty();
     }
 }

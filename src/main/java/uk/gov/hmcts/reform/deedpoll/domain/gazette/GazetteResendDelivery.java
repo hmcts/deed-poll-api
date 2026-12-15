@@ -10,6 +10,7 @@ import uk.gov.hmcts.reform.deedpoll.repository.GazetteRequestRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.GazetteResendRepository;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -48,7 +49,10 @@ public class GazetteResendDelivery {
             GazetteRequest batch = requests.read(resend.batchId(), false).orElseThrow();
             view = asRequest(resend, batch);
             List<GeneratedGazetteSpreadsheet> files = rows.storedFiles(resend.batchId(), AuditClock.now());
-            prepared = notify.prepare(view, files, requests.groupCounts(resend.batchId()));
+            Map<String, Integer> counts = requests.groupCounts(resend.batchId());
+            // The same stored kinds admission read, so the same layout as the template frozen on the row.
+            GazetteLayout layout = GazetteLayout.of(counts.keySet()).orElseThrow();
+            prepared = notify.prepare(view, layout, files, counts);
         } catch (RuntimeException failed) {
             settle(resend.id(), () -> resends.preparationFailed(claim));
             return;

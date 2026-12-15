@@ -44,9 +44,9 @@ public record GazetteInput(String caseId, String referenceNumber, String kind, b
                 .map(column -> withheld.contains(column) ? null : column.value(row)).toList());
     }
 
-    /** The spreadsheet this case goes in. */
+    /** The spreadsheet this case goes in: always a three-sheet group, so every minor is in the one Minor sheet. */
     public GazetteGroup group() {
-        return GazetteGroup.of("adult".equals(kind), referred);
+        return GazetteGroup.forNewBatch("adult".equals(kind), referred);
     }
 
     @Override
