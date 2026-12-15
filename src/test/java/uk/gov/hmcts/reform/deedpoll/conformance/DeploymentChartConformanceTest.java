@@ -299,7 +299,9 @@ class DeploymentChartConformanceTest {
         assertThat(environment()).containsEntry("NOTIFY_TEMPLATE_GAZETTE_FOUR_SHEETS",
             "{{ if eq .Values.global.environment `prod` }}0d9e83bf-b128-43e7-a800-a7a18b42d3b4{{ else }}"
                 + "00596d55-0954-427d-ac95-d049166a1fab{{ end }}");
-        assertThat(environment()).containsKey("NOTIFY_TEMPLATE_GAZETTE");
+        // Non-prod three-sheet template (Steve, 2026-12-15): never the four-sheet one, which lacks minors_spreadsheet.
+        assertThat((String) environment().get("NOTIFY_TEMPLATE_GAZETTE"))
+            .endsWith("{{ else }}475e0aab-ac81-417a-9dde-2e05ee6a3034{{ end }}");
     }
 
     @Test
