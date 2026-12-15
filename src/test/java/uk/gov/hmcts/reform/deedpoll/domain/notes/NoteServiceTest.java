@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import uk.gov.hmcts.reform.deedpoll.config.AbstractPostgresContainerTest;
@@ -15,6 +16,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.auth.CurrentUser;
 import uk.gov.hmcts.reform.deedpoll.domain.auth.Role;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollPatch;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollService;
+import uk.gov.hmcts.reform.deedpoll.entity.AuditClock;
 import uk.gov.hmcts.reform.deedpoll.entity.DeedPollNote;
 import uk.gov.hmcts.reform.deedpoll.repository.DeedPollNoteRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.DeedPollRepository;
@@ -27,6 +29,7 @@ import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mockStatic;
 
 /**
  * Ports every test block in {@code reference/ts/notes/service.test.ts}.
@@ -324,7 +327,7 @@ class NoteServiceTest extends AbstractPostgresContainerTest {
 
     @Test
     @DisplayName("an empty update by the note's own last author still moves modifiedOn")
-    void anEmptyUpdateByTheSameAuthorStillMovesModifiedOn() throws InterruptedException {
+    void anEmptyUpdateByTheSameAuthorStillMovesModifiedOn() {
         // Not a reference block: `prisma.update` writes @updatedAt on every call, so there is nothing to
         // test. Here there was: leaving the stamp to @PreUpdate meant Hibernate's dirty check decided
         // whether it happened, and a patch that names no text, by the author already on the row, changes no
@@ -333,17 +336,19 @@ class NoteServiceTest extends AbstractPostgresContainerTest {
         // had never been edited. Every other test here switches author between the create and the patch,
         // which always makes the entity dirty and hid this.
         String caseId = storedCase();
-        String noteId = noteService.createNote(caseId, create("original"), STEVE).getId();
-        LocalDateTime createdOn = stored(noteId).getCreatedOn();
-        // timestamp(3): two writes inside the same millisecond would store the same value, so the assertion
-        // below would be a coin toss rather than a test.
-        Thread.sleep(2);
-
-        noteService.updateNote(caseId, noteId, new UpdateNoteInput(Optional.empty()), STEVE);
+        LocalDateTime createdOn = LocalDateTime.of(2026, 7, 1, 12, 0);
+        LocalDateTime modifiedOn = createdOn.plusSeconds(1);
+        String noteId;
+        try (MockedStatic<AuditClock> clock = mockStatic(AuditClock.class)) {
+            clock.when(AuditClock::now).thenReturn(createdOn);
+            noteId = noteService.createNote(caseId, create("original"), STEVE).getId();
+            clock.when(AuditClock::now).thenReturn(modifiedOn);
+            noteService.updateNote(caseId, noteId, new UpdateNoteInput(Optional.empty()), STEVE);
+        }
 
         DeedPollNote saved = stored(noteId);
         assertThat(saved.getCreatedOn()).isEqualTo(createdOn);
-        assertThat(saved.getModifiedOn()).isAfter(createdOn);
+        assertThat(saved.getModifiedOn()).isEqualTo(modifiedOn);
     }
 
     /** Backdates a stored note, so an ordering assertion does not depend on the clock's resolution. */
