@@ -261,7 +261,7 @@ public record CaseSort(String field, Direction direction) {
             FormFields.FIELD_BY_NAME.forEach((name, field) -> {
                 // Stored, so there is a column to order by -- the two computed day counts are derived at
                 // read time and have none. Single-valued, so an order exists at all.
-                if (field.kind() != FieldKind.MULTISELECT && DeedPollFields.readableFields().contains(name)) {
+                if (field.kind() != FieldKind.MULTISELECT && DeedPollFields.queryableFields().contains(name)) {
                     names.add(name);
                 }
             });

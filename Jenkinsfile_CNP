@@ -52,6 +52,12 @@ withPipeline(type, product, component) {
     enableHighLevelDataSetup()
   }
 
+  onPerftest {
+    // As ITHC: a build of the `perftest` branch imports into perftest, deed-poll's prod-like environment (2026-12-10).
+    env.ENVIRONMENT = 'perftest'
+    enableHighLevelDataSetup()
+  }
+
   before('highleveldatasetup') {
     generateDefinitions(builder)
   }
