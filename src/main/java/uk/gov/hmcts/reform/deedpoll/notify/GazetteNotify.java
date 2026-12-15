@@ -10,6 +10,7 @@ import org.json.JSONObject;
 import org.springframework.stereotype.Service;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteFileEvidence;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteGroup;
+import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteLayout;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteRequest;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GeneratedGazetteSpreadsheet;
 import uk.gov.service.notify.Authentication;
@@ -70,8 +71,15 @@ public class GazetteNotify {
             byte[] bytes = file.content();
             evidence.add(new GazetteFileEvidence(group.key(), file.caseCount(), bytes.length, sha256(bytes)));
         }
+        // Until the caller names the layout, the files decide it, so a stored four-sheet batch keeps its placeholders.
+        java.util.Set<String> kinds = new java.util.HashSet<>(groupCounts.keySet());
+        byGroup.keySet().forEach(group -> kinds.add(group.key()));
+        List<GazetteGroup> layout = GazetteLayout.of(kinds).orElse(GazetteLayout.THREE_SHEETS).groups();
+        if (!layout.containsAll(byGroup.keySet())) {
+            throw new IllegalArgumentException("Unexpected Gazette file");
+        }
         int total = 0;
-        for (GazetteGroup group : GazetteGroup.values()) {
+        for (GazetteGroup group : layout) {
             int expected = groupCounts.getOrDefault(group.key(), 0);
             GeneratedGazetteSpreadsheet file = byGroup.get(group);
             if ((expected > 0) != (file != null) || (file != null && file.caseCount() != expected)) {
@@ -84,7 +92,7 @@ public class GazetteNotify {
         }
         Map<String, Object> values = new LinkedHashMap<>();
         values.put("case_count", total);
-        for (GazetteGroup group : GazetteGroup.values()) {
+        for (GazetteGroup group : layout) {
             GeneratedGazetteSpreadsheet file = byGroup.get(group);
             if (file == null) {
                 values.put(group.placeholder(), NONE);
@@ -171,7 +179,8 @@ public class GazetteNotify {
     public record Prepared(List<GazetteFileEvidence> evidence, Map<String, Object> values) {
         public Prepared {
             evidence = List.copyOf(evidence);
-            values = Map.copyOf(values);
+            // Insertion order kept: the placeholders follow the layout's order.
+            values = java.util.Collections.unmodifiableMap(new LinkedHashMap<>(values));
         }
 
         @Override

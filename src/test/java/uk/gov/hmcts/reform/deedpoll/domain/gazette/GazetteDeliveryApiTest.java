@@ -171,9 +171,9 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
         assertThat(body.get("email_reply_to_id").asText()).isEqualTo("10000000-0000-0000-0000-000000000001");
         assertThat(body.get("reference").asText()).isEqualTo(batch.toString());
         assertThat(body.at("/personalisation/case_count").asInt()).isEqualTo(ids.size());
-        assertThat(body.get("personalisation").size()).isEqualTo(5);
+        assertThat(body.get("personalisation").size()).isEqualTo(4);
         assertThat(body.at("/personalisation").has("password")).isFalse();
-        for (String kind : List.of("adult_referred", "adult_not_referred", "minor_referred", "minor_not_referred")) {
+        for (String kind : List.of("adult_not_referred", "adult_referred", "minors")) {
             JsonNode upload = body.at("/personalisation/" + kind + "_spreadsheet");
             if (!upload.isObject()) {
                 assertThat(upload.asText()).isEqualTo("None in this batch");
@@ -241,7 +241,7 @@ class GazetteDeliveryApiTest extends AbstractPostgresContainerTest {
         switch (failure) {
             case "oversize" -> org.mockito.Mockito.doReturn(List.of(
                 new GeneratedGazetteSpreadsheet("gazette-adult-not-referred.xlsx", 1, new byte[2 * 1024 * 1024 + 1]),
-                new GeneratedGazetteSpreadsheet("gazette-minor-not-referred.xlsx", 1, new byte[1])))
+                new GeneratedGazetteSpreadsheet("gazette-minors.xlsx", 1, new byte[1])))
                 .when(generator).generateInputs(org.mockito.ArgumentMatchers.anyList());
             case "missingMinor" -> org.mockito.Mockito.doReturn(List.of(
                 new GeneratedGazetteSpreadsheet("gazette-adult-not-referred.xlsx", 1, new byte[1])))

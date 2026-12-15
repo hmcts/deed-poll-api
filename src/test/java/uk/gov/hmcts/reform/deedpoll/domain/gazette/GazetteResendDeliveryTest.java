@@ -126,13 +126,15 @@ class GazetteResendDeliveryTest extends AbstractPostgresContainerTest {
         JsonNode body = JSON.readTree(NOTIFY.emailRequests().getFirst().getBody());
         assertThat(body.get("template_id").asText()).isEqualTo("20000000-0000-0000-0000-000000000001");
         assertThat(body.at("/personalisation").has("password")).isFalse();
-        for (String absent : List.of("adult_referred", "minor_referred")) {
+        // A stored batch with minor files is four-sheet; an adult-only one reads as three-sheet.
+        for (String absent : minors > 0 ? List.of("adult_referred", "minor_referred")
+            : List.of("adult_referred", "minors")) {
             assertThat(body.at("/personalisation/" + absent + "_spreadsheet").asText()).isEqualTo("None in this batch");
         }
         assertThat(body.get("email_address").asText()).isEqualTo("gazette@example.com");
         assertThat(body.get("reference").asText()).isEqualTo(id.toString());
         assertThat(body.at("/personalisation/case_count").asInt()).isEqualTo(adults + minors);
-        for (String kind : List.of("adult-not-referred", "minor-not-referred")) {
+        for (String kind : List.of("adult-not-referred", minors > 0 ? "minor-not-referred" : "minors")) {
             JsonNode upload = body.at("/personalisation/" + kind.replace('-', '_') + "_spreadsheet");
             if ((kind.startsWith("adult") ? adults : minors) == 0) {
                 assertThat(upload.asText()).isEqualTo("None in this batch");

@@ -23,7 +23,8 @@ import java.util.List;
 import java.util.Set;
 
 /**
- * Produces the files of one selection, one per non-empty {@link GazetteGroup}, without persistence or remote calls.
+ * Produces the files of one selection, one per non-empty three-sheet {@link GazetteGroup}, without persistence or
+ * remote calls.
  * The future send service must supply a frozen selection and revalidate readiness under its concurrency control.
  * No file is returned if any selected case cannot be classified; cases are never silently dropped.
  */
@@ -31,7 +32,8 @@ import java.util.Set;
 public class GazetteSpreadsheet {
 
     /**
-     * Files are returned in {@link GazetteGroup} order, omitting empty groups. Input order survives within each file.
+     * Files are returned in {@link GazetteLayout#THREE_SHEETS} order, omitting empty groups. Input order survives
+     * within each file.
      * Only tests call this entity entry point; production generates from admission's frozen inputs. The referral
      * answer is the caller's ({@code referredIds}), never defaulted, so a case cannot silently land in the wrong file.
      */
@@ -65,7 +67,7 @@ public class GazetteSpreadsheet {
             throw new InvalidInputError("Select at least one case for Gazette publication.");
         }
         List<GeneratedGazetteSpreadsheet> files = new ArrayList<>();
-        for (GazetteGroup group : GazetteGroup.values()) {
+        for (GazetteGroup group : GazetteLayout.THREE_SHEETS.groups()) {
             List<GazetteInput> members = inputs.stream().filter(input -> input.group() == group).toList();
             if (!members.isEmpty()) {
                 files.add(workbook(members, group));

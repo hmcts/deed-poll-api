@@ -179,15 +179,19 @@ environment) and records the counts from the XML, not from Gradle's summary.
 
 ### Task 1: Layouts and the three groups
 
-- [ ] Add `GazetteLayout` and reshape `GazetteGroup` as Design says. Table test for all five groups (key, filename,
+- [x] Add `GazetteLayout` and reshape `GazetteGroup` as Design says. Table test for all five groups (key, filename,
   placeholder, adult layout, which layouts hold it) and for `GazetteLayout.of` (three-sheet set, four-sheet set,
   adult-only, legacy, mixed, unknown, empty).
-- [ ] `GazetteInput.group()` answers only three-sheet groups. Tests: every type crossed with referred or not, through
+- [x] `GazetteInput.group()` answers only three-sheet groups. Tests: every type crossed with referred or not, through
   the real repository against Postgres where the existing referred tests do (`GazetteReferredTest`); every minor
   lands in `minors`.
-- [ ] `GazetteSpreadsheet.generateInputs` in the three-sheet order. Tests: file names and order, each only when
+- [x] `GazetteSpreadsheet.generateInputs` in the three-sheet order. Tests: file names and order, each only when
   non-empty; the Minor workbook's headers and the transgender-minor withholding unchanged.
-- [ ] `GazetteFileEvidence` accepts `minors`. Update its tests.
+- [x] `GazetteFileEvidence` accepts `minors`. Update its tests.
+- Note (iteration 1): new batches store the `minors` kind at admission, so `V68__gazette_minors_sheet.sql` landed
+  here to keep the build green; Task 2 still owns the upgrade test. Until Task 3 passes the layout explicitly,
+  `GazetteNotify.prepare` works out the layout from the files' kinds (a stored four-sheet batch keeps its four
+  placeholders) and `Prepared` keeps the placeholder order.
 
 ### Task 2: Migration
 

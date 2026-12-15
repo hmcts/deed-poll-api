@@ -42,7 +42,7 @@ class GazetteSpreadsheetTest {
     void mixedBatchMatchesEverySampleCellAndTheExactVisibleColumnOrder() throws IOException {
         List<GeneratedGazetteSpreadsheet> files = generate(samples());
         assertThat(files).extracting(GeneratedGazetteSpreadsheet::filename)
-            .containsExactly("gazette-adult-not-referred.xlsx", "gazette-minor-not-referred.xlsx");
+            .containsExactly("gazette-adult-not-referred.xlsx", "gazette-minors.xlsx");
         for (int index = 0; index < files.size(); index++) {
             String kind = index == 0 ? "adult" : "minor";
             List<List<String>> expected;
@@ -95,27 +95,61 @@ class GazetteSpreadsheetTest {
         boolean adult = type == DeedPollType.Adult || type == DeedPollType.AdultTransgender;
         assertThat(files).hasSize(1);
         assertThat(files.getFirst().filename()).isEqualTo(adult ? "gazette-adult-not-referred.xlsx"
-            : "gazette-minor-not-referred.xlsx");
+            : "gazette-minors.xlsx");
         try (XSSFWorkbook workbook = open(files.getFirst())) {
             assertThat(workbook.getSheetAt(0).getLastRowNum()).isEqualTo(1);
         }
     }
 
     @Test
-    void fourGroupsMakeFourFilesInOrderEachHoldingOnlyItsOwnCases() throws IOException {
+    void threeGroupsMakeThreeFilesInOrderEachHoldingOnlyItsOwnCases() throws IOException {
         List<DeedPoll> cases = samples();
         var files = generator.generate(cases, Set.of("synthetic-1", "synthetic-3"));
         assertThat(files).extracting(GeneratedGazetteSpreadsheet::filename).containsExactly(
-            "gazette-adult-referred.xlsx", "gazette-adult-not-referred.xlsx",
-            "gazette-minor-referred.xlsx", "gazette-minor-not-referred.xlsx");
-        assertThat(files).extracting(GeneratedGazetteSpreadsheet::caseCount).containsExactly(1, 1, 1, 1);
-        String[] references = {"KBDP2026-00002", "KBDP2026-00001", "KBDP2026-00004", "KBDP2026-00003"};
-        for (int index = 0; index < 4; index++) {
+            "gazette-adult-not-referred.xlsx", "gazette-adult-referred.xlsx", "gazette-minors.xlsx");
+        assertThat(files).extracting(GeneratedGazetteSpreadsheet::caseCount).containsExactly(1, 1, 2);
+        String[][] references = {{"KBDP2026-00001"}, {"KBDP2026-00002"}, {"KBDP2026-00003", "KBDP2026-00004"}};
+        for (int index = 0; index < 3; index++) {
             try (XSSFWorkbook workbook = open(files.get(index))) {
-                assertThat(workbook.getSheetAt(0).getLastRowNum()).isEqualTo(1);
-                assertThat(workbook.getSheetAt(0).getRow(1).getCell(0).getStringCellValue())
-                    .isEqualTo(references[index]);
+                assertThat(workbook.getSheetAt(0).getLastRowNum()).isEqualTo(references[index].length);
+                for (int row = 0; row < references[index].length; row++) {
+                    assertThat(workbook.getSheetAt(0).getRow(row + 1).getCell(0).getStringCellValue())
+                        .isEqualTo(references[index][row]);
+                }
             }
+        }
+    }
+
+    @Test
+    void theMinorsFileHoldsReferredAndUnreferredMinorsInTheMinorLayoutWithItsWithholding() throws IOException {
+        List<DeedPoll> cases = samples();
+        // synthetic-3 is the transgender minor, referred; synthetic-2 a minor not referred.
+        var files = generator.generate(List.of(cases.get(3), cases.get(2)), Set.of("synthetic-3"));
+        assertThat(files).extracting(GeneratedGazetteSpreadsheet::filename).containsExactly("gazette-minors.xlsx");
+        List<GazetteColumn> columns = GazetteColumn.columns(false);
+        assertThat(columns).hasSize(20);
+        try (XSSFWorkbook workbook = open(files.getFirst())) {
+            var sheet = workbook.getSheetAt(0);
+            assertThat(sheet.getLastRowNum()).isEqualTo(2);
+            assertThat(sheet.getRow(0).getLastCellNum()).isEqualTo((short) 20);
+            for (int column = 0; column < columns.size(); column++) {
+                assertThat(sheet.getRow(0).getCell(column).getStringCellValue())
+                    .isEqualTo(columns.get(column).header());
+            }
+            DataFormatter formatter = new DataFormatter(Locale.UK);
+            var transgender = sheet.getRow(1);
+            var plain = sheet.getRow(2);
+            assertThat(transgender.getCell(0).getStringCellValue()).isEqualTo("KBDP2026-00004");
+            assertThat(plain.getCell(0).getStringCellValue()).isEqualTo("KBDP2026-00003");
+            for (GazetteColumn withheld : List.of(GazetteColumn.NEW_FORENAME, GazetteColumn.NEW_MIDDLE_NAME,
+                GazetteColumn.OLD_FORENAME, GazetteColumn.OLD_MIDDLE_NAME)) {
+                int index = columns.indexOf(withheld);
+                assertThat(formatter.formatCellValue(transgender.getCell(index))).as(withheld.name()).isEmpty();
+            }
+            assertThat(formatter.formatCellValue(plain.getCell(columns.indexOf(GazetteColumn.NEW_FORENAME))))
+                .isEqualTo("Jamie");
+            assertThat(formatter.formatCellValue(transgender.getCell(columns.indexOf(GazetteColumn.NEW_SURNAME))))
+                .isNotEmpty();
         }
     }
 
@@ -127,10 +161,10 @@ class GazetteSpreadsheetTest {
             .containsExactly("gazette-adult-referred.xlsx");
         var minorsReferred = generator.generate(List.of(cases.get(2)), Set.of("synthetic-2"));
         assertThat(minorsReferred).extracting(GeneratedGazetteSpreadsheet::filename)
-            .containsExactly("gazette-minor-referred.xlsx");
+            .containsExactly("gazette-minors.xlsx");
         var mixed = generator.generate(List.of(cases.get(0), cases.get(2)), Set.of("synthetic-2"));
         assertThat(mixed).extracting(GeneratedGazetteSpreadsheet::filename)
-            .containsExactly("gazette-adult-not-referred.xlsx", "gazette-minor-referred.xlsx");
+            .containsExactly("gazette-adult-not-referred.xlsx", "gazette-minors.xlsx");
     }
 
     @Test
@@ -250,7 +284,7 @@ class GazetteSpreadsheetTest {
             record.setRepresentativeEmail("distinctive.rep.8841@example.org");
         }
         var files = generator.generate(cases, Set.of("synthetic-0", "synthetic-2"));
-        assertThat(files).hasSize(4);
+        assertThat(files).hasSize(3);
         for (GeneratedGazetteSpreadsheet file : files) {
             int expected = file.filename().contains("adult") ? 26 : 20;
             try (XSSFWorkbook workbook = open(file)) {

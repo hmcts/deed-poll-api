@@ -59,12 +59,11 @@ class GazetteNotifyTest {
     }
 
     @Test
-    void personalisationCarriesFourPlaceholdersAndNoPassword() {
-        assertThat(files.values()).containsOnlyKeys("case_count", "adult_referred_spreadsheet",
-            "adult_not_referred_spreadsheet", "minor_referred_spreadsheet", "minor_not_referred_spreadsheet");
+    void personalisationCarriesThreePlaceholdersAndNoPassword() {
+        assertThat(files.values().keySet()).containsExactly("case_count", "adult_not_referred_spreadsheet",
+            "adult_referred_spreadsheet", "minors_spreadsheet");
         assertThat(files.values()).containsEntry("adult_referred_spreadsheet", "None in this batch")
-            .containsEntry("minor_referred_spreadsheet", "None in this batch")
-            .containsEntry("minor_not_referred_spreadsheet", "None in this batch")
+            .containsEntry("minors_spreadsheet", "None in this batch")
             .containsEntry("case_count", 1);
         assertThat(files.values().get("adult_not_referred_spreadsheet")).isInstanceOf(org.json.JSONObject.class);
         assertThat(files.evidence().getFirst().kind()).isEqualTo("adult-not-referred");

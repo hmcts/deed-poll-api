@@ -154,6 +154,25 @@ class GazetteReferredTest extends AbstractPostgresContainerTest {
     }
 
     @Test
+    void everyTypeReferredOrNotLandsInItsThreeSheetGroup() {
+        Map<String, GazetteGroup[]> expected = Map.of(
+            "Adult", new GazetteGroup[] {GazetteGroup.ADULT_REFERRED, GazetteGroup.ADULT_NOT_REFERRED},
+            "AdultTransgender", new GazetteGroup[] {GazetteGroup.ADULT_REFERRED, GazetteGroup.ADULT_NOT_REFERRED},
+            "Minor", new GazetteGroup[] {GazetteGroup.MINORS, GazetteGroup.MINORS},
+            "MinorTransgender", new GazetteGroup[] {GazetteGroup.MINORS, GazetteGroup.MINORS});
+        for (Map.Entry<String, GazetteGroup[]> type : expected.entrySet()) {
+            String referredCase = fixture(type.getKey(), null);
+            referral(referredCase, ref(LOW, "Closed", "Approved", 0));
+            String plainCase = fixture(type.getKey(), null);
+            List<DeedPoll> rows = List.of(record(referredCase), record(plainCase));
+            Set<String> referred = requests.referred(rows);
+            assertThat(referred).containsExactly(referredCase);
+            assertThat(rows.stream().map(row -> GazetteInput.from(row, referred.contains(row.getId())).group()))
+                .as(type.getKey()).containsExactly(type.getValue());
+        }
+    }
+
+    @Test
     void dateReferredAloneIsNotReferred() {
         String id = fixture("Adult", null);
         jdbc.update("UPDATE deedpoll_deedpoll SET \"dateReferred\" = '2026-01-01' WHERE id = ?", id);
@@ -207,10 +226,18 @@ class GazetteReferredTest extends AbstractPostgresContainerTest {
         Map<GazetteGroup, List<GazetteInput>> byGroup = inputs.stream()
             .collect(Collectors.groupingBy(GazetteInput::group));
         assertThat(byGroup.values().stream().mapToInt(List::size).sum()).isEqualTo(rows.size());
-        assertThat(byGroup.keySet()).containsExactlyInAnyOrder(GazetteGroup.values());
+        // A new batch is the three-sheet layout: a minor's referral answer never chooses its sheet.
+        assertThat(byGroup.keySet()).containsExactlyInAnyOrderElementsOf(GazetteLayout.THREE_SHEETS.groups());
+        assertThat(inputs.stream().filter(input -> input.kind().equals("minor") && referred.contains(input.caseId())))
+            .isNotEmpty();
         for (GazetteInput input : inputs) {
             assertThat(input.group().adultLayout()).isEqualTo(input.kind().equals("adult"));
-            assertThat(input.group().referred()).isEqualTo(referred.contains(input.caseId()));
+            if (input.kind().equals("adult")) {
+                assertThat(input.group()).isEqualTo(referred.contains(input.caseId())
+                    ? GazetteGroup.ADULT_REFERRED : GazetteGroup.ADULT_NOT_REFERRED);
+            } else {
+                assertThat(input.group()).isEqualTo(GazetteGroup.MINORS);
+            }
         }
         long adults = inputs.stream().filter(input -> input.kind().equals("adult")).count();
         assertThat(byGroup.entrySet().stream().filter(e -> e.getKey().adultLayout())
