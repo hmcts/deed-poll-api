@@ -33,6 +33,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyBoolean;
 import static org.mockito.ArgumentMatchers.anyList;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.BDDMockito.given;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.never;
@@ -169,10 +170,10 @@ class ProcessSettingsServiceTest {
         assertThat(next.fee()).contains(pence);
         assertThat(next.valueOf("feeAmountPence")).isEqualTo(String.valueOf(pence));
         verify(repository).change(SEEDED, next, "dm-subject", List.of("feeAmountPence"));
-        verify(audit).record(eq(AuditEntry.of(AuditAction.PROCESS_SETTINGS_CHANGED, AuditActor.of(DELIVERY_MANAGER),
-                                              AuditEntities.PROCESS_SETTINGS, "1", null)
-                                      .withFields(List.of("feeAmountPence"))),
-                             eq(List.of()));
+        AuditEntry entry = AuditEntry.of(AuditAction.PROCESS_SETTINGS_CHANGED, AuditActor.of(DELIVERY_MANAGER),
+                                         AuditEntities.PROCESS_SETTINGS, "1", null)
+            .withFields(List.of("feeAmountPence"));
+        verify(audit).record(entry, List.of());
     }
 
     static Stream<Integer> feeBoundaries() {
