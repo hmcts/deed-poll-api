@@ -236,6 +236,10 @@ notify:
   document-retention-weeks: ${NOTIFY_DOCUMENT_RETENTION_WEEKS:}
   templates:
     gazette: ${NOTIFY_TEMPLATE_GAZETTE:DEED_POLL_PLACEHOLDER}
+    # The four-sheet Gazette template (adult referred, adult not referred, minor referred, minor not referred), read
+    # only to resend a batch sent with four sheets (GazetteConfiguration.forLayout). Every new batch has three sheets
+    # and uses `gazette` above, so leaving this on the placeholder never stops a new batch.
+    gazette-four-sheets: ${NOTIFY_TEMPLATE_GAZETTE_FOUR_SHEETS:DEED_POLL_PLACEHOLDER}
     # The Notify template UUID, which differs per environment and so is configuration rather than a constant
     # in Java. DEED_POLL_PLACEHOLDER is the same literal deedpoll.ccd.case-type-id uses, so one grep lists
     # every external identifier this service is still waiting on. With it set, Notify answers a preview with

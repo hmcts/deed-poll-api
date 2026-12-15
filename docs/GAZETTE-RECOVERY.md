@@ -1,7 +1,10 @@
 # Gazette delivery and recovery
 
-A batch sends one email with up to four plain spreadsheet download links: adults referred,
-adults not referred, minors referred and minors not referred, one per non-empty group.
+A batch sends one email with up to three plain spreadsheet download links, one per non-empty
+group, in this order: Adult (adults not referred), Adult referred, and Minor (every minor,
+referred or not, with nothing in the sheet saying which). Batches sent before 2026-12-15 had
+four sheets (adults referred, adults not referred, minors referred, minors not referred) and
+are resent exactly as sent; see [Three sheets and four](#three-sheets-and-four).
 `Sent` means Notify accepted the email, not that LG received or published it. The
 batch UUID is the Notify reference and the identifier to use for investigation.
 
@@ -16,13 +19,18 @@ Preview and new admission need it plus:
 
 - The recipient saved through the admin Gazette setting (with its current revision).
 - `NOTIFY_API_KEY` and the existing Notify API URL configuration.
-- `NOTIFY_TEMPLATE_GAZETTE`: the one template for every batch. Each request checks and freezes it.
+- `NOTIFY_TEMPLATE_GAZETTE`: the three-sheet template every new batch uses. Each request checks and freezes it.
+- `NOTIFY_TEMPLATE_GAZETTE_FOUR_SHEETS`: the four-sheet template, read only to resend a batch sent with
+  four sheets. Unset or invalid, only such a resend is refused (503 `GAZETTE_UNAVAILABLE`); new batches
+  still preview and send.
 - The existing `NOTIFY_EMAIL_REPLY_TO_ID` and `NOTIFY_DOCUMENT_RETENTION_WEEKS`
   (1–78 weeks). Download email confirmation is always true.
 
-The template's placeholders are exactly `case_count`, `adult_referred_spreadsheet`,
-`adult_not_referred_spreadsheet`, `minor_referred_spreadsheet`,
-`minor_not_referred_spreadsheet`; there is no `password` placeholder. A group with cases is a download link;
+The three-sheet template's placeholders are exactly `case_count`, `adult_not_referred_spreadsheet`,
+`adult_referred_spreadsheet` and `minors_spreadsheet` (file `gazette-minors.xlsx`, stored kind `minors`).
+The four-sheet template's are exactly `case_count`, `adult_referred_spreadsheet`,
+`adult_not_referred_spreadsheet`, `minor_referred_spreadsheet` and `minor_not_referred_spreadsheet`.
+Neither has a `password` placeholder. A group with cases is a download link;
 a group with none is the text `None in this batch` and has no file. A case is referred
 when the latest directed referral was Approved (a migrated case with no directed referral
 follows its own `masterDecision`). The files are plain `.xlsx`: no encryption and no
@@ -38,16 +46,21 @@ reply-to mailbox is `kbdeedspoll@justice.gov.uk`; it is not the LG recipient def
 
 ### Template configuration
 
-Every environment is on the placeholder until the single template exists in Notify. Steve creates
-it, adds its id to the chart, and probes it with Notify's `/preview` using the text value for a
-missing group before Gazette is enabled in AAT first. The shared 26-week download retention is an
+Steve creates the three-sheet template in the prod and the non-prod Notify services, probes each
+with Notify's `/preview` using `None in this batch` for a missing group, and puts its ids in the
+chart's `NOTIFY_TEMPLATE_GAZETTE` before the change merges (merging deploys prod, where Gazette is
+on). Suggested lines: "Adults: ((adult_not_referred_spreadsheet))", "Adults – referred:
+((adult_referred_spreadsheet))", "Minors: ((minors_spreadsheet))"; subject and reply-to as the
+four-sheet template's. The four-sheet template stays in Notify unchanged under
+`NOTIFY_TEMPLATE_GAZETTE_FOUR_SHEETS`, and is never deleted while a four-sheet batch's files are
+held (`GAZETTE_FILE_RETENTION_DAYS` after its send). The shared 26-week download retention is an
 AAT test value, not an agreed production retention policy.
 
 ### Activation checks
 
 Before enabling delivery, record the provisioned identifiers, retention decision,
 monitored support team/escalation contact, evidence-access/retention policy and
-external review. Validate all four groups using synthetic cases and a controlled
+external review. Validate all three groups using synthetic cases and a controlled
 test recipient, including every download link, opening each file with no password and recipient email confirmation.
 Confirm that deployment egress permits direct HTTPS to Notify and cannot replay
 POSTs. No explicit/ambient JVM HTTP proxy is used by the Gazette transport. Local
@@ -138,7 +151,7 @@ existing resend's status and sends nothing.
 
 A resend is its own record (`deedpoll_gazette_resend`). Its recipient, revision, template
 id, reply-to id and retention are frozen at its admission from the current settings, with
-the variant chosen from the batch's adult and minor counts. It never writes the batch's
+the template chosen by the batch's stored file kinds, never by the caller. It never writes the batch's
 own row, its reservations, the V31 history or any case's date notice sent.
 
 | Resend state | Meaning | Action |
@@ -152,6 +165,29 @@ own row, its reservations, the V31 history or any case's date notice sent.
 Only 400, 403 and 429 prove a refusal; anything else, and any expired lease, settles
 Uncertain and is never retried. `GazetteRecovery` settles expired resends too and never
 calls a sender. Each resend is audited as `GAZETTE_NOTICE_RESENT` and noted on every case.
+
+### Three sheets and four
+
+A batch's stored kinds decide its layout (`GazetteLayout.of`). Every kind a three-sheet one
+(`adult-not-referred`, `adult-referred`, `minors`) is resent under `NOTIFY_TEMPLATE_GAZETTE`;
+every kind a four-sheet one (`adult-referred`, `adult-not-referred`, `minor-referred`,
+`minor-not-referred`) is resent under `NOTIFY_TEMPLATE_GAZETTE_FOUR_SHEETS`, its stored files
+unchanged and never regrouped. A batch holding only adult files reads as three-sheet: both
+templates label adult files alike, and its Minor line reads `None in this batch`, which is
+true. Legacy `adult`/`minor` batches and any mix of layouts are refused `FILES_UNAVAILABLE`
+before configuration is read.
+
+Rollout cautions:
+
+- During a rolling deploy an old pod may admit a four-sheet batch; it is resendable afterwards.
+  An old pod cannot resend a three-sheet batch (it does not know `minors` and refuses
+  `FILES_UNAVAILABLE`), so do not send or resend a batch while the rollout is in progress.
+- V68 is additive and an old binary starts on it, but once a three-sheet batch exists a
+  rollback leaves that batch unresendable. Before the first three-sheet batch, rollback is free.
+- After the templates exist, in AAT: send one real batch holding all three groups to a real
+  mailbox and check the three links download and open, with a referred minor and a minor not
+  referred both in the Minor file; and resend a four-sheet batch sent before the change and
+  check it arrives with four links under the old wording.
 
 An expired link while the files are still held is therefore a resend. After the files
 are deleted, the only route is outside the service.

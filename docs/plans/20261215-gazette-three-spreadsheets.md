@@ -212,11 +212,31 @@ environment) and records the counts from the XML, not from Gradle's summary.
 
 ### Task 4: Chart, docs and the final gate
 
-- [ ] `application.yaml` and `charts/deed-poll-api/values.yaml` as Design says, with the `TODO(Steve)` comment while the
+- [x] `application.yaml` and `charts/deed-poll-api/values.yaml` as Design says, with the `TODO(Steve)` comment while the
   new ids are unknown. Update `DeploymentChartConformanceTest` if it lists Notify variables.
-- [ ] Update `docs/GAZETTE-RECOVERY.md` (the three-sheet placeholders, the four-sheet template kept for resends, the
+- [x] Update `docs/GAZETTE-RECOVERY.md` (the three-sheet placeholders, the four-sheet template kept for resends, the
   rollout cautions above), `README.md` (the two template variables) and `CLAUDE.md`'s "A Gazette batch is four plain
   workbooks" bullet (three for new batches, the order, the `minors` key, four-sheet batches resent as sent under
   `NOTIFY_TEMPLATE_GAZETTE_FOUR_SHEETS`, legacy still `FILES_UNAVAILABLE`).
-- [ ] Final gate: the full validation commands with the forced test rerun, counts recorded from the XML. Write a "Done
+- [x] Final gate: the full validation commands with the forced test rerun, counts recorded from the XML. Write a "Done
   as" section at the end of this plan with the counts and anything that differs from Design.
+
+## Done as
+
+Final gate (2026-12-15): `./gradlew build` (no-checkstyle init script), `checkstyle.sh .` OK, `git diff --check`
+clean, then `./gradlew test --rerun integration --rerun`, all green. Counts from the JUnit XML: `test` 6624 tests in
+679 files, 0 failures, 0 errors, 1 skipped; `integration` 33 tests in 5 files, 0 failures, 0 errors, 0 skipped.
+
+Differences from Design and points to carry into the PR:
+
+- The migration is `V68__gazette_minors_sheet.sql`, which landed in Task 1 (new batches store `minors` at admission,
+  so the build needed it there); Task 2 added its upgrade test.
+- The four-sheet template key is the hyphenated `gazette-four-sheets`, which `notify.templates` binds as the other
+  hyphenated keys do (`NotifyConfigurationTest` pins it among the committed placeholders).
+- `DeploymentChartConformanceTest` listed no Gazette variable; it now pins `NOTIFY_TEMPLATE_GAZETTE_FOUR_SHEETS` to
+  today's two ids and that `NOTIFY_TEMPLATE_GAZETTE` is set.
+- **`NOTIFY_TEMPLATE_GAZETTE` still holds today's four-sheet ids under `TODO(Steve): three-sheet template ids`.** The
+  PR must not merge until Steve replaces both with the three-sheet ids, because merging deploys prod, where Gazette is
+  on, and the four-sheet template has no `minors_spreadsheet`.
+- The AAT checks under Rollout (a real three-group batch; a resend of a pre-change four-sheet batch) remain Steve's
+  manual verification after the templates exist.
