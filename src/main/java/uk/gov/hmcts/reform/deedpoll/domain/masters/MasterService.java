@@ -136,9 +136,7 @@ public class MasterService {
         Optional<String> email = fields.containsKey(EMAIL) ? Optional.of(email(fields.get(EMAIL))) : Optional.empty();
         final Optional<Boolean> available = fields.containsKey(AVAILABLE)
             ? Optional.of(available(fields.get(AVAILABLE))) : Optional.empty();
-        if (!(fields.get(REVISION) instanceof Integer revision) || revision < 0) {
-            throw invalid(REVISION, "Reload the Masters list before saving.");
-        }
+        int revision = requiredRevision(fields);
         UUID key = parseId(id);
         if (email.isPresent()) {
             // The referrals before the Master, as assignment takes them, because an unlinking change writes both.
@@ -152,17 +150,8 @@ public class MasterService {
         String nextName = name.orElse(previous.name());
         String nextEmail = email.orElse(previous.email());
         boolean nextAvailable = available.orElse(previous.available());
-        List<String> changed = new ArrayList<>();
-        if (!nextName.equals(previous.name())) {
-            changed.add(NAME);
-        }
         boolean emailChanged = !nextEmail.equals(previous.email());
-        if (emailChanged) {
-            changed.add(EMAIL);
-        }
-        if (nextAvailable != previous.available()) {
-            changed.add(AVAILABLE);
-        }
+        List<String> changed = changedFields(previous, nextName, emailChanged, nextAvailable);
         if (changed.isEmpty()) {
             return previous;
         }
@@ -189,6 +178,29 @@ public class MasterService {
                          .withFields(changed),
                      List.of());
         return edited;
+    }
+
+    private static int requiredRevision(Map<String, Object> fields) {
+        if (!(fields.get(REVISION) instanceof Integer revision) || revision < 0) {
+            throw invalid(REVISION, "Reload the Masters list before saving.");
+        }
+        return revision;
+    }
+
+    private static List<String> changedFields(
+        Master previous, String nextName, boolean emailChanged, boolean nextAvailable
+    ) {
+        List<String> changed = new ArrayList<>();
+        if (!nextName.equals(previous.name())) {
+            changed.add(NAME);
+        }
+        if (emailChanged) {
+            changed.add(EMAIL);
+        }
+        if (nextAvailable != previous.available()) {
+            changed.add(AVAILABLE);
+        }
+        return changed;
     }
 
     /**
