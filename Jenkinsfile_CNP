@@ -74,7 +74,9 @@ withPipeline(type, product, component) {
 def generateDefinitions(builder) {
   // The three identifiers the definition is generated with, as docs/CCD-SMOKE.md generates it.
   withEnv(['CCD_CASE_TYPE_ID=DEEDPOLL', 'CCD_JURISDICTION_ID=DEEDPOLL', 'CCD_SYSTEM_ROLE=deed-poll-system-update']) {
-    builder.gradle('--rerun-tasks generateCCDConfig')
+    // --rerun forces only this task, whose environment is not a declared input. --rerun-tasks also recompiled
+    // everything the Build stage had already compiled.
+    builder.gradle('generateCCDConfig --rerun')
   }
   sh "./bin/create-xlsx.sh ${env.ENVIRONMENT}"
   archiveArtifacts artifacts: 'build/definitions/*.xlsx'
