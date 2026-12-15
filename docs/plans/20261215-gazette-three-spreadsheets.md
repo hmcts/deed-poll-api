@@ -238,8 +238,9 @@ Differences from Design and points to carry into the PR:
   hyphenated keys do (`NotifyConfigurationTest` pins it among the committed placeholders).
 - `DeploymentChartConformanceTest` listed no Gazette variable; it now pins `NOTIFY_TEMPLATE_GAZETTE_FOUR_SHEETS` to
   today's two ids and that `NOTIFY_TEMPLATE_GAZETTE` is set.
-- **`NOTIFY_TEMPLATE_GAZETTE` still holds today's four-sheet ids under `TODO(Steve): three-sheet template ids`.** The
-  PR must not merge until Steve replaces both with the three-sheet ids, because merging deploys prod, where Gazette is
-  on, and the four-sheet template has no `minors_spreadsheet`.
+- The run left `NOTIFY_TEMPLATE_GAZETTE` on today's four-sheet ids under a `TODO(Steve)`. Steve created
+  `gazette_notice_three_sheets` on 2026-12-15 (non-prod `475e0aab-ac81-417a-9dde-2e05ee6a3034`, prod
+  `dfaf7a34-4b5f-4ee4-b1f5-c2bbc354a690`); both are now in the chart, the TODO is gone, and
+  `DeploymentChartConformanceTest` pins them.
 - The AAT checks under Rollout (a real three-group batch; a resend of a pre-change four-sheet batch) remain Steve's
   manual verification after the templates exist.

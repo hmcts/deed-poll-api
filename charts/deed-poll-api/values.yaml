@@ -205,10 +205,9 @@ java:
     GAZETTE_ENABLED: "false"
     # NOTIFY_TEMPLATE_GAZETTE is the three-sheet template (Adult, Adult referred, Minor; placeholders case_count,
     # adult_not_referred_spreadsheet, adult_referred_spreadsheet, minors_spreadsheet) that every new batch uses.
-    # The non-prod id is Steve's, created in the non-prod Notify service on 2026-12-15 (gazette_notice_three_sheets).
-    # TODO(Steve): the prod three-sheet template id. Prod still holds today's four-sheet id; replace it before this
-    # merges, because merging deploys prod, where Gazette is on, and the four-sheet template lacks minors_spreadsheet.
-    NOTIFY_TEMPLATE_GAZETTE: '{{ if eq .Values.global.environment `prod` }}0d9e83bf-b128-43e7-a800-a7a18b42d3b4{{ else }}475e0aab-ac81-417a-9dde-2e05ee6a3034{{ end }}'
+    # Steve's gazette_notice_three_sheets, created on 2026-12-15 in the non-prod Notify service and in prod's own. Never
+    # point it at the four-sheet template: that lacks minors_spreadsheet, and Notify would refuse every new batch.
+    NOTIFY_TEMPLATE_GAZETTE: '{{ if eq .Values.global.environment `prod` }}dfaf7a34-4b5f-4ee4-b1f5-c2bbc354a690{{ else }}475e0aab-ac81-417a-9dde-2e05ee6a3034{{ end }}'
     # The four-sheet template, read only to resend a batch sent with four sheets, as sent. Never delete it in Notify
     # while such a batch's files are held (GAZETTE_FILE_RETENTION_DAYS after its send).
     NOTIFY_TEMPLATE_GAZETTE_FOUR_SHEETS: '{{ if eq .Values.global.environment `prod` }}0d9e83bf-b128-43e7-a800-a7a18b42d3b4{{ else }}00596d55-0954-427d-ac95-d049166a1fab{{ end }}'
