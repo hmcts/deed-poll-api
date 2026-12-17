@@ -85,8 +85,10 @@ the merchant reference (`DP-` plus 20 hex digits): that is a different value, th
 different from the stored one, an explicit null included, is a 400 with a field error on `feeReference`, before anything
 is written or audited; sending the stored value back is no change and is accepted, because admin's edit form sends every
 rendered text field. Every other field saves as before. The case details carry a required `readOnlyFields` array,
-`["feeReference"]` on an online case and `[]` otherwise, so admin draws the field read-only from the api's own rule
-(`OnlineCaseFields`), never restating it. Paper and admin-created cases are unchanged: staff type and edit their Fee
+`["feeReference", "citizenConsiderations", "citizenConsiderationDetails"]` on an online case and
+`["citizenConsiderations", "citizenConsiderationDetails"]` otherwise (the court-consideration answers are read-only on
+every case; see below), so admin draws the fields read-only from the api's own rule (`OnlineCaseFields`), never
+restating it. Paper and admin-created cases are unchanged: staff type and edit their Fee
 reference as before.
 
 Applications submitted before this change keep an empty Fee reference: nothing is backfilled. They are still online
@@ -95,6 +97,44 @@ cases, so their Fee reference stays empty and read-only (an empty string over a 
 Deploy order: this api before admin's read-only Fee reference, and admin's copied OpenAPI spec needs a refresh for
 `readOnlyFields`. Admin must send the stored value back, or omit the key; a field it leaves out of the form must not be
 turned into a null over a stored payment ID, which is a change and is refused.
+
+## What the citizen asked the court to consider (plan 20261217, V69)
+
+Steve, 2026-12-17, replacing the minor journey plan's decision 4 (guidance only). Section 5 of both routes asks "Is
+there anything you want the court to consider?" (`/courtconsideration`) after the supporting documents and before the
+declaration, with an optional upload (`/courtconsiderationdocuments`) when a reason is ticked. The answers, their
+validation and refusals are in `docs/CITIZEN-ANSWER-MAPPING.md`; `CitizenApplicationCheck` applies them at payment start
+and at submit alike. Submit writes two case columns, and nothing else ever does:
+
+| `citizenConsiderations` (`varchar(32)[]`) | Meaning |
+|---|---|
+| NULL | never asked: a staff-created case, or an online case whose draft predates the question |
+| `{}` | asked, and "No, there is nothing else" (`None`, which is never stored as a code) |
+| a non-empty list | the ticked reasons, in the order `NonPublication`, `DomesticAbuse`, `SeparatedOrEstranged`, `DeclarantRequirementsNotMet`, `Other`: each the name of the `ReferralReason` member it stands for, so admin can pre-select the referral's reason |
+
+`citizenConsiderationDetails` (`text`) is the citizen's "Tell us more": present only beside a non-empty list, 1 to
+1,000 characters with a line break counted once (the referral notes cap, so it fits a referral's notes whole). V69's
+CHECKs hold both rules: every element one of the five codes, and no details unless there is a reason.
+
+- **Readable by staff only.** Both are on the case detail and `SavedCaseResponse`, not queryable or sortable, and on no
+  summary or list. They are not on the judicial view (`JudicialApplicationView` is the business's narrow choice): the
+  citizen's words reach a Master through the caseworker's referral notes, and any evidence through the case's
+  readable documents, which the judicial view already serves.
+- **Staff cannot write them, on any case.** A `POST /caseworker/cases` or `PATCH` body naming either, whatever its
+  value (null and the stored value included), is a 400 on that field, and both are always in `readOnlyFields`. Admin
+  must leave them out of every write body.
+- **Audit.** `CASE_CREATED`'s value rows hold them as any field's value (case data, disposed with the case). No other
+  audit row, log line, error or note carries the details or the codes.
+- **Unchanged on purpose** (Steve, "flag only"). No referral is raised, and `referToMasterChoice`, `referralNotes`,
+  `publishToLondonGazette`, `gazettePublication`, `gazetteDetails` and `urgency` are not set from these answers: the
+  caseworker decides. Nothing is projected to CCD and the CCD definition is unchanged. The Gazette, MI, the citizen
+  dashboard and the confirmation email do not change.
+- **The evidence** is the fourth upload field, `courtconsiderationdocuments_multiupload_1`, filed as "Evidence for a
+  request to the court" (`docs/CITIZEN-DOCUMENTS.md`). It is never required, and held files are queued at submit like
+  any other, even beside `None`.
+- **Deploy order: this api, then web.** Until web asks, drafts carry no answer, and an absent
+  `courtconsideration_checkboxes_1` submits with NULL in both columns. **Follow-up:** once web has shipped and no draft
+  in flight predates it, a separate change makes the answer required here too (web already requires it on its side).
 
 ## Retention
 
@@ -155,6 +195,9 @@ citizen to pay (payment start now refuses an incomplete draft with the same 400,
 ## Still needed outside this repo
 
 - deed-poll-web: the pay-then-submit order above and the payment return page.
+- deed-poll-web: the court-consideration pages (its own plan), then this api's follow-up requiring the answer.
+- deed-poll-admin: showing the court-consideration answers read-only, pre-filling a referral from them, and a
+  refreshed copy of the spec for the two fields and `readOnlyFields`.
 - GOV.UK Pay accounts, each environment's key in Key Vault, and the fee set by a Delivery Manager
   (`docs/CITIZEN-PAYMENT.md`, *What Steve must supply*); admin's field for the fee.
 - The Notify template text and its id in each environment's flux.

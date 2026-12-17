@@ -1,7 +1,8 @@
 # Citizen evidence uploads
 
-How a citizen's supporting documents and consent letter get from deed-poll-web into a case (plan
-`docs/plans/20261214-citizen-5a-api-evidence-uploads.md`, settled by Steve on 2026-12-14). Web's half is phase 5b.
+How a citizen's supporting documents, consent letters and evidence for a request to the court get from deed-poll-web
+into a case (plan `docs/plans/20261214-citizen-5a-api-evidence-uploads.md`, settled by Steve on 2026-12-14; the fourth
+field from plan `docs/plans/20261217-citizen-court-consideration.md`). Web's half is phase 5b.
 
 In short: web uploads each file to the citizen's **draft**, where it is held as an owned stage (V29, extended by V66).
 A paid submit **queues** the draft's files for the new case. A background job **attaches** each one through CDAM
@@ -21,14 +22,18 @@ an unknown id all get the same 404. The wire is snake_case.
 | `DELETE /citizen/applications/{id}/documents/{documentId}` | 204, and 204 again for a file already removed |
 
 The routes never publish a checksum, operation id, expiry, subject, stage state or case id. The upload's OpenAPI
-publishes its multipart body (`file`, and `field` as an enum of the three names below, both required) and
+publishes its multipart body (`file`, and `field` as an enum of the four names below, both required) and
 `Idempotency-Key` as required, because a request without one is always a 400.
 
-`field` takes exactly three values: `ajuploadsupporting_multiupload_1` (filed as "Other Supporting Document"),
+`field` takes exactly four values: `ajuploadsupporting_multiupload_1` (filed as "Other Supporting Document"),
 `consentlettertolodgeonbehalfofanadult_multiupload_1` (filed as "Consent letter to lodge on behalf of an adult", V66,
 `6f0d2c1e-4b8a-5e37-9a51-3c2d7e8f9b40`) and `minorsconsentletter_multiupload_1` (filed as "Minors Consent Letter
 (16-17 years)", the V47 type the Power App uses, `84a9c547-5ea7-5413-b032-fca38c2113ba`; V67 widened the stage's field
-CHECK for it). Every value is accepted on any draft: the route is not branch-aware. Anything else is 400 on `field`. `domain/staging/EvidenceField` is the only
+CHECK for it), and `courtconsiderationdocuments_multiupload_1` (filed as "Evidence for a request to the court", seeded
+by V69 with the fixed id `052f5cf9-2a97-50d6-b868-26956c12dfdf`, UUIDv5 in V47's URL namespace, any case type and
+marital status; V69 widened the stage's field CHECK to the four names). The fourth is the optional upload web shows when
+the citizen ticks a reason on "Is there anything you want the court to consider?" (`docs/CITIZEN-SUBMIT.md`); its
+files count toward the draft's limits like any other field's. Every value is accepted on any draft: the route is not branch-aware. Anything else is 400 on `field`. `domain/staging/EvidenceField` is the only
 place that maps a field to its document type.
 
 ### Refusals
@@ -70,8 +75,10 @@ The evidence rule is in `CitizenApplicationCheck`, which payment start and submi
 at least one supporting document. The adult on-behalf branch of `/ajyourself` also needs a consent letter
 (`consentlettertolodgeonbehalfofanadult_multiupload_1`). A minor aged 16 or 17 on the day received (the case's
 `ageOfMinor`) also needs the minor's consent letter (`minorsconsentletter_multiupload_1`), and a minor is never asked
-for the adult one. A missing file is a 400 on its field. A file held under a field the route does not need is not
-refused, and is queued with the rest. Submit asks the rule again under its draft lock. Then, in the transaction that creates the
+for the adult one. Evidence for a request to the court (`courtconsiderationdocuments_multiupload_1`) is never
+required, whatever was ticked. A missing file is a 400 on its field. A file held under a field the route does not need
+is not refused, and is queued with the rest: that includes court-consideration evidence beside "No, there is nothing
+else" (web drops those files when the citizen changes the answer). Submit asks the rule again under its draft lock. Then, in the transaction that creates the
 case, it moves every `Staged` file to `Queued` and binds each to the case and its document type. It writes one
 `Waiting` row per file to `deedpoll_citizen_evidence` (V66) and records `CITIZEN_EVIDENCE_QUEUED`, with
 `fileCount` only. If that transaction fails, nothing is queued. A replayed submit queues nothing new. A `Queued` file

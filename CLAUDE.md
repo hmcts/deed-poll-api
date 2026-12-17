@@ -217,7 +217,8 @@ alone or a bearer for another client is 401; another service is 403. No role is 
 - **A draft holds the citizen's evidence as owned stages** (plan 20261214-citizen-5a; `docs/CITIZEN-DOCUMENTS.md`).
   `POST`/`GET /citizen/applications/{id}/documents` and `DELETE …/{documentId}`, on the caller's own live draft only,
   503 `DOCUMENT_UPLOAD_UNAVAILABLE` while `DOCUMENT_STAGING_ENABLED` is false (the chart's value everywhere). `field` is
-  one of exactly three names (the minor's consent letter is the third, V67), and `EvidenceField` is the one field-to-type mapping. Content is checked before anything is
+  one of exactly four names (the minor's consent letter is the third, V67; evidence for a request to the court the
+  fourth, V69, never required), and `EvidenceField` is the one field-to-type mapping. Content is checked before anything is
   stored (the five staff types, 7 MB), the limits (10 per field, 20 and 140 MB per draft, 210 MB per citizen, 2 GiB
   for all citizens, outside `DOCUMENT_STAGING_MAX_TOTAL_BYTES` so a deed can always be prepared) are checked under the
   quota lock, and a file expires with its draft's 90-day cap and is discarded with the draft. The `Idempotency-Key`
@@ -302,6 +303,16 @@ transaction, and never change the answer.
   `minorsconsentletter_multiupload_1` (`CitizenApplicationCheck.requiredEvidence`, read from the patch's `ageOfMinor`).
   Each route refuses the other's answers by name, and a minor's column refusal names the minor's journey field
   (`journeyField(column, type)`).
+- **The court-consideration answers are a flag, not a decision** (plan 20261217-citizen-court-consideration, Steve
+  2026-12-17; `docs/CITIZEN-SUBMIT.md`). `courtconsideration_checkboxes_1` takes codes only (the five `ReferralReason`
+  names `NonPublication`, `DomesticAbuse`, `SeparatedOrEstranged`, `DeclarantRequirementsNotMet`, `Other`, and an
+  exclusive `None`), checked in `CitizenApplicationCheck` with `courtconsideration_textarea_1` (required beside a
+  reason, 1 to 1,000 characters, line breaks once). Submit alone writes V69's `citizenConsiderations` (NULL never asked,
+  `{}` for `None`, else the reasons in that order) and `citizenConsiderationDetails`; they are readable on the case
+  detail only, never on the judicial view, and **no staff write may name them** (`OnlineCaseFields.named`, a 400 on
+  any case, both always in `readOnlyFields`). Nothing is set from them: no referral, no Gazette field, no urgency, no
+  CCD projection. An absent answer still submits with NULLs until web has shipped; requiring it then is a separate
+  follow-up.
 
 ### Citizen payment is GOV.UK Pay direct, polled (plan 20261208; `docs/CITIZEN-PAYMENT.md`)
 

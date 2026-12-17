@@ -173,7 +173,7 @@ git diff --check
   attached under the new type; it is not required; a stage on it passes the widened CHECK.
 
 ### Task 4: Docs
-- [ ] `docs/CITIZEN-ANSWER-MAPPING.md`, `docs/CITIZEN-SUBMIT.md`, `docs/CITIZEN-DOCUMENTS.md` and `CLAUDE.md`: the
+- [x] `docs/CITIZEN-ANSWER-MAPPING.md`, `docs/CITIZEN-SUBMIT.md`, `docs/CITIZEN-DOCUMENTS.md` and `CLAUDE.md`: the
   question, the two columns and what NULL, `{}` and a list mean, the fourth field and type, decision 6's "unchanged on
   purpose", and the follow-up of decision 4 (require the answer once web has shipped).
 
