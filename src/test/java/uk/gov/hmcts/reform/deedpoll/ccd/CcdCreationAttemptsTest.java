@@ -284,7 +284,8 @@ class CcdCreationAttemptsTest {
     void claimNeedsPositiveLease() {
         assertThatThrownBy(() -> attempts.claim(ATTEMPT, "worker-1", Duration.ZERO))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> attempts.claim(ATTEMPT, "worker-1", Duration.ofSeconds(-1)))
+        Duration negativeLease = Duration.ofSeconds(-1);
+        assertThatThrownBy(() -> attempts.claim(ATTEMPT, "worker-1", negativeLease))
             .isInstanceOf(IllegalArgumentException.class);
         verifyNoInteractions(repository);
     }
