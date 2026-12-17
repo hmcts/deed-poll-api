@@ -15,7 +15,6 @@ import uk.gov.hmcts.reform.deedpoll.entity.enums.Urgency;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -549,16 +548,10 @@ public final class DeedPollFields {
         if (value == null) {
             return null;
         }
-        if (value instanceof String[] array) {
-            return array;
-        }
         if (value instanceof Collection<?> values) {
             return values.stream().map(String::valueOf).toArray(String[]::new);
         }
-        if (value instanceof Object[] values) {
-            return Arrays.stream(values).map(String::valueOf).toArray(String[]::new);
-        }
-        return new String[] {String.valueOf(value)};
+        throw new IllegalArgumentException("A list of names was expected");
     }
 
     private static <E extends Enum<E>> E enumOf(Class<E> type, Object value) {

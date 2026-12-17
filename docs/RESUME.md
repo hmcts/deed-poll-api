@@ -1,5 +1,11 @@
 # Resume state — where the next session picks up
 
+**Plan 20261217-citizen-court-consideration, 2026-12-17:** on `plan/citizen-court-consideration`. V69 adds the
+read-only `citizenConsiderations` and `citizenConsiderationDetails` columns, written by submit alone, and a fourth
+evidence field for a request to the court (never required). Staff writes naming either column are a 400. Next: review
+and merge; deploy this api before web; requiring the answer is a later follow-up once web has shipped. See
+[CITIZEN-SUBMIT.md](CITIZEN-SUBMIT.md) and the [plan](plans/20261217-citizen-court-consideration.md).
+
 **Plan 20261214-citizen-minor-journey, 2026-12-14:** on `plan/citizen-minor-journey-api`. Payment start and submit now
 accept a parent's application for a minor, always as a `Minor` case. The parent is the contact on the applicant and
 representative columns. `parents` holds the names only, and the relationships and second parent go to three writable

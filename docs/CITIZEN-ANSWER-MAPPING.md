@@ -23,7 +23,7 @@ a page. The draft's `progress` is navigation state and is not read.
 **Branch-only answers.** `journeytype_radios_1` chooses the route. An answer that writes a column of the other route, or
 is one of its structured answers, is refused by name: "This answer is not part of this application". Web sends only
 on-route answers and drops an abandoned branch's before payment start, so a real applicant never sees this; it stops an
-adult's stale name or address being filed on a minor's case, and the reverse. The three upload answers are accepted on
+adult's stale name or address being filed on a minor's case, and the reverse. The four upload answers are accepted on
 either route and store nothing. With `journeytype_radios_1` missing or unknown, only that refusal is given. On the minor
 route a refusal of a case column names the minor's journey field (`minorsnewname_text_1` rather than
 `ajnewname_text_1`, `parentsdetails_address_1` rather than `applicantsaddress_address_1`). The minor's age-in-years
