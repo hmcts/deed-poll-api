@@ -4,9 +4,10 @@ import java.util.Arrays;
 import java.util.Optional;
 
 /**
- * The three journey upload pages a citizen's file can come from, and the document type each becomes on the case. This
+ * The four journey upload pages a citizen's file can come from, and the document type each becomes on the case. This
  * is the one statement of that mapping (plan 20261214-citizen-5a, decisions 2 and 9; plan
- * 20261214-citizen-minor-journey, decision 7); V67's CHECK holds the same three names.
+ * 20261214-citizen-minor-journey, decision 7; plan 20261217-citizen-court-consideration, decision 5); V69's CHECK holds
+ * the same four names.
  */
 public enum EvidenceField {
     /** "Other Supporting Document", seeded by V39. */
@@ -14,7 +15,9 @@ public enum EvidenceField {
     /** "Consent letter to lodge on behalf of an adult", seeded by V66. */
     CONSENT_LETTER("consentlettertolodgeonbehalfofanadult_multiupload_1", "6f0d2c1e-4b8a-5e37-9a51-3c2d7e8f9b40"),
     /** "Minors Consent Letter (16-17 years)", seeded by V47: the Power App's type for these letters. */
-    MINOR_CONSENT_LETTER("minorsconsentletter_multiupload_1", "84a9c547-5ea7-5413-b032-fca38c2113ba");
+    MINOR_CONSENT_LETTER("minorsconsentletter_multiupload_1", "84a9c547-5ea7-5413-b032-fca38c2113ba"),
+    /** "Evidence for a request to the court", seeded by V69. Never required. */
+    COURT_CONSIDERATION("courtconsiderationdocuments_multiupload_1", "052f5cf9-2a97-50d6-b868-26956c12dfdf");
 
     private final String wireName;
     private final String documentTypeId;

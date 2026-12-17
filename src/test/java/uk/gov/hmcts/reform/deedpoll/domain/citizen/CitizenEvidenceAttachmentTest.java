@@ -259,6 +259,30 @@ class CitizenEvidenceAttachmentTest extends AbstractPostgresContainerTest {
     }
 
     @Test
+    @DisplayName("evidence for a request to the court is attached on the case under its own type")
+    void courtConsiderationEvidenceAttachedUnderItsType() {
+        EvidenceField court = EvidenceField.COURT_CONSIDERATION;
+        // V69 seeds the type; other tests in this database clear the document types, so put it back if they did.
+        jdbc.update("""
+            INSERT INTO deedpoll_supportingdocumenttype ("id", "name", "applicableMaritalStatuses", "applicableTypes")
+            VALUES (?, 'Evidence for a request to the court', ARRAY[]::integer[], ARRAY[]::integer[])
+            ON CONFLICT DO NOTHING""", court.documentTypeId());
+        String caseId = linkedCase();
+        String stage = queued(caseId, court.documentTypeId(), court);
+        uploadAnswers();
+
+        assertThat(job.run()).isEqualTo(1);
+
+        assertThat(row(stage)).containsEntry("state", "Attached");
+        assertThat(documentState(stage)).isEqualTo("Attached");
+        assertThat(jdbc.queryForObject("""
+            SELECT t.name FROM deedpoll_supportingdocument d
+              JOIN deedpoll_ownedstage s ON s."documentId" = d.id
+              JOIN deedpoll_supportingdocumenttype t ON t.id = d."documentTypeId" WHERE s.id = ?
+            """, String.class, stage)).isEqualTo("Evidence for a request to the court");
+    }
+
+    @Test
     @DisplayName("CDAM timing out on both sends needs attention, with no third send ever")
     void twoLostUploads() {
         String caseId = linkedCase();
@@ -725,6 +749,10 @@ class CitizenEvidenceAttachmentTest extends AbstractPostgresContainerTest {
     }
 
     private String queued(String caseId, String documentTypeId) {
+        return queued(caseId, documentTypeId, EvidenceField.SUPPORTING_DOCUMENTS);
+    }
+
+    private String queued(String caseId, String documentTypeId, EvidenceField field) {
         String id = UUID.randomUUID().toString();
         stages.add(id);
         String checksum = StagedPayloads.checksum(BYTES);
@@ -737,7 +765,7 @@ class CitizenEvidenceAttachmentTest extends AbstractPostgresContainerTest {
             VALUES (?, 'DRAFT', ?, ?, ?, ?, 'application/pdf', ?, ?, CURRENT_TIMESTAMP,
                     CURRENT_TIMESTAMP + interval '90 days', 'Queued', ?, ?, ?)
             """, id, UUID.randomUUID().toString(), uid, UUID.randomUUID(), NAME, BYTES.length, checksum,
-            EvidenceField.SUPPORTING_DOCUMENTS.wireName(), caseId, documentTypeId);
+            field.wireName(), caseId, documentTypeId);
         jdbc.update("""
             INSERT INTO deedpoll_citizen_evidence (id, stage_id, case_id, next_attempt_at)
             VALUES (gen_random_uuid(), ?, ?, now() - interval '1 second')

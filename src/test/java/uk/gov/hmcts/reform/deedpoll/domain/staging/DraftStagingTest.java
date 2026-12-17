@@ -50,6 +50,7 @@ class DraftStagingTest extends AbstractPostgresContainerTest {
     private static final EvidenceField SUPPORTING = EvidenceField.SUPPORTING_DOCUMENTS;
     private static final EvidenceField CONSENT = EvidenceField.CONSENT_LETTER;
     private static final EvidenceField MINOR = EvidenceField.MINOR_CONSENT_LETTER;
+    private static final EvidenceField COURT = EvidenceField.COURT_CONSIDERATION;
     private static final int SIZE = 3;
 
     @Autowired
@@ -96,6 +97,28 @@ class DraftStagingTest extends AbstractPostgresContainerTest {
         }
         assertRefused(() -> admit(staging, draft, CONSENT), StagingRefusal.DOCUMENT_LIMIT_FIELD);
         assertThat(liveFiles(draft)).isEqualTo(StagingPolicy.DRAFT_MAX_FILES);
+    }
+
+    @Test
+    void courtConsiderationFilesCountTowardTheDraftsLimits() {
+        var staging = staging(policy(1000, 1000, 1000), 1000);
+        var draft = draft("citizen-court-files");
+        for (int i = 0; i < StagingPolicy.DRAFT_FIELD_MAX_FILES; i++) {
+            admit(staging, draft, COURT);
+        }
+        assertRefused(() -> admit(staging, draft, COURT), StagingRefusal.DOCUMENT_LIMIT_FIELD);
+        for (int i = 0; i < StagingPolicy.DRAFT_FIELD_MAX_FILES; i++) {
+            admit(staging, draft, SUPPORTING);
+        }
+        // Twenty live files across two fields: the draft is full, whichever field the next one is for.
+        assertThat(liveFiles(draft)).isEqualTo(StagingPolicy.DRAFT_MAX_FILES);
+        assertRefused(() -> admit(staging, draft, MINOR), StagingRefusal.DOCUMENT_LIMIT_DRAFT);
+
+        var bytes = staging(policy(2 * SIZE, 1000, 1000), 1000);
+        var small = draft("citizen-court-bytes");
+        admit(bytes, small, COURT);
+        admit(bytes, small, SUPPORTING);
+        assertRefused(() -> admit(bytes, small, CONSENT), StagingRefusal.DOCUMENT_LIMIT_DRAFT);
     }
 
     @Test
@@ -374,6 +397,9 @@ class DraftStagingTest extends AbstractPostgresContainerTest {
         assertThat(migration("V47__more_supporting_document_types.sql"))
             .contains(MINOR.documentTypeId()).contains("Minors Consent Letter (16-17 years)");
         assertThat(EvidenceField.of("minorsconsentletter_multiupload_1")).contains(MINOR);
+        assertThat(migration("V69__citizen_court_consideration.sql"))
+            .contains(COURT.documentTypeId()).contains("Evidence for a request to the court");
+        assertThat(EvidenceField.of("courtconsiderationdocuments_multiupload_1")).contains(COURT);
     }
 
     @Test

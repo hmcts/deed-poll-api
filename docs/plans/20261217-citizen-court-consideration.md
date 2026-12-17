@@ -168,8 +168,8 @@ git diff --check
   with NULLs; the case detail shows both fields.
 
 ### Task 3: The fourth evidence field
-- [ ] Decision 5 in `EvidenceField` and every place that names fields by hand.
-- [ ] Tests: upload, list and remove on the new field; it counts toward the draft's limits; it is queued at submit and
+- [x] Decision 5 in `EvidenceField` and every place that names fields by hand.
+- [x] Tests: upload, list and remove on the new field; it counts toward the draft's limits; it is queued at submit and
   attached under the new type; it is not required; a stage on it passes the widened CHECK.
 
 ### Task 4: Docs
