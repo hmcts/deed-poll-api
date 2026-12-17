@@ -340,8 +340,8 @@ public final class CitizenApplicationMapper {
             problems.add(CONSIDERATION_DETAILS_FIELD, REQUIRED);
             return;
         }
-        String trimmed = details.trim();
-        if (LINE_BREAK.matcher(trimmed).replaceAll("\n").length() > CONSIDERATION_DETAILS_MAX) {
+        String trimmed = LINE_BREAK.matcher(details.trim()).replaceAll("\n");
+        if (trimmed.length() > CONSIDERATION_DETAILS_MAX) {
             problems.add(CONSIDERATION_DETAILS_FIELD, "This answer must be 1,000 characters or fewer");
             return;
         }

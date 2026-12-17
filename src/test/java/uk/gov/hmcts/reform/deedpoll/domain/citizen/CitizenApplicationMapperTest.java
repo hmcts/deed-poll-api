@@ -940,7 +940,8 @@ class CitizenApplicationMapperTest {
         assertThat(atTheCap).hasSize(1001);
         DeedPollPatch patch = CitizenApplicationMapper.toPatch(considering(answers(), atTheCap, "Other"), null,
             RECEIVED);
-        assertThat(patch.get("citizenConsiderationDetails")).isEqualTo(atTheCap);
+        // Stored with the line break counted once, so the text fits a referral's notes whole.
+        assertThat(patch.get("citizenConsiderationDetails")).isEqualTo("a".repeat(499) + "\n" + "b".repeat(500));
 
         String overTheCap = "a".repeat(500) + "\r\n" + "b".repeat(500);
         assertThat(refusals(considering(answers(), overTheCap, "Other"))).containsExactly(

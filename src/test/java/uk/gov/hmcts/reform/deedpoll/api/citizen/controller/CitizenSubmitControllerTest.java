@@ -413,7 +413,7 @@ class CitizenSubmitControllerTest extends CitizenSubmitTestBase {
             assertThat(JsonPath.<List<String>>read(detail, "$.citizenConsiderations"))
                 .containsExactly("NonPublication", "Other");
             assertThat((String) JsonPath.read(detail, "$.citizenConsiderationDetails"))
-                .isEqualTo("Line one\r\nline two");
+                .isEqualTo("Line one\nline two");
             assertThat(JsonPath.<List<String>>read(detail, "$.readOnlyFields"))
                 .contains("citizenConsiderations", "citizenConsiderationDetails");
             // CASE_CREATED records them as any field's value, and nothing else is set from them.
