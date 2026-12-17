@@ -182,6 +182,20 @@ public record CaseDetailResponse(
         + "publishToLondonGazette, and informs the reviewer without excluding or reordering any case.")
     boolean publicationChangesDirected,
 
+    // --- What the citizen asked the court to consider (V69) ---
+    // Written by citizen submit alone and never by staff (OnlineCaseFields). Null and empty are different answers.
+    @ArraySchema(arraySchema = @Schema(nullable = true,
+        description = "What the applicant asked the court to consider in their online application, as the names of "
+            + "the referral reasons they ticked: null if they were never asked (a paper or staff-created case, or an "
+            + "online application submitted before the question), empty if they answered that there is nothing to "
+            + "consider. It decides nothing: no referral is raised from it. Staff cannot change it."),
+        schema = @Schema(allowableValues = {"NonPublication", "DomesticAbuse", "SeparatedOrEstranged",
+            "DeclarantRequirementsNotMet", "Other"}))
+    List<String> citizenConsiderations,
+    @Schema(nullable = true, description = "What the applicant told the court about the reasons in "
+        + "citizenConsiderations, at most 1,000 characters; null unless a reason was ticked. Staff cannot change it.")
+    String citizenConsiderationDetails,
+
     // --- Return / refund ---
     String returnReason,
     BigDecimal refundAmount,
@@ -206,9 +220,11 @@ public record CaseDetailResponse(
 
     // --- Detail only: the fields staff may not change on this case (OnlineCaseFields, ADR-0015) ---
     @ArraySchema(arraySchema = @Schema(requiredMode = Schema.RequiredMode.REQUIRED,
-        description = "The case fields staff may not change on this case: [\"feeReference\"] for an online "
-            + "application, whose Fee reference is its GOV.UK Pay payment ID, and empty otherwise. A PATCH that "
-            + "changes a listed field is refused 400 on that field; sending its current value is no change."))
+        description = "The case fields staff may not change on this case: \"feeReference\" for an online "
+            + "application, whose Fee reference is its GOV.UK Pay payment ID, then always \"citizenConsiderations\" "
+            + "and \"citizenConsiderationDetails\", the applicant's own answers. A PATCH that changes feeReference is "
+            + "refused 400 on that field, and sending its current value is no change; a create or PATCH that names "
+            + "either citizen answer at all is refused 400 on that field."))
     List<String> readOnlyFields,
 
     // --- Children, from the same read ---
@@ -315,6 +331,9 @@ public record CaseDetailResponse(
 
             record.isPublicationChangesDirected(),
 
+            strings(record.getCitizenConsiderations()),
+            record.getCitizenConsiderationDetails(),
+
             record.getReturnReason(),
             record.getRefundAmount(),
             record.getDateOfRefund(),
@@ -346,5 +365,10 @@ public record CaseDetailResponse(
      */
     private static List<Integer> integers(Integer[] values) {
         return values == null ? List.of() : Arrays.asList(values);
+    }
+
+    /** A name-list column as a JSON array, keeping null as null: never asked is not the same as nothing ticked. */
+    private static List<String> strings(String[] values) {
+        return values == null ? null : List.of(values);
     }
 }

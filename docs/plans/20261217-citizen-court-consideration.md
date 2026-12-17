@@ -153,11 +153,11 @@ git diff --check
 ## Implementation Steps
 
 ### Task 1: Migration, columns and the document type
-- [ ] The migration (decisions 3 and 5): the two columns with their CHECKs, the seeded type, the widened stage CHECK,
+- [x] The migration (decisions 3 and 5): the two columns with their CHECKs, the seeded type, the widened stage CHECK,
   and its rollback note.
-- [ ] The columns in the four places, readable only; staff create and PATCH refuse them; both always in
+- [x] The columns in the four places, readable only; staff create and PATCH refuse them; both always in
   `readOnlyFields`.
-- [ ] Tests: the CHECKs against Postgres (an unknown code, details with an empty array, details over the cap), the seed
+- [x] Tests: the CHECKs against Postgres (an unknown code, details with an empty array, details over the cap), the seed
   is idempotent and has the fixed id, `DeedPollColumnsTest`, the staff refusals, and that the judicial view is unchanged.
 
 ### Task 2: The answers, the mapping and the check

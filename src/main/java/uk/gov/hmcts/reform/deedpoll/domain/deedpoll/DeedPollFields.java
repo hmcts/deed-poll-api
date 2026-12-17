@@ -15,6 +15,7 @@ import uk.gov.hmcts.reform.deedpoll.entity.enums.Urgency;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.util.Arrays;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
@@ -58,7 +59,8 @@ public final class DeedPollFields {
     /**
      * Readable fields no query or sort may name; see {@link #queryableFields}.
      */
-    private static final Set<String> NOT_QUERYABLE = Set.of("gazettePublication", "gazetteDetails");
+    private static final Set<String> NOT_QUERYABLE = Set.of("gazettePublication", "gazetteDetails",
+        OnlineCaseFields.CITIZEN_CONSIDERATIONS, OnlineCaseFields.CITIZEN_CONSIDERATION_DETAILS);
 
     private DeedPollFields() {
     }
@@ -89,7 +91,8 @@ public final class DeedPollFields {
      *
      * <p>{@code gazettePublication} has no column to order or filter by, and {@code gazetteDetails} is a
      * working list for the sheet; the plan makes neither queryable, and the ready list stays
-     * {@code publishToLondonGazette = true}, a column.
+     * {@code publishToLondonGazette = true}, a column. The citizen's court-consideration answers are read on the
+     * detail only (plan 20261217-citizen-court-consideration, decision 3), so neither is queryable or sortable.
      */
     public static Set<String> queryableFields() {
         Set<String> queryable = new LinkedHashSet<>(READERS.keySet());
@@ -315,6 +318,12 @@ public final class DeedPollFields {
         // column and the case responses publish it. Not on a form tab, so not queryable.
         readers.put("publicationChangesDirected", DeedPoll::isPublicationChangesDirected);
 
+        // --- What the citizen asked the court to consider (V69) ---
+        // Readable, so staff see the answer and CASE_CREATED records it. Writable only so citizen submit's patch can
+        // set them: DeedPollSchemas refuses a staff body naming either (OnlineCaseFields.CITIZEN_ANSWERS).
+        readers.put(OnlineCaseFields.CITIZEN_CONSIDERATIONS, DeedPoll::getCitizenConsiderations);
+        readers.put(OnlineCaseFields.CITIZEN_CONSIDERATION_DETAILS, DeedPoll::getCitizenConsiderationDetails);
+
         // --- Return / refund ---
         readers.put("returnReason", DeedPoll::getReturnReason);
         readers.put("refundAmount", DeedPoll::getRefundAmount);
@@ -428,6 +437,12 @@ public final class DeedPollFields {
         });
         writers.put("gazetteDetails", (e, v) -> e.setGazetteDetails(intArray(v)));
 
+        // Citizen submit's alone (plan 20261217-citizen-court-consideration, decision 3): DeedPollSchemas refuses a
+        // staff body naming either, so only CitizenApplicationMapper sets them on the patch it parses.
+        writers.put(OnlineCaseFields.CITIZEN_CONSIDERATIONS, (e, v) -> e.setCitizenConsiderations(stringArray(v)));
+        writers.put(OnlineCaseFields.CITIZEN_CONSIDERATION_DETAILS,
+            (e, v) -> e.setCitizenConsiderationDetails(str(v)));
+
         // --- Return / refund ---
         writers.put("returnReason", (e, v) -> e.setReturnReason(str(v)));
         writers.put("refundAmount", (e, v) -> e.setRefundAmount(decimal(v)));
@@ -524,6 +539,26 @@ public final class DeedPollFields {
             return numbers.toArray(new Integer[0]);
         }
         return new Integer[] {integer(value)};
+    }
+
+    /**
+     * A list of names as a {@code varchar[]} column takes it. Null stays null, unlike {@link #intArray}: for the
+     * citizen's considerations null (never asked) and empty (nothing to consider) are different answers.
+     */
+    private static String[] stringArray(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof String[] array) {
+            return array;
+        }
+        if (value instanceof Collection<?> values) {
+            return values.stream().map(String::valueOf).toArray(String[]::new);
+        }
+        if (value instanceof Object[] values) {
+            return Arrays.stream(values).map(String::valueOf).toArray(String[]::new);
+        }
+        return new String[] {String.valueOf(value)};
     }
 
     private static <E extends Enum<E>> E enumOf(Class<E> type, Object value) {

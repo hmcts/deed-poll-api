@@ -67,7 +67,10 @@ class JudicialApplicationViewTest {
         "dateOfDeclaration", "dateOfApplication", "dateReceived", "awaitingFurtherDocsInfo",
         "referToMasterChoice", "masterName", "masterDirections", "masterDecision", "masterDateOfDecision",
         "dateDecisionDirectionsReceived", "referralNotes",
-        "witnesses", "caseNotes");
+        "witnesses", "caseNotes",
+        // The citizen's court-consideration answers (plan 20261217, decision 6): a Master reads them through the
+        // caseworker's referral notes, never from the case.
+        "citizenConsiderations", "citizenConsiderationDetails");
 
     /**
      * Excluded names a judicial DTO may still carry, and only as a fact about something other than the case: the
