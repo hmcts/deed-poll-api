@@ -336,11 +336,13 @@ public final class CitizenApplicationMapper {
             return;
         }
         String details = scalar(answers, CONSIDERATION_DETAILS_FIELD);
-        if (details == null || details.isBlank()) {
+        // Required is judged on what would be stored: trim() also drops control characters isBlank() keeps, and an
+        // empty stored text would fail V69's CHECK at submit after payment start had accepted it.
+        String trimmed = details == null ? "" : LINE_BREAK.matcher(details.trim()).replaceAll("\n");
+        if (trimmed.isEmpty()) {
             problems.add(CONSIDERATION_DETAILS_FIELD, REQUIRED);
             return;
         }
-        String trimmed = LINE_BREAK.matcher(details.trim()).replaceAll("\n");
         if (trimmed.length() > CONSIDERATION_DETAILS_MAX) {
             problems.add(CONSIDERATION_DETAILS_FIELD, "This answer must be 1,000 characters or fewer");
             return;

@@ -926,6 +926,7 @@ class CitizenApplicationMapperTest {
                 Map.entry(notText, new FieldError(CONSIDERATIONS, "This answer is not valid")),
                 Map.entry(considering(route, null, "DomesticAbuse"), new FieldError(DETAILS, required)),
                 Map.entry(considering(route, " \n ", "DomesticAbuse"), new FieldError(DETAILS, required)),
+                Map.entry(considering(route, "\u001B", "DomesticAbuse"), new FieldError(DETAILS, required)),
                 Map.entry(considering(route, "Text", "None"), new FieldError(DETAILS, offRoute)),
                 Map.entry(detailsAlone, new FieldError(DETAILS, offRoute)));
             cases.forEach(refused -> assertThat(refusals(refused.getKey())).as(refused.getValue().message())

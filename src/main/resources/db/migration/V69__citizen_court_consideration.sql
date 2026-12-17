@@ -40,3 +40,9 @@ ALTER TABLE deedpoll_ownedstage ADD CONSTRAINT deedpoll_ownedstage_field_check
 -- Rolling back the application below this version: the old code never writes either column or the fourth field name,
 -- so the columns, the type and the wider CHECK can stay. Hibernate validates only the columns an entity maps, so the
 -- old entity is unaffected. The old code reads the new type like any other: a caseworker may file under it.
+-- One prerequisite: the old EvidenceField does not know courtconsiderationdocuments_multiupload_1, and OwnedStaging
+-- resolves a stage's field with orElseThrow, so a citizen draft holding a Staged file on it would answer 500 on its
+-- document list and removal. Before rolling back where staging is enabled, find such stages
+-- (SELECT count(*) FROM deedpoll_ownedstage WHERE field = 'courtconsiderationdocuments_multiupload_1'
+--  AND state = 'Staged') and roll back only when there are none, or accept those drafts' document pages failing
+-- until the stages expire with their drafts. Never delete the rows by hand: they own the citizen's files.
