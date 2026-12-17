@@ -315,6 +315,37 @@ class CitizenPaymentControllerTest extends CitizenSubmitTestBase {
     }
 
     @Test
+    @DisplayName("each court-consideration answer submit would refuse is 400 at start on either route; none sent")
+    void courtConsiderationRefusals() throws Exception {
+        for (ObjectNode route : List.of(completeAnswers(), completeMinorAnswers(today().minusYears(10)))) {
+            for (ConsiderationRefusal refusal : considerationRefusals(route)) {
+                signIn("citizen-" + UUID.randomUUID());
+                UUID draft = createDraft(refusal.answers());
+
+                String body = mvc.perform(as(post(PATH + "/" + draft + "/payment")))
+                    .andExpect(status().isBadRequest()).andReturn().getResponse().getContentAsString();
+
+                assertThat(JsonPath.<List<String>>read(body, "$.errors[*].field")).as(refusal.name())
+                    .containsExactly(refusal.field());
+                assertThat(body).doesNotContain("Synthetic", "ddddddddd", "Publish");
+            }
+        }
+        PAY.verify(0, anyRequestedFor(anyUrl()));
+        assertThat(rows()).isEmpty();
+    }
+
+    @Test
+    @DisplayName("a draft answering the court-consideration question starts a payment, as one without it does")
+    void courtConsiderationAnsweredStarts() throws Exception {
+        UUID draft = createDraft(considering(completeAnswers(), "Synthetic details", "DomesticAbuse"));
+        answerCreate("pay-0000000030");
+
+        start(draft, 201);
+
+        assertThat(creates()).isEqualTo(1);
+    }
+
+    @Test
     @DisplayName("a complete minor's draft starts a payment as an adult's does")
     void minorStarts() throws Exception {
         UUID draft = createDraft(completeMinorAnswers(today().minusYears(17).minusMonths(1)));

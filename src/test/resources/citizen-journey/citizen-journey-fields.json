@@ -1,5 +1,5 @@
 {
-  "source": "hmcts/deed-poll-web libs/deed-poll-journey/src/journey/pages/*.ts at origin/master 2022503831c4a4a931a59db9931eadcde199dd30 (2026-12-07), plus legalrepresentative_text_1, legalrepresentative_email_1, legalrepresentative_address_1 and consentlettertolodgeonbehalfofanadult_multiupload_1 from deed-poll-web's plan docs/plans/20261213-representative-branches.md (not yet on web master), plus the 20 minor-route fields (parentsdetails_*, additionalparentdetails_*, minorsnewname_*, minorsoldname_*, minorsmaritalstatus_radios_1, minorsdateofbirthandstatus_date_1, minorsconsentletter_multiupload_1, onbehalfofminordeclaration_checkboxes_1) from deed-poll-web's minor journey plan, .context/deed-poll-plans/web-20261214-citizen-minor-journey.md in the workspace (not yet on web master)",
+  "source": "hmcts/deed-poll-web libs/deed-poll-journey/src/journey/pages/*.ts at origin/master 2022503831c4a4a931a59db9931eadcde199dd30 (2026-12-07), plus legalrepresentative_text_1, legalrepresentative_email_1, legalrepresentative_address_1 and consentlettertolodgeonbehalfofanadult_multiupload_1 from deed-poll-web's plan docs/plans/20261213-representative-branches.md (not yet on web master), plus the 20 minor-route fields (parentsdetails_*, additionalparentdetails_*, minorsnewname_*, minorsoldname_*, minorsmaritalstatus_radios_1, minorsdateofbirthandstatus_date_1, minorsconsentletter_multiupload_1, onbehalfofminordeclaration_checkboxes_1) from deed-poll-web's minor journey plan, .context/deed-poll-plans/web-20261214-citizen-minor-journey.md in the workspace (not yet on web master), plus courtconsideration_checkboxes_1, courtconsideration_textarea_1 and courtconsiderationdocuments_multiupload_1 from this repository's plan docs/plans/20261217-citizen-court-consideration.md, decision 1 (web's twin plan, not yet on web master)",
   "fields": [
     "journeytype_radios_1",
     "ajyourself_radios_1",
@@ -22,6 +22,9 @@
     "parentstatusatbirth_radios_1",
     "britishcitizen_radios_1",
     "ajuploadsupporting_multiupload_1",
+    "courtconsideration_checkboxes_1",
+    "courtconsideration_textarea_1",
+    "courtconsiderationdocuments_multiupload_1",
     "ajconsent_checkboxes_1",
     "submittersemailaddress_email_1",
     "contacttelephonenumber_number_1",

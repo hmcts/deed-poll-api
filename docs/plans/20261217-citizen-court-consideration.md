@@ -161,9 +161,9 @@ git diff --check
   is idempotent and has the fixed id, `DeedPollColumnsTest`, the staff refusals, and that the judicial view is unchanged.
 
 ### Task 2: The answers, the mapping and the check
-- [ ] Decisions 1, 2 and 4 in `CitizenAnswerMapping`, the mapper and `CitizenApplicationCheck`; the pinned field list
+- [x] Decisions 1, 2 and 4 in `CitizenAnswerMapping`, the mapper and `CitizenApplicationCheck`; the pinned field list
   and `docs/CITIZEN-ANSWER-MAPPING.md`.
-- [ ] Tests: each refusal on both routes, at submit and at payment start; `None` stores `{}`; reasons store in
+- [x] Tests: each refusal on both routes, at submit and at payment start; `None` stores `{}`; reasons store in
   decision 1's order; the details' line-break count at exactly 1,000 and 1,001; a draft without the answer submits
   with NULLs; the case detail shows both fields.
 

@@ -5,6 +5,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.FieldError;
 import uk.gov.hmcts.reform.deedpoll.domain.InvalidInputError;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollPatch;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollSchemas;
+import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.OnlineCaseFields;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType;
 
 import java.time.DateTimeException;
@@ -65,6 +66,19 @@ public final class CitizenApplicationMapper {
     static final String MINOR_DATE_OF_BIRTH_FIELD = "minorsdateofbirthandstatus_date_1";
     private static final List<String> SECOND_PARENT_FIELDS = List.of("additionalparentdetails_text_1",
         "additionalparentdetails_text_2", "additionalparentdetails_text_3", "additionalparentdetails_text_4");
+    static final String CONSIDERATIONS_FIELD = "courtconsideration_checkboxes_1";
+    static final String CONSIDERATION_DETAILS_FIELD = "courtconsideration_textarea_1";
+    /** The exclusive "No, there is nothing else", stored as the empty list. */
+    static final String NOTHING_TO_CONSIDER = "None";
+    /**
+     * The reasons the court may be asked to consider, in the order they are stored: each the name of the
+     * {@code ReferralReason} member it stands for (plan 20261217-citizen-court-consideration, decision 1).
+     */
+    static final List<String> CONSIDERATION_REASONS = List.of("NonPublication", "DomesticAbuse",
+        "SeparatedOrEstranged", "DeclarantRequirementsNotMet", "Other");
+    /** The referral notes cap, so the citizen's words always fit a referral's notes whole (decision 2). */
+    static final int CONSIDERATION_DETAILS_MAX = 1000;
+    private static final Pattern LINE_BREAK = Pattern.compile("\\r\\n?");
     private static final int MAJORITY = 18;
     private static final int YEAR_MIN = 1000;
     private static final Pattern DATE_PART = Pattern.compile("^\\d{1,4}$");
@@ -204,6 +218,7 @@ public final class CitizenApplicationMapper {
         email(given, EMAIL_FIELD, "applicantEmail", fields, problems);
         bounded(given, "contacttelephonenumber_number_1", "applicantTelephone", TELEPHONE_MAX, fields, problems);
         fields.put("nationalitySection", section(citizenship, problems));
+        considerations(given, citizenOnly, problems);
 
         if (problems.errors.isEmpty()) {
             fields.put("postCounter", "Online");
@@ -277,6 +292,89 @@ public final class CitizenApplicationMapper {
             fields.put("ageOfMinorMonths", age.age().getMonths());
         }
         declaration(answers, "onbehalfofminordeclaration_checkboxes_1", MINOR_DECLARATION, problems);
+    }
+
+    /**
+     * What the citizen asked the court to consider (plan 20261217-citizen-court-consideration, decisions 2 to 4), on
+     * either route. Absent, both columns stay null (never asked) and the details are refused; {@code None} alone is the
+     * empty list and refuses the details; otherwise the ticked reasons in {@link #CONSIDERATION_REASONS}'s order, with
+     * the details required. A single ticked box may arrive as one string, as the declaration's does.
+     */
+    private static void considerations(JsonNode answers, Map<String, Object> citizenOnly, Collector problems) {
+        JsonNode value = answers.get(CONSIDERATIONS_FIELD);
+        if (value == null || value.isNull()) {
+            refuseUnlessBlank(answers, CONSIDERATION_DETAILS_FIELD, problems);
+            return;
+        }
+        List<String> ticked = ticks(value);
+        if (ticked == null) {
+            problems.add(CONSIDERATIONS_FIELD, "This answer is not valid");
+            return;
+        }
+        if (ticked.isEmpty()) {
+            problems.add(CONSIDERATIONS_FIELD, REQUIRED);
+            return;
+        }
+        boolean known = ticked.stream()
+            .allMatch(tick -> NOTHING_TO_CONSIDER.equals(tick) || CONSIDERATION_REASONS.contains(tick));
+        if (!known) {
+            problems.add(CONSIDERATIONS_FIELD, NOT_A_CHOICE);
+            return;
+        }
+        if (Set.copyOf(ticked).size() != ticked.size()) {
+            problems.add(CONSIDERATIONS_FIELD, "This answer is selected more than once");
+            return;
+        }
+        if (ticked.contains(NOTHING_TO_CONSIDER)) {
+            if (ticked.size() > 1) {
+                problems.add(CONSIDERATIONS_FIELD,
+                    "'No, there is nothing else' cannot be selected with another answer");
+                return;
+            }
+            refuseUnlessBlank(answers, CONSIDERATION_DETAILS_FIELD, problems);
+            citizenOnly.put(OnlineCaseFields.CITIZEN_CONSIDERATIONS, List.of());
+            return;
+        }
+        String details = scalar(answers, CONSIDERATION_DETAILS_FIELD);
+        if (details == null || details.isBlank()) {
+            problems.add(CONSIDERATION_DETAILS_FIELD, REQUIRED);
+            return;
+        }
+        String trimmed = details.trim();
+        if (LINE_BREAK.matcher(trimmed).replaceAll("\n").length() > CONSIDERATION_DETAILS_MAX) {
+            problems.add(CONSIDERATION_DETAILS_FIELD, "This answer must be 1,000 characters or fewer");
+            return;
+        }
+        citizenOnly.put(OnlineCaseFields.CITIZEN_CONSIDERATIONS,
+            CONSIDERATION_REASONS.stream().filter(ticked::contains).toList());
+        citizenOnly.put(OnlineCaseFields.CITIZEN_CONSIDERATION_DETAILS, trimmed);
+    }
+
+    /** The ticked values, or null when the answer is neither text nor a list of text. */
+    private static List<String> ticks(JsonNode value) {
+        if (value.isTextual()) {
+            return List.of(value.asText());
+        }
+        if (!value.isArray()) {
+            return null;
+        }
+        List<String> ticked = new ArrayList<>();
+        for (JsonNode item : value) {
+            if (!item.isTextual()) {
+                return null;
+            }
+            ticked.add(item.asText());
+        }
+        return ticked;
+    }
+
+    /** Refuses an answer as off-route unless it is absent, null or blank text. */
+    private static void refuseUnlessBlank(JsonNode answers, String field, Collector problems) {
+        JsonNode value = answers.get(field);
+        boolean blank = value == null || value.isNull() || value.isTextual() && value.asText().isBlank();
+        if (!blank) {
+            problems.add(field, OFF_ROUTE);
+        }
     }
 
     /** The second person with parental responsibility's full name, when there is one; their relationship is kept. */

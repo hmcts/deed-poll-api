@@ -128,6 +128,43 @@ abstract class CitizenSubmitTestBase extends AbstractPostgresContainerTest {
         return node;
     }
 
+    static final String CONSIDERATIONS = "courtconsideration_checkboxes_1";
+    static final String CONSIDERATION_DETAILS = "courtconsideration_textarea_1";
+
+    /** These answers with the court-consideration question answered by these ticks and, if not null, these details. */
+    static ObjectNode considering(ObjectNode answers, String details, String... ticked) {
+        ObjectNode with = answers.deepCopy();
+        var list = with.putArray(CONSIDERATIONS);
+        for (String tick : ticked) {
+            list.add(tick);
+        }
+        if (details != null) {
+            with.put(CONSIDERATION_DETAILS, details);
+        }
+        return with;
+    }
+
+    /** A court-consideration answer submit and payment start both refuse, and the field the refusal names. */
+    record ConsiderationRefusal(String name, ObjectNode answers, String field) {
+    }
+
+    /** Each court-consideration refusal (plan 20261217-citizen-court-consideration, decision 2), on this route. */
+    static List<ConsiderationRefusal> considerationRefusals(ObjectNode route) {
+        ObjectNode detailsAlone = route.deepCopy();
+        detailsAlone.put(CONSIDERATION_DETAILS, "Synthetic details");
+        return List.of(
+            new ConsiderationRefusal("empty", considering(route, null), CONSIDERATIONS),
+            new ConsiderationRefusal("unknown code", considering(route, "Why", "Publish"), CONSIDERATIONS),
+            new ConsiderationRefusal("ticked twice", considering(route, "Why", "Other", "Other"), CONSIDERATIONS),
+            new ConsiderationRefusal("none with a reason", considering(route, null, "None", "Other"), CONSIDERATIONS),
+            new ConsiderationRefusal("no details", considering(route, null, "DomesticAbuse"), CONSIDERATION_DETAILS),
+            new ConsiderationRefusal("details too long", considering(route, "d".repeat(1001), "Other"),
+                CONSIDERATION_DETAILS),
+            new ConsiderationRefusal("details beside none", considering(route, "Why", "None"),
+                CONSIDERATION_DETAILS),
+            new ConsiderationRefusal("details without the question", detailsAlone, CONSIDERATION_DETAILS));
+    }
+
     /** Today in London, the day a submit made now is received. */
     static LocalDate today() {
         return LocalDate.now(ZoneId.of("Europe/London"));

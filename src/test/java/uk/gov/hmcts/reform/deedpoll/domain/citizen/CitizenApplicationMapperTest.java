@@ -814,6 +814,166 @@ class CitizenApplicationMapperTest {
             });
     }
 
+    // --- What the citizen asks the court to consider (plan 20261217-citizen-court-consideration) ---
+
+    private static final String CONSIDERATIONS = "courtconsideration_checkboxes_1";
+    private static final String DETAILS = "courtconsideration_textarea_1";
+
+    private static ObjectNode considering(ObjectNode route, String details, String... ticked) {
+        ObjectNode a = route.deepCopy();
+        var list = a.putArray(CONSIDERATIONS);
+        for (String tick : ticked) {
+            list.add(tick);
+        }
+        if (details != null) {
+            a.put(DETAILS, details);
+        }
+        return a;
+    }
+
+    private static List<ObjectNode> bothRoutes() {
+        return List.of(answers(), minorAnswers(AGED_TEN));
+    }
+
+    private static List<FieldError> refusals(JsonNode answers) {
+        try {
+            CitizenApplicationMapper.toPatch(answers, null, RECEIVED);
+        } catch (InvalidInputError refused) {
+            return refused.errors();
+        }
+        throw new AssertionError("expected a refusal");
+    }
+
+    @Test
+    void reasonsAreStoredInTheFixedOrderWithTheTrimmedDetailsOnEitherRoute() {
+        for (ObjectNode route : bothRoutes()) {
+            DeedPollPatch patch = CitizenApplicationMapper.toPatch(
+                considering(route, "  Synthetic reason text.  ", "Other", "NonPublication", "DomesticAbuse"),
+                null, RECEIVED);
+            assertThat(patch.get("citizenConsiderations"))
+                .isEqualTo(List.of("NonPublication", "DomesticAbuse", "Other"));
+            assertThat(patch.get("citizenConsiderationDetails")).isEqualTo("Synthetic reason text.");
+
+            DeedPoll entity = new DeedPoll();
+            patch.copy().coerceDates().applyTo(entity);
+            assertThat(entity.getCitizenConsiderations()).containsExactly("NonPublication", "DomesticAbuse", "Other");
+        }
+    }
+
+    @Test
+    void everyReasonCodeIsAccepted() {
+        assertThat(CitizenApplicationMapper.CONSIDERATION_REASONS).containsExactly("NonPublication", "DomesticAbuse",
+            "SeparatedOrEstranged", "DeclarantRequirementsNotMet", "Other");
+        for (String reason : CitizenApplicationMapper.CONSIDERATION_REASONS) {
+            assertThat(uk.gov.hmcts.reform.deedpoll.domain.referrals.ReferralReason.valueOf(reason)).isNotNull();
+            DeedPollPatch patch = CitizenApplicationMapper.toPatch(considering(answers(), "Why", reason), null,
+                RECEIVED);
+            assertThat(patch.get("citizenConsiderations")).as(reason).isEqualTo(List.of(reason));
+        }
+    }
+
+    @Test
+    void noneAloneStoresTheEmptyListAndNoDetails() {
+        for (ObjectNode route : bothRoutes()) {
+            DeedPollPatch patch = CitizenApplicationMapper.toPatch(considering(route, "   ", "None"), null, RECEIVED);
+            assertThat(patch.get("citizenConsiderations")).isEqualTo(List.of());
+            assertThat(patch.has("citizenConsiderationDetails")).isFalse();
+            DeedPoll entity = new DeedPoll();
+            patch.copy().coerceDates().applyTo(entity);
+            assertThat(entity.getCitizenConsiderations()).isEmpty();
+            assertThat(entity.getCitizenConsiderationDetails()).isNull();
+        }
+    }
+
+    @Test
+    void singleTickPostedAsOneStringIsOneTick() {
+        ObjectNode a = answers();
+        a.put(CONSIDERATIONS, "None");
+        assertThat(CitizenApplicationMapper.toPatch(a, null, RECEIVED).get("citizenConsiderations"))
+            .isEqualTo(List.of());
+        a.put(CONSIDERATIONS, "Other");
+        a.put(DETAILS, "Why");
+        assertThat(CitizenApplicationMapper.toPatch(a, null, RECEIVED).get("citizenConsiderations"))
+            .isEqualTo(List.of("Other"));
+    }
+
+    @Test
+    void draftWithoutTheAnswerSetsNeitherColumn() {
+        for (ObjectNode route : bothRoutes()) {
+            DeedPollPatch patch = CitizenApplicationMapper.toPatch(route, null, RECEIVED);
+            assertThat(patch.has("citizenConsiderations")).isFalse();
+            assertThat(patch.has("citizenConsiderationDetails")).isFalse();
+        }
+    }
+
+    @Test
+    void eachCourtConsiderationRefusalNamesItsFieldOnEitherRoute() {
+        String required = "This answer is required";
+        String offRoute = "This answer is not part of this application";
+        for (ObjectNode route : bothRoutes()) {
+            ObjectNode notText = route.deepCopy();
+            notText.putArray(CONSIDERATIONS).add(1);
+            ObjectNode detailsAlone = route.deepCopy();
+            detailsAlone.put(DETAILS, "Text");
+            List<Map.Entry<ObjectNode, FieldError>> cases = List.of(
+                Map.entry(considering(route, null), new FieldError(CONSIDERATIONS, required)),
+                Map.entry(considering(route, "Why", "Other", "Publish"),
+                    new FieldError(CONSIDERATIONS, "This answer is not one of the choices")),
+                Map.entry(considering(route, "Why", "Other", "Other"),
+                    new FieldError(CONSIDERATIONS, "This answer is selected more than once")),
+                Map.entry(considering(route, null, "None", "Other"), new FieldError(CONSIDERATIONS,
+                    "'No, there is nothing else' cannot be selected with another answer")),
+                Map.entry(notText, new FieldError(CONSIDERATIONS, "This answer is not valid")),
+                Map.entry(considering(route, null, "DomesticAbuse"), new FieldError(DETAILS, required)),
+                Map.entry(considering(route, " \n ", "DomesticAbuse"), new FieldError(DETAILS, required)),
+                Map.entry(considering(route, "Text", "None"), new FieldError(DETAILS, offRoute)),
+                Map.entry(detailsAlone, new FieldError(DETAILS, offRoute)));
+            cases.forEach(refused -> assertThat(refusals(refused.getKey())).as(refused.getValue().message())
+                .containsExactly(refused.getValue()));
+        }
+    }
+
+    @Test
+    void theDetailsCountALineBreakOnceUpToExactlyOneThousand() {
+        // 999 letters and one CRLF: 1,000 counted, 1,001 sent.
+        String atTheCap = "a".repeat(499) + "\r\n" + "b".repeat(500);
+        assertThat(atTheCap).hasSize(1001);
+        DeedPollPatch patch = CitizenApplicationMapper.toPatch(considering(answers(), atTheCap, "Other"), null,
+            RECEIVED);
+        assertThat(patch.get("citizenConsiderationDetails")).isEqualTo(atTheCap);
+
+        String overTheCap = "a".repeat(500) + "\r\n" + "b".repeat(500);
+        assertThat(refusals(considering(answers(), overTheCap, "Other"))).containsExactly(
+            new FieldError(DETAILS, "This answer must be 1,000 characters or fewer"));
+        // Surrounding whitespace is trimmed before it is counted.
+        assertThat(CitizenApplicationMapper.toPatch(considering(answers(), "  " + "c".repeat(1000) + "\n ", "Other"),
+            null, RECEIVED).get("citizenConsiderationDetails")).isEqualTo("c".repeat(1000));
+    }
+
+    @Test
+    void theEvidenceUploadAnswerIsAcceptedOnEitherRouteAndStoresNothing() {
+        for (ObjectNode route : bothRoutes()) {
+            ObjectNode with = considering(route, null, "None");
+            with.putArray("courtconsiderationdocuments_multiupload_1").add("file.pdf");
+            assertThat(CitizenApplicationMapper.toPatch(with, null, RECEIVED).values())
+                .isEqualTo(CitizenApplicationMapper.toPatch(considering(route, null, "None"), null, RECEIVED)
+                    .values());
+        }
+        assertThat(CitizenAnswerMapping.entries().get("courtconsiderationdocuments_multiupload_1").stored()).isFalse();
+    }
+
+    @Test
+    void noCourtConsiderationValueReachesARefusal() {
+        ObjectNode a = considering(answers(), "Secretdetails" + "z".repeat(1000), "Secretcode", "Other");
+        String all = refusals(a).stream().map(error -> error.field() + " " + error.message())
+            .reduce("", String::concat).toLowerCase(java.util.Locale.ROOT);
+        assertThat(all).doesNotContain("secret", "zzzzzzzzzz");
+        ObjectNode b = considering(answers(), "Secretdetails" + "z".repeat(1000), "Other");
+        String longOne = refusals(b).stream().map(error -> error.field() + " " + error.message())
+            .reduce("", String::concat).toLowerCase(java.util.Locale.ROOT);
+        assertThat(longOne).doesNotContain("secret", "zzzzzzzzzz");
+    }
+
     @Test
     void theMappingTableIsPinnedToTheJourneyAndTheDocument() throws IOException {
         Path fieldsFile = Path.of("src/test/resources/citizen-journey/citizen-journey-fields.json");
