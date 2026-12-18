@@ -151,7 +151,7 @@ public class RoleAssignmentClient {
     private static Map<String, ?> attributes(JsonNode assignment) {
         JsonNode attributes = assignment.get("attributes");
         if (attributes == null || !attributes.isObject()) {
-            return null;
+            return Map.of();
         }
         Map<String, String> read = new LinkedHashMap<>();
         attributes.properties().forEach(entry -> {
