@@ -8,7 +8,10 @@ import java.util.Set;
 /** Explicit application grants, independent of role ordering and IDAM role inheritance. */
 public final class RoleCapabilities {
 
-    /** The deprecated admin role keeps the Team leader's grants as they stood before management information. */
+    /**
+     * The deprecated admin role keeps the Team leader's grants as they stood before management information, and is
+     * frozen there: no later capability is granted to it.
+     */
     private static final Set<Capability> LEGACY_ADMIN = Set.of(
         Capability.OVERRIDE_PRIVACY, Capability.DELETE_NOTE, Capability.DELETE_WITNESS,
         Capability.MANAGE_SHARED_QUERIES, Capability.REPAIR_CCD, Capability.ALLOCATE_REFERRALS);
@@ -27,6 +30,7 @@ public final class RoleCapabilities {
         EnumSet<Capability> inherited = EnumSet.copyOf(LEGACY_ADMIN);
         inherited.add(Capability.VIEW_MANAGEMENT_INFORMATION);
         inherited.add(Capability.ACCESS_GAZETTE);
+        inherited.add(Capability.EDIT_GUIDANCE);
         return Set.copyOf(inherited);
     }
 

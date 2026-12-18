@@ -216,9 +216,9 @@ git diff --check
 ## Implementation Steps
 
 ### Task 1: The capability
-- [ ] Decision 4: `EDIT_GUIDANCE` in `Capability`, granted to the Team leader (so the Delivery Manager), not to
+- [x] Decision 4: `EDIT_GUIDANCE` in `Capability`, granted to the Team leader (so the Delivery Manager), not to
   `LEGACY_ADMIN`, a Master or a caseworker.
-- [ ] Tests:
+- [x] Tests:
   - `RoleCapabilitiesTest`'s per-role sets and deltas.
   - `GET /me` lists it for a Team leader and a Delivery Manager, and not for anyone else.
 

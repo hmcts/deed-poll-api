@@ -63,7 +63,7 @@ class CallerAccessOpenApiTest extends AbstractPostgresContainerTest {
             .containsExactlyElementsOf(Arrays.stream(Capability.values()).map(Enum::name).toList());
         assertThat(texts(item.path("enum")))
             .endsWith("MANAGE_PROCESS_CONFIG", "ALLOCATE_REFERRALS", "VIEW_MANAGEMENT_INFORMATION",
-                      "DELETE_APPLICATION");
+                      "DELETE_APPLICATION", "EDIT_GUIDANCE");
     }
 
     private static JsonNode resolve(JsonNode document, JsonNode schema) {

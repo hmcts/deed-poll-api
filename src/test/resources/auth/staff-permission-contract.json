@@ -14,7 +14,8 @@
         "REPAIR_CCD",
         "ACCESS_GAZETTE",
         "ALLOCATE_REFERRALS",
-        "VIEW_MANAGEMENT_INFORMATION"
+        "VIEW_MANAGEMENT_INFORMATION",
+        "EDIT_GUIDANCE"
       ],
       "judicial": false,
       "ccdReader": true,
@@ -35,7 +36,8 @@
         "MANAGE_PROCESS_CONFIG",
         "ALLOCATE_REFERRALS",
         "VIEW_MANAGEMENT_INFORMATION",
-        "DELETE_APPLICATION"
+        "DELETE_APPLICATION",
+        "EDIT_GUIDANCE"
       ],
       "judicial": false,
       "ccdReader": true,
@@ -110,7 +112,8 @@
         "REPAIR_CCD",
         "ACCESS_GAZETTE",
         "ALLOCATE_REFERRALS",
-        "VIEW_MANAGEMENT_INFORMATION"
+        "VIEW_MANAGEMENT_INFORMATION",
+        "EDIT_GUIDANCE"
       ],
       "judicial": true,
       "ccdReader": true,
@@ -132,7 +135,8 @@
         "MANAGE_PROCESS_CONFIG",
         "ALLOCATE_REFERRALS",
         "VIEW_MANAGEMENT_INFORMATION",
-        "DELETE_APPLICATION"
+        "DELETE_APPLICATION",
+        "EDIT_GUIDANCE"
       ],
       "judicial": true,
       "ccdReader": true,
@@ -170,7 +174,8 @@
         "REPAIR_CCD",
         "ACCESS_GAZETTE",
         "ALLOCATE_REFERRALS",
-        "VIEW_MANAGEMENT_INFORMATION"
+        "VIEW_MANAGEMENT_INFORMATION",
+        "EDIT_GUIDANCE"
       ],
       "judicial": false,
       "ccdReader": true,
@@ -193,7 +198,8 @@
         "MANAGE_PROCESS_CONFIG",
         "ALLOCATE_REFERRALS",
         "VIEW_MANAGEMENT_INFORMATION",
-        "DELETE_APPLICATION"
+        "DELETE_APPLICATION",
+        "EDIT_GUIDANCE"
       ],
       "judicial": false,
       "ccdReader": true,

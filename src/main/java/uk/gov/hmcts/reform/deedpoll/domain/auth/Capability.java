@@ -17,5 +17,10 @@ public enum Capability {
      * Permanently deleting an application created in error or duplicated, with a reason; Delivery Managers only
      * (plan 20261118-dm-application-deletion).
      */
-    DELETE_APPLICATION
+    DELETE_APPLICATION,
+    /**
+     * Editing the staff guidance: the library, a guide's draft, publishing it and restoring an earlier version;
+     * Team leaders and Delivery Managers (plan 20261218-guidance-editing). Reading the published guidance needs none.
+     */
+    EDIT_GUIDANCE
 }

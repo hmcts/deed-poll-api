@@ -68,7 +68,8 @@ class RoleCapabilitiesTest {
         assertThat(leader).doesNotContain(Capability.MANAGE_PROCESS_CONFIG);
         Set<Capability> legacy = RoleCapabilities.forRoles(List.of(Role.DEEDPOLL_ADMIN));
         assertThat(leader.stream().filter(capability -> !legacy.contains(capability)))
-            .containsExactlyInAnyOrder(Capability.VIEW_MANAGEMENT_INFORMATION, Capability.ACCESS_GAZETTE);
+            .containsExactlyInAnyOrder(Capability.VIEW_MANAGEMENT_INFORMATION, Capability.ACCESS_GAZETTE,
+                Capability.EDIT_GUIDANCE);
         assertThat(leader).containsAll(legacy);
         assertThat(Role.fromClaimValue("caseworker-deedpoll-admin")).contains(Role.DEEDPOLL_ADMIN);
     }
@@ -119,9 +120,27 @@ class RoleCapabilitiesTest {
         CurrentUser leader = CurrentUser.currentUser(List.of(Role.TEAM_LEADER, Role.JUDICIAL), "Lead", "subject");
         assertThatThrownBy(() -> leader.require(Capability.DELETE_APPLICATION)).isInstanceOf(ForbiddenError.class);
         // Appended, so /me's published order and every earlier capability keep their place.
-        assertThat(Capability.values()[Capability.values().length - 1]).isEqualTo(Capability.DELETE_APPLICATION);
         assertThat(Capability.DELETE_APPLICATION.ordinal())
             .isEqualTo(Capability.VIEW_MANAGEMENT_INFORMATION.ordinal() + 1);
+    }
+
+    @Test
+    void teamLeadersAndDeliveryManagersEditTheGuidanceAndNobodyElseDoes() {
+        for (Role role : Role.values()) {
+            assertThat(RoleCapabilities.forRoles(List.of(role)).contains(Capability.EDIT_GUIDANCE))
+                .as(role.name())
+                .isEqualTo(role == Role.TEAM_LEADER || role == Role.DELIVERY_MANAGER);
+        }
+        // The legacy admin's set is frozen, and a Master or a caseworker never edits, even together.
+        assertThat(RoleCapabilities.forRoles(List.of(Role.DEEDPOLL_ADMIN, Role.CASEWORKER, Role.JUDICIAL)))
+            .doesNotContain(Capability.EDIT_GUIDANCE);
+        CurrentUser master = CurrentUser.currentUser(List.of(Role.JUDICIAL, Role.CASEWORKER), "Master", "subject");
+        assertThatThrownBy(() -> master.require(Capability.EDIT_GUIDANCE)).isInstanceOf(ForbiddenError.class);
+        CurrentUser leader = CurrentUser.currentUser(List.of(Role.TEAM_LEADER), "Lead", "subject");
+        assertThatCode(() -> leader.require(Capability.EDIT_GUIDANCE)).doesNotThrowAnyException();
+        // Appended after DELETE_APPLICATION, so /me's published order and every earlier capability keep their place.
+        assertThat(Capability.values()[Capability.values().length - 1]).isEqualTo(Capability.EDIT_GUIDANCE);
+        assertThat(Capability.EDIT_GUIDANCE.ordinal()).isEqualTo(Capability.DELETE_APPLICATION.ordinal() + 1);
     }
 
     @Test
