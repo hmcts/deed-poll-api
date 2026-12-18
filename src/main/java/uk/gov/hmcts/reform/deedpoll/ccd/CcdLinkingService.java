@@ -134,9 +134,9 @@ public class CcdLinkingService {
      * attempt, one binding per record.
      */
     public Result link(String deedPollId) {
-        Optional<CcdCaseProjection> record = deedPolls.findCcdCaseProjectionById(deedPollId);
+        Optional<CcdCaseProjection> caseProjection = deedPolls.findCcdCaseProjectionById(deedPollId);
         // A record a deletion request names reads as gone (the deletion fence); the claim asks again under its lock.
-        if (record.isEmpty() || deletionRequests.hasRequest(deedPollId)) {
+        if (caseProjection.isEmpty() || deletionRequests.hasRequest(deedPollId)) {
             return Result.NO_SUCH_RECORD;
         }
         Optional<CcdCreationAttempt> live = attempts.live(deedPollId);
@@ -153,7 +153,7 @@ public class CcdLinkingService {
         return switch (attempt.getStatus()) {
             // Not due: released after a refusal, and waiting out retry-after. The claim would refuse it too.
             case Pending -> CcdLinkingRule.isDue(attempt.getNotBefore(), AuditClock.now())
-                ? claimAndCreate(attempt, record.get())
+                ? claimAndCreate(attempt, caseProjection.get())
                 : Result.RETRY_LATER;
             case Claimed -> leaseExpired(attempt) ? takeFromExpiredClaim(attempt) : Result.IN_PROGRESS;
             case AwaitingConfirmation -> reconcile(attempt);
@@ -213,7 +213,7 @@ public class CcdLinkingService {
         }
     }
 
-    private Result claimAndCreate(CcdCreationAttempt pending, CcdCaseProjection record) {
+    private Result claimAndCreate(CcdCreationAttempt pending, CcdCaseProjection caseProjection) {
         // Unique to this claim, so it alone identifies it: the try count does not, because an admin's retry from
         // scratch resets it, and the worker's name does not, because every thread in a pod shares it.
         String claimant = claimant(linking.worker());
@@ -248,7 +248,7 @@ public class CcdLinkingService {
         }
         CaseDetails created;
         try {
-            created = ccd.submitCaseCreation(user, service, identifiers.caseTypeId(), content(record, start));
+            created = ccd.submitCaseCreation(user, service, identifiers.caseTypeId(), content(caseProjection, start));
         } catch (RuntimeException failure) {
             return switch (CcdLinkingRule.classify(failure)) {
                 case REFUSED -> afterRefusal(pending, claimant, tries, failure);
@@ -257,8 +257,9 @@ public class CcdLinkingService {
             };
         }
 
-        Optional<String> binding = deedPolls.findCcdCaseReference(record.deedPollId());
-        return switch (CcdLinkingRule.confirm(record.deedPollId(), identifiers.caseTypeId(), binding, seen(created))) {
+        Optional<String> binding = deedPolls.findCcdCaseReference(caseProjection.deedPollId());
+        return switch (CcdLinkingRule.confirm(
+            caseProjection.deedPollId(), identifiers.caseTypeId(), binding, seen(created))) {
             case CONFIRMED -> claimMoved(pending, claimant, tries, Linked, null, Result.LINKED);
             case NOT_BOUND -> claimMoved(pending, claimant, tries, NeedsRepair,
                 "CCD reported a case created, but no reference is bound to the record", Result.NEEDS_REPAIR);
@@ -444,11 +445,11 @@ public class CcdLinkingService {
         return claimed.getLeaseExpiresAt() == null || claimed.getLeaseExpiresAt().isBefore(AuditClock.now());
     }
 
-    private static CaseDataContent content(CcdCaseProjection record, StartEventResponse start) {
+    private static CaseDataContent content(CcdCaseProjection caseProjection, StartEventResponse start) {
         // A LinkedHashMap, not Map.of: a record without a display reference is CCD's to refuse as a mandatory field.
         Map<String, Object> data = new LinkedHashMap<>();
-        data.put("deedPollId", record.deedPollId());
-        data.put("deedPollReference", record.displayReference());
+        data.put("deedPollId", caseProjection.deedPollId());
+        data.put("deedPollReference", caseProjection.displayReference());
         return CaseDataContent.builder()
             .event(Event.builder().id(DeedPollCaseType.LINK_DEED_POLL).summary(EVENT_SUMMARY).build())
             .eventToken(start.getToken())

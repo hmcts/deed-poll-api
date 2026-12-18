@@ -160,16 +160,16 @@ class CcdPersistenceSubmissionTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("binds a claimed attempt's record once: the reference, one case row, one event, and the view")
     void bindsAClaimedAttempt() throws Exception {
-        String record = record(CcdCreationAttemptStatus.Claimed);
+        String caseId = createCaseWithAttempt(CcdCreationAttemptStatus.Claimed);
         long reference = REFERENCES.incrementAndGet();
 
-        submit(reference, record, UUID.randomUUID())
+        submit(reference, caseId, UUID.randomUUID())
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.errors").isEmpty())
-            .andExpect(jsonPath("$.case_details.case_data.deedPollId").value(record))
-            .andExpect(jsonPath("$.case_details.case_data.deedPollReference").value(displayOf(record)));
+            .andExpect(jsonPath("$.case_details.case_data.deedPollId").value(caseId))
+            .andExpect(jsonPath("$.case_details.case_data.deedPollReference").value(displayOf(caseId)));
 
-        assertThat(boundReference(record)).isEqualTo(String.valueOf(reference));
+        assertThat(boundReference(caseId)).isEqualTo(String.valueOf(reference));
         assertThat(caseRows(reference)).isOne();
         assertThat(events(reference)).isOne();
         assertThat(jdbc.queryForObject("""
@@ -184,81 +184,81 @@ class CcdPersistenceSubmissionTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("binds an attempt awaiting confirmation, which is a submission already expected")
     void bindsAnAttemptAwaitingConfirmation() throws Exception {
-        String record = record(CcdCreationAttemptStatus.AwaitingConfirmation);
+        String caseId = createCaseWithAttempt(CcdCreationAttemptStatus.AwaitingConfirmation);
         long reference = REFERENCES.incrementAndGet();
 
-        submit(reference, record, UUID.randomUUID())
+        submit(reference, caseId, UUID.randomUUID())
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.errors").isEmpty());
 
-        assertThat(boundReference(record)).isEqualTo(String.valueOf(reference));
+        assertThat(boundReference(caseId)).isEqualTo(String.valueOf(reference));
     }
 
     @Test
     @DisplayName("a repeat with the same Idempotency-Key replays without running the handler; a new key is a no-op")
     void repeatsBindOnce() throws Exception {
-        String record = record(CcdCreationAttemptStatus.Claimed);
+        String caseId = createCaseWithAttempt(CcdCreationAttemptStatus.Claimed);
         long reference = REFERENCES.incrementAndGet();
         UUID key = UUID.randomUUID();
 
-        submit(reference, record, key).andExpect(status().isOk());
-        submit(reference, record, key)
+        submit(reference, caseId, key).andExpect(status().isOk());
+        submit(reference, caseId, key)
             .andExpect(status().isOk())
-            .andExpect(jsonPath("$.case_details.case_data.deedPollId").value(record));
+            .andExpect(jsonPath("$.case_details.case_data.deedPollId").value(caseId));
         assertThat(events(reference)).isOne();
         verify(spied(), times(1)).submit(any());
 
         // A second journey for the same case: the rule's ALREADY_BOUND, so another event and still one binding.
-        submit(reference, record, UUID.randomUUID())
+        submit(reference, caseId, UUID.randomUUID())
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.errors").isEmpty());
         assertThat(events(reference)).isEqualTo(2);
-        assertThat(boundReference(record)).isEqualTo(String.valueOf(reference));
+        assertThat(boundReference(caseId)).isEqualTo(String.valueOf(reference));
         verify(spied(), times(2)).submit(any());
     }
 
     @Test
     @DisplayName("a replay answers what was stored, even after the record has changed; a read answers the record")
     void replayAnswersTheStoredSnapshot() throws Exception {
-        String record = record(CcdCreationAttemptStatus.Claimed);
-        String before = displayOf(record);
+        String caseId = createCaseWithAttempt(CcdCreationAttemptStatus.Claimed);
+        String before = displayOf(caseId);
         long reference = REFERENCES.incrementAndGet();
         UUID key = UUID.randomUUID();
-        submit(reference, record, key).andExpect(status().isOk());
+        submit(reference, caseId, key).andExpect(status().isOk());
 
-        jdbc.update("UPDATE deedpoll_deedpoll SET \"displayReference\" = 'KBDP2026-CHANGED' WHERE id = ?", record);
+        jdbc.update("UPDATE deedpoll_deedpoll SET \"displayReference\" = 'KBDP2026-CHANGED' WHERE id = ?", caseId);
 
-        submit(reference, record, key)
+        submit(reference, caseId, key)
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.case_details.case_data.deedPollReference").value(before));
         mockMvc.perform(get("/ccd-persistence/cases").param("case-refs", String.valueOf(reference))
                 .headers(headers()))
             .andExpect(status().isOk())
             .andExpect(jsonPath("$[0].case_details.case_data.deedPollReference").value("KBDP2026-CHANGED"))
-            .andExpect(jsonPath("$[0].case_details.case_data.deedPollId").value(record));
+            .andExpect(jsonPath("$[0].case_details.case_data.deedPollId").value(caseId));
     }
 
     @Test
     @DisplayName("refuses a second reference for a linked record, and writes nothing for it")
     void refusesAConflictingReference() throws Exception {
-        String record = record(CcdCreationAttemptStatus.Claimed);
+        String caseId = createCaseWithAttempt(CcdCreationAttemptStatus.Claimed);
         long first = REFERENCES.incrementAndGet();
         long second = REFERENCES.incrementAndGet();
-        submit(first, record, UUID.randomUUID()).andExpect(status().isOk());
+        submit(first, caseId, UUID.randomUUID()).andExpect(status().isOk());
 
-        submit(second, record, UUID.randomUUID())
+        submit(second, caseId, UUID.randomUUID())
             .andExpect(status().isOk())
             .andExpect(jsonPath("$.errors[0]").value(Outcome.RECORD_LINKED_ELSEWHERE.refusal()));
 
-        assertThat(boundReference(record)).isEqualTo(String.valueOf(first));
+        assertThat(boundReference(caseId)).isEqualTo(String.valueOf(first));
         assertThat(caseRows(second)).isZero();
     }
 
     @Test
     @DisplayName("refuses a reference another record already holds, and leaves both as they were")
     void refusesATakenReference() throws Exception {
-        String holder = record(CcdCreationAttemptStatus.Claimed);
-        String other = record(CcdCreationAttemptStatus.Claimed);
+        String holder = createCaseWithAttempt(CcdCreationAttemptStatus.Claimed);
+        String other = createCaseWithAttempt(CcdCreationAttemptStatus.Claimed);
         long reference = REFERENCES.incrementAndGet();
         submit(reference, holder, UUID.randomUUID()).andExpect(status().isOk());
 
@@ -286,46 +286,46 @@ class CcdPersistenceSubmissionTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("refuses a real record nothing has claimed: a UUID in a payload is not permission to bind a case")
     void refusesAnUnclaimedRecord() throws Exception {
-        String pending = record(CcdCreationAttemptStatus.Pending);
+        String pending = createCaseWithAttempt(CcdCreationAttemptStatus.Pending);
         String withoutAttempt = deedPolls.save(new DeedPoll()).getId();
-        String repair = record(CcdCreationAttemptStatus.NeedsRepair);
+        String repair = createCaseWithAttempt(CcdCreationAttemptStatus.NeedsRepair);
 
-        for (String record : List.of(pending, withoutAttempt, repair)) {
+        for (String caseId : List.of(pending, withoutAttempt, repair)) {
             long reference = REFERENCES.incrementAndGet();
-            submit(reference, record, UUID.randomUUID())
+            submit(reference, caseId, UUID.randomUUID())
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.errors[0]").value(Outcome.NO_ATTEMPT_IN_PROGRESS.refusal()));
-            assertThat(boundReference(record)).isNull();
+            assertThat(boundReference(caseId)).isNull();
             assertThat(caseRows(reference)).isZero();
         }
     }
 
     @Test
     @DisplayName("a handler that throws after binding rolls the bind back with the SDK's writes")
-    void throwAfterBindingRollsBackTogether() throws Exception {
-        String record = record(CcdCreationAttemptStatus.Claimed);
+    void throwAfterBindingRollsBackTogether() {
+        String caseId = createCaseWithAttempt(CcdCreationAttemptStatus.Claimed);
         long reference = REFERENCES.incrementAndGet();
         List<String> seenInsideTheTransaction = new ArrayList<>();
         doAnswer(invocation -> {
             SubmitResponse<?> response = (SubmitResponse<?>) invocation.callRealMethod();
             assertThat(response.getErrors()).isNullOrEmpty();
             // The JdbcTemplate joins the SDK's transaction, so this is the bind as that transaction sees it.
-            seenInsideTheTransaction.add(boundReference(record));
+            seenInsideTheTransaction.add(boundReference(caseId));
             throw new IllegalStateException("thrown after binding");
         }).when(spied()).submit(any());
 
-        assertThatThrownBy(() -> submit(reference, record, UUID.randomUUID()))
+        assertThatThrownBy(() -> submit(reference, caseId, UUID.randomUUID()))
             .hasRootCauseMessage("thrown after binding");
 
         assertThat(seenInsideTheTransaction).containsExactly(String.valueOf(reference));
-        assertThat(boundReference(record)).isNull();
+        assertThat(boundReference(caseId)).isNull();
         assertThat(caseRows(reference)).isZero();
     }
 
     @Test
     @DisplayName("an SDK write that fails after the bind and the case row rolls all three back together")
     void failingSdkWriteRollsBackTheBind() throws Exception {
-        String record = record(CcdCreationAttemptStatus.Claimed);
+        String caseId = createCaseWithAttempt(CcdCreationAttemptStatus.Claimed);
         long reference = REFERENCES.incrementAndGet();
         jdbc.execute("""
             CREATE FUNCTION refuse_case_event_for_test() RETURNS trigger LANGUAGE plpgsql AS $$
@@ -338,16 +338,16 @@ class CcdPersistenceSubmissionTest extends AbstractPostgresContainerTest {
               FOR EACH ROW EXECUTE FUNCTION refuse_case_event_for_test()
             """);
         try {
-            assertThatThrownBy(() -> submit(reference, record, UUID.randomUUID()))
+            assertThatThrownBy(() -> submit(reference, caseId, UUID.randomUUID()))
                 .hasStackTraceContaining("case_event refused by the test");
         } finally {
             jdbc.execute("DROP TRIGGER refuse_case_event ON ccd.case_event");
             jdbc.execute("DROP FUNCTION refuse_case_event_for_test()");
         }
 
-        assertThat(boundReference(record)).isNull();
+        assertThat(boundReference(caseId)).isNull();
         assertThat(caseRows(reference)).isZero();
-        assertThat(attempts.live(record)).map(CcdCreationAttempt::getStatus).contains(CcdCreationAttemptStatus.Claimed);
+        assertThat(attempts.live(caseId)).map(CcdCreationAttempt::getStatus).contains(CcdCreationAttemptStatus.Claimed);
     }
 
     /**
@@ -361,7 +361,7 @@ class CcdPersistenceSubmissionTest extends AbstractPostgresContainerTest {
     /**
      * A record with a display reference and a live attempt in {@code status}.
      */
-    private String record(CcdCreationAttemptStatus status) {
+    private String createCaseWithAttempt(CcdCreationAttemptStatus status) {
         String id = deedPolls.save(new DeedPoll()).getId();
         jdbc.update("UPDATE deedpoll_deedpoll SET \"displayReference\" = ? WHERE id = ?",
             "KBDP2026-%06d".formatted(DISPLAY_SERIALS.getAndIncrement()), id);
@@ -376,6 +376,7 @@ class CcdPersistenceSubmissionTest extends AbstractPostgresContainerTest {
                 assertThat(attempts.move(attempt.getId(), CcdCreationAttemptStatus.Claimed, status, "no answer"))
                     .isTrue();
             default -> {
+                // Opening or claiming the attempt above supplies the fixture state.
             }
         }
         return id;
@@ -424,14 +425,14 @@ class CcdPersistenceSubmissionTest extends AbstractPostgresContainerTest {
         return headers;
     }
 
-    private String displayOf(String record) {
+    private String displayOf(String caseId) {
         return jdbc.queryForObject("SELECT \"displayReference\" FROM deedpoll_deedpoll WHERE id = ?", String.class,
-            record);
+            caseId);
     }
 
-    private String boundReference(String record) {
+    private String boundReference(String caseId) {
         return jdbc.queryForObject("SELECT \"ccdCaseReference\" FROM deedpoll_deedpoll WHERE id = ?", String.class,
-            record);
+            caseId);
     }
 
     private Integer caseRows(long reference) {
