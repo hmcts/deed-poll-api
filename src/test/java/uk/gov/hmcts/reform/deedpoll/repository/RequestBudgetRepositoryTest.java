@@ -102,7 +102,8 @@ class RequestBudgetRepositoryTest extends AbstractPostgresContainerTest {
     @DisplayName("a window shorter than a millisecond is refused rather than dividing by zero")
     void refusesAnEmptyWindow() {
         // @Repository's exception translation wraps the IllegalArgumentException; the cause is the refusal.
-        assertThatThrownBy(() -> budgets.spend(subject(), "search", NOON, Duration.ZERO))
+        String caller = subject();
+        assertThatThrownBy(() -> budgets.spend(caller, "search", NOON, Duration.ZERO))
             .isInstanceOf(InvalidDataAccessApiUsageException.class)
             .hasCauseInstanceOf(IllegalArgumentException.class);
     }
