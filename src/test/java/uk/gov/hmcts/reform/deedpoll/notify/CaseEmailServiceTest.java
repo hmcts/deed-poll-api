@@ -45,6 +45,7 @@ import uk.gov.service.notify.NotificationClient;
 import uk.gov.service.notify.NotificationClientException;
 import uk.gov.service.notify.TemplatePreview;
 
+import java.lang.reflect.RecordComponent;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -603,7 +604,7 @@ class CaseEmailServiceTest {
             @DisplayName("the history model cannot expose raw personalisation")
             void doesNotExposeRawPersonalisation() {
                 assertThat(CaseCorrespondence.class.getRecordComponents())
-                    .extracting(component -> component.getName())
+                    .extracting(RecordComponent::getName)
                     .doesNotContain("personalisation");
             }
 
@@ -1839,19 +1840,6 @@ class CaseEmailServiceTest {
     }
 
     /**
-     * What a zero-row enqueue is resolved to, which since V19 has three answers rather than two.
-     *
-     * <p><strong>Container-free deliberately, and this is where these rules have to live.</strong> The two unique
-     * indexes are proved against real Postgres in {@code NotificationRepositoryTest}; what is asserted here is the
-     * <em>order</em> the service reads them in and the answer it gives for each, which is the part CI runs. A
-     * resolution that asked the exclusion group first would report "the rejection email was already requested" to a
-     * caseworker who had merely retried their own POST, and no database test would notice.
-     *
-     * <p>The chase is the fixture for most of it because its personalisation is all strings, so an expected map can
-     * be written out rather than captured -- and because a case-driven template is the one whose rows cannot collide
-     * on the referral key at all, which is what makes the third answer reachable.
-     */
-    /**
      * The two forms-for-completion emails: which case is offered which, and what a send of one does.
      *
      * <p><strong>Its own group because its rules are its own.</strong> These are the only templates routed by the
@@ -2263,6 +2251,19 @@ class CaseEmailServiceTest {
         }
     }
 
+    /**
+     * What a zero-row enqueue is resolved to, which since V19 has three answers rather than two.
+     *
+     * <p><strong>Container-free deliberately, and this is where these rules have to live.</strong> The two unique
+     * indexes are proved against real Postgres in {@code NotificationRepositoryTest}; what is asserted here is the
+     * <em>order</em> the service reads them in and the answer it gives for each, which is the part CI runs. A
+     * resolution that asked the exclusion group first would report "the rejection email was already requested" to a
+     * caseworker who had merely retried their own POST, and no database test would notice.
+     *
+     * <p>The chase is the fixture for most of it because its personalisation is all strings, so an expected map can
+     * be written out rather than captured -- and because a case-driven template is the one whose rows cannot collide
+     * on the referral key at all, which is what makes the third answer reachable.
+     */
     @Nested
     @DisplayName("resolving a refused insert")
     class ResolvingARefusedInsert {

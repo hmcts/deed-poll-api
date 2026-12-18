@@ -1499,12 +1499,12 @@ class CaseworkerEmailControllerTest extends AbstractPostgresContainerTest {
                 .containsEntry("confirm_email_before_download", true)
                 .containsEntry("retention_period", StubNotify.RETENTION_WEEKS + " weeks")
                 .containsKey("file");
-            // The Gazette flag reaches Notify as a boolean, because the template's conditional tests it.
-            assertThat(sent).containsEntry(FormsForCompletionPersonalisation.PUBLISH_TO_LONDON_GAZETTE, true);
-            // The applicant's FORMER names, deliberately: the new name is not theirs until the deed is sealed.
-            assertThat(sent).containsEntry(FormsForCompletionPersonalisation.OLD_FORENAME, "Alex");
-            // The caseworker's notes, under the key the Notify template has to place as ((additional_notes)).
-            assertThat(sent).containsEntry(EmailSlot.ADDITIONAL_NOTES.placeholder(), "Please sign in black ink.");
+            // Notify's conditions use a boolean. The former name still applies while the deed is unsealed.
+            // The additional_notes key is the placeholder used by the template.
+            assertThat(sent).containsAllEntriesOf(Map.of(
+                FormsForCompletionPersonalisation.PUBLISH_TO_LONDON_GAZETTE, true,
+                FormsForCompletionPersonalisation.OLD_FORENAME, "Alex",
+                EmailSlot.ADDITIONAL_NOTES.placeholder(), "Please sign in black ink."));
 
             // 5. And the stored row is untouched by the send: still the document id, never the upload token.
             assertThat(notifications.findAll().getFirst().getPersonalisation())
