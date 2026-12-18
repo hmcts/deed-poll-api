@@ -2,6 +2,7 @@ package uk.gov.hmcts.reform.deedpoll.domain.gazette;
 
 import uk.gov.hmcts.reform.deedpoll.domain.ConflictError;
 
+import java.io.Serializable;
 import java.util.List;
 
 /** Fixed categories for a refused admission; never provider messages or applicant field values. */
@@ -39,6 +40,6 @@ public class GazetteRefusal extends ConflictError {
         NOT_FOUND, NOT_READY, TYPE_UNSUPPORTED, REFERENCE_MISSING, DATA_CHANGED, RESERVED
     }
 
-    public record MemberConflict(String caseId, Reason reason) {
+    public record MemberConflict(String caseId, Reason reason) implements Serializable {
     }
 }
