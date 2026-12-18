@@ -10,6 +10,7 @@ package uk.gov.hmcts.reform.deedpoll.entity.enums;
  * option-set integer commented beside it, and those integers are what the Dataverse exports
  * hold and what a future re-import would expect.
  */
+@SuppressWarnings("java:S115") // These names are stored in PostgreSQL and used by the case API.
 public enum Privacy {
     Normal, // 1
     Private // 2
