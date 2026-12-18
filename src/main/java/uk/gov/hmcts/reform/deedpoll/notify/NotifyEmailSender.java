@@ -120,8 +120,8 @@ public class NotifyEmailSender implements NotificationSender {
         // Before anything is sent, so a document this service cannot produce is a failed row rather than an email
         // that arrives with its deed missing. The frozen row is unchanged by this: what comes back is a copy.
         ResolvedDocuments documents = uploads.resolve(notification, template);
-        if (documents instanceof ResolvedDocuments.Refused refused) {
-            return new PreparedNotification.Refused(refused.outcome());
+        if (documents instanceof ResolvedDocuments.Refused(var outcome)) {
+            return new PreparedNotification.Refused(outcome);
         }
 
         String templateId = template.templateId(properties);
