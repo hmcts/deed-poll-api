@@ -87,6 +87,8 @@ public class AuditTrail {
         write(entry, List.of());
     }
 
+    // Log the redacted audit event and propagate the original failure for transaction rollback.
+    @SuppressWarnings("java:S2139")
     private void write(AuditEntry entry, List<AuditValue> values) {
         if (!entry.actor().identified()) {
             throw new IllegalStateException(entry.action() + " was initiated by a user with no subject");

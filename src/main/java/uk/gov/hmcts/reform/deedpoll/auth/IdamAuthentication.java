@@ -22,6 +22,7 @@ import java.util.stream.Stream;
  * filter chain, {@code @PreAuthorize} -- can see them. Two representations of one fact, both derived from
  * the same reduction rather than from each other.
  */
+@SuppressWarnings("java:S2160") // The superclass compares the credentials and principal through our getters.
 public class IdamAuthentication extends AbstractAuthenticationToken {
 
     private static final long serialVersionUID = 1L;
