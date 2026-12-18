@@ -233,9 +233,9 @@ git diff --check
   - Re-running the seed inserts nothing.
 
 ### Task 3: The content rules
-- [ ] A domain class (in `domain/guidance/`) that parses and validates a keyed body into a guide's content:
+- [x] A domain class (in `domain/guidance/`) that parses and validates a keyed body into a guide's content:
   decisions 2, 6 and 7, with the limit constants. Also the equality used by decision 5's "same as published".
-- [ ] Tests:
+- [x] Tests:
   - Every block kind accepted.
   - Each limit at and over its bound.
   - Each text rule on every kind of path.
