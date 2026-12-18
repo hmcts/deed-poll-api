@@ -480,7 +480,8 @@ class MasterEmailDeliveryTest extends AbstractPostgresContainerTest {
         MasterEmailSender sender = mock(MasterEmailSender.class);
         MasterEmailDelivery inside = new MasterEmailDelivery(transactions, sender);
 
-        assertThatThrownBy(() -> new TransactionTemplate(manager).executeWithoutResult(status -> inside.drain()))
+        var transaction = new TransactionTemplate(manager);
+        assertThatThrownBy(() -> transaction.executeWithoutResult(status -> inside.drain()))
             .isInstanceOf(IllegalStateException.class);
         assertThat(stored(row)).containsEntry("state", "Pending").containsEntry("attempts", 0);
         verifyNoInteractions(sender);
