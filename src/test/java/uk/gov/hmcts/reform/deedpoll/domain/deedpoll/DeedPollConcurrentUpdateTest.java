@@ -6,9 +6,11 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import uk.gov.hmcts.reform.deedpoll.config.AbstractPostgresContainerTest;
+import uk.gov.hmcts.reform.deedpoll.config.PostgresLockWait;
 import uk.gov.hmcts.reform.deedpoll.entity.DeedPoll;
 import uk.gov.hmcts.reform.deedpoll.entity.DeedPollWitness;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollState;
@@ -20,6 +22,7 @@ import uk.gov.hmcts.reform.deedpoll.repository.ReferenceCounterRepository;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -59,8 +62,8 @@ class DeedPollConcurrentUpdateTest extends AbstractPostgresContainerTest {
 
     private static final int TIMEOUT_SECONDS = 60;
 
-    /** How long the first transaction stays open after the second has said it is on its way to the row. */
-    private static final long OVERLAP_MILLIS = 500;
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Autowired
     private DeedPollService deedPollService;
@@ -154,70 +157,32 @@ class DeedPollConcurrentUpdateTest extends AbstractPostgresContainerTest {
     }
 
     /**
-     * Applies two patches to one case from two threads, on the schedule that loses a write: both transactions
-     * read before either commits, and the second commits last.
-     *
-     * <p>The first applies its patch, waits to be told the second is on its way, then holds its transaction
-     * open for {@code OVERLAP_MILLIS} before committing. The second waits for that signal, so it never starts
-     * before the first has read and mutated, and then holds on for twice as long, so it always commits after
-     * the first. Nothing is written to the row until each commits -- {@code save} on an already-managed entity
-     * does not flush -- so with no lock the second reads the pre-patch row, commits last, and its full-row
-     * {@code UPDATE} is the one that survives, with the first's edit missing from it and its own {@code state}
-     * derived without it. With the lock the second cannot read until the first has committed, and there is
-     * nothing stale for it to write back.
-     *
-     * <p>Waiting on a signal rather than sleeping blind is what keeps that order on a slow machine. The sleeps
-     * cover only what no signal can report: the gap between "about to read" and "at the row", where the
-     * statement that arrives is the one that blocks.
+     * Holds the first write's transaction open until PostgreSQL reports the second is waiting for it.
+     * The second then reads and applies its patch to the committed row.
      */
     private void applyConcurrently(String caseId, DeedPollPatch first, DeedPollPatch second) throws Exception {
-        CountDownLatch firstApplied = new CountDownLatch(1);
-        CountDownLatch secondStarting = new CountDownLatch(1);
+        CompletableFuture<Integer> firstBackend = new CompletableFuture<>();
+        CountDownLatch releaseFirst = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
-            Future<?> firstWrite = pool.submit(() -> new TransactionTemplate(transactionManager).execute(status -> {
-                deedPollService.updateDeedPoll(caseId, first);
-                firstApplied.countDown();
-                await(secondStarting);
-                sleep(OVERLAP_MILLIS);
-                return null;
-            }));
+            Future<?> firstWrite = pool.submit(() -> new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> {
+                    deedPollService.updateDeedPoll(caseId, first);
+                    firstBackend.complete(PostgresLockWait.backendPid(jdbc));
+                    PostgresLockWait.awaitRelease(releaseFirst);
+                }));
 
-            Future<?> secondWrite = pool.submit(() -> {
-                await(firstApplied);
-                secondStarting.countDown();
-                return new TransactionTemplate(transactionManager).execute(status -> {
-                    deedPollService.updateDeedPoll(caseId, second);
-                    sleep(2 * OVERLAP_MILLIS);
-                    return null;
-                });
-            });
+            int blockerPid = firstBackend.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            final Future<?> secondWrite = pool.submit(() -> new TransactionTemplate(transactionManager)
+                .executeWithoutResult(status -> deedPollService.updateDeedPoll(caseId, second)));
 
-            // Surfaces either worker's exception here rather than as an assertion on an unexplained row.
+            PostgresLockWait.awaitBlockedBy(jdbc, blockerPid);
+            releaseFirst.countDown();
             firstWrite.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
             secondWrite.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
         } finally {
+            releaseFirst.countDown();
             pool.shutdownNow();
-        }
-    }
-
-    private static void await(CountDownLatch latch) {
-        try {
-            if (!latch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                throw new IllegalStateException("the other write never got as far as signalling");
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        }
-    }
-
-    private static void sleep(long millis) {
-        try {
-            Thread.sleep(millis);
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
         }
     }
 }

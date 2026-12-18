@@ -5,9 +5,11 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.InvalidDataAccessApiUsageException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 import uk.gov.hmcts.reform.deedpoll.config.AbstractPostgresContainerTest;
+import uk.gov.hmcts.reform.deedpoll.config.PostgresLockWait;
 import uk.gov.hmcts.reform.deedpoll.repository.RequestBudgetRepository.Spend;
 
 import java.time.Duration;
@@ -16,6 +18,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -38,6 +41,9 @@ class RequestBudgetRepositoryTest extends AbstractPostgresContainerTest {
     private static final int THREADS = 8;
     private static final int SPENDS_PER_THREAD = 25;
     private static final int TIMEOUT_SECONDS = 60;
+
+    @Autowired
+    private JdbcTemplate jdbc;
 
     @Autowired
     private RequestBudgetRepository budgets;
@@ -111,22 +117,21 @@ class RequestBudgetRepositoryTest extends AbstractPostgresContainerTest {
     @DisplayName("a second transaction on the same row waits for the first and counts on top of it")
     void waitsForAnUncommittedSpend() throws Exception {
         String subject = subject();
-        CountDownLatch firstSpent = new CountDownLatch(1);
+        CompletableFuture<Integer> firstBackend = new CompletableFuture<>();
         CountDownLatch releaseFirst = new CountDownLatch(1);
         ExecutorService pool = Executors.newFixedThreadPool(2);
         try {
             TransactionTemplate transaction = new TransactionTemplate(transactionManager);
             final Future<Integer> first = pool.submit(() -> transaction.execute(status -> {
                 int count = budgets.spend(subject, "search", NOON, MINUTE).count();
-                firstSpent.countDown();
-                await(releaseFirst);
+                firstBackend.complete(PostgresLockWait.backendPid(jdbc));
+                PostgresLockWait.awaitRelease(releaseFirst);
                 return count;
             }));
-            assertThat(firstSpent.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)).isTrue();
+            int blockerPid = firstBackend.get(TIMEOUT_SECONDS, TimeUnit.SECONDS);
 
             Future<Integer> second = pool.submit(() -> budgets.spend(subject, "search", NOON, MINUTE).count());
-            // Still blocked on the first transaction's row lock: it has not been handed a count yet.
-            Thread.sleep(500);
+            PostgresLockWait.awaitBlockedBy(jdbc, blockerPid);
             assertThat(second.isDone()).isFalse();
 
             releaseFirst.countDown();
@@ -162,16 +167,5 @@ class RequestBudgetRepositoryTest extends AbstractPostgresContainerTest {
 
         int total = THREADS * SPENDS_PER_THREAD;
         assertThat(counts).containsExactlyInAnyOrderElementsOf(IntStream.rangeClosed(1, total).boxed().toList());
-    }
-
-    private static void await(CountDownLatch latch) {
-        try {
-            if (!latch.await(TIMEOUT_SECONDS, TimeUnit.SECONDS)) {
-                throw new IllegalStateException("the test never released the first transaction");
-            }
-        } catch (InterruptedException e) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(e);
-        }
     }
 }
