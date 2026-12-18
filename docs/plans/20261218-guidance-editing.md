@@ -247,8 +247,8 @@ git diff --check
   - No error carries the text.
 
 ### Task 4: Readers
-- [ ] Decision 3: the four reader routes, with response records, `@Operation` and OpenAPI.
-- [ ] Tests:
+- [x] Decision 3: the four reader routes, with response records, `@Operation` and OpenAPI.
+- [x] Tests:
   - Allow and deny per role on both areas (a judge on `/caseworker/guidance` and a caseworker on `/judicial/guidance`
     are refused, as `StaffAccessRulesTest` expects).
   - The published content is served, and never a draft.
