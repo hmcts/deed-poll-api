@@ -6,6 +6,7 @@ package uk.gov.hmcts.reform.deedpoll.domain.deletion;
  * <p>Only {@link #Completed} means the application is gone. Every other status is a request that is still being
  * carried out, or one that needs somebody to look at it, and no response may call it deleted.
  */
+@SuppressWarnings("java:S115") // These names are part of the stored document or deletion contract.
 public enum DeletionStatus {
     /** Admitted and fenced; no cleanup has started. */
     Pending,
