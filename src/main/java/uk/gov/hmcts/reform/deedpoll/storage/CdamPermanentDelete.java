@@ -57,6 +57,8 @@ import java.util.function.Supplier;
 @ConditionalOnProperty(name = DocumentStoreProperties.STORE_PROPERTY, havingValue = DocumentStoreProperties.CDAM)
 public class CdamPermanentDelete {
 
+    private static final String UNKNOWN_OUTCOME = "UNKNOWN";
+
     private static final int NO_CONTENT = 204;
     private static final int NOT_FOUND = 404;
     private static final int FORBIDDEN = 403;
@@ -160,11 +162,11 @@ public class CdamPermanentDelete {
             client.deleteDocument(user, service, cdamDocumentId, true);
             return StepOutcome.done("DELETED");
         } catch (RetryableException unknown) {
-            return StepOutcome.retry(unknown.getCause() instanceof NotAReceipt ? "NOT_A_RECEIPT" : "UNKNOWN");
+            return StepOutcome.retry(unknown.getCause() instanceof NotAReceipt ? "NOT_A_RECEIPT" : UNKNOWN_OUTCOME);
         } catch (FeignException answered) {
             return classify(answered.status());
         } catch (RuntimeException unknown) {
-            return StepOutcome.retry("UNKNOWN");
+            return StepOutcome.retry(UNKNOWN_OUTCOME);
         }
     }
 
@@ -181,6 +183,6 @@ public class CdamPermanentDelete {
         if (status >= 400 && status < 500 && status != REQUEST_TIMEOUT && status != TOO_MANY_REQUESTS) {
             return StepOutcome.failed("REFUSED", DocumentDeletionFailure.CDAM_DELETE_FAILED);
         }
-        return StepOutcome.retry("UNKNOWN");
+        return StepOutcome.retry(UNKNOWN_OUTCOME);
     }
 }

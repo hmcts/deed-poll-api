@@ -37,6 +37,8 @@ import java.util.Map;
  */
 public final class DynamicsValues {
 
+    private static final String UNKNOWN_LABEL = "Unknown";
+
     /** Dynamics integer for each deed-poll type. */
     public static final Map<DeedPollType, Integer> DEED_POLL_TYPE_VALUE = unmodifiableValues(
         entry(DeedPollType.Adult, 1),
@@ -119,7 +121,7 @@ public final class DynamicsValues {
         entry(DeedPollType.Minor, "Minor"),
         entry(DeedPollType.MinorTransgender, "Minor Transgender"),
         entry(DeedPollType.DeedOfRelinquishment, "Deed of Relinquishment"),
-        entry(DeedPollType.Unknown, "Unknown"));
+        entry(DeedPollType.Unknown, UNKNOWN_LABEL));
 
     /** Human-readable label for each case state. */
     public static final Map<DeedPollState, String> DEED_POLL_STATE_LABEL = unmodifiableValues(
@@ -154,14 +156,14 @@ public final class DynamicsValues {
         entry(PostCounter.Counter, "Counter"),
         entry(PostCounter.Online, "Online"),
         entry(PostCounter.Post, "Post"),
-        entry(PostCounter.Unknown, "Unknown"));
+        entry(PostCounter.Unknown, UNKNOWN_LABEL));
 
     /** Human-readable label for each nationality. */
     public static final Map<Nationality, String> NATIONALITY_LABEL = unmodifiableValues(
         entry(Nationality.BritishCitizen, "British Citizen"),
         entry(Nationality.BritishDependantTerritoriesCitizen, "British Dependant Territories Citizen"),
         entry(Nationality.CommonwealthCitizen, "Commonwealth Citizen"),
-        entry(Nationality.Unknown, "Unknown"));
+        entry(Nationality.Unknown, UNKNOWN_LABEL));
 
     /** Human-readable label for each nationality section. */
     public static final Map<NationalitySection, String> NATIONALITY_SECTION_LABEL = unmodifiableValues(
@@ -169,7 +171,7 @@ public final class DynamicsValues {
         entry(NationalitySection.Section11, "Section 11"),
         entry(NationalitySection.Section37, "Section 37"),
         entry(NationalitySection.Section6, "Section 6"),
-        entry(NationalitySection.Unknown, "Unknown"),
+        entry(NationalitySection.Unknown, UNKNOWN_LABEL),
         entry(NationalitySection.NoneOfTheAbove, "None of the Above"));
 
     /** Human-readable label for each master decision. */

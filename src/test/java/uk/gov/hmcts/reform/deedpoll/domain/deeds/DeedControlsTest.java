@@ -23,6 +23,18 @@ class DeedControlsTest {
     private static final String STORE = DeedDocuments.STORE;
 
     @Test
+    void acceptsAnEscapedQuoteInThePrefixMapping() {
+        String xml = DeedDocuments.document(DeedDocuments.control("deedpoll_newforename", STORE, "cached"));
+        String escaped = xml.replace("xmlns:ns0='", "xmlns:ns0=&apos;")
+            .replace(CRM + "'", CRM + "&apos;");
+
+        assertThat(escaped).contains("xmlns:ns0=&apos;" + CRM + "&apos;");
+        var parsed = DeedControls.read(escaped);
+        assertThat(parsed.schema()).isEqualTo(new DeedSchema(CRM, "DocumentTemplate", "deedpoll_deedpoll"));
+        assertThat(parsed.controls()).extracting(DeedControls.Control::field).containsExactly(DeedField.NEW_FORENAME);
+    }
+
+    @Test
     @DisplayName("a control's field, data store and data-part shape are read from the binding itself")
     void controlsFieldAndSchemaAreReadFromTheBinding() {
         DeedControls.Parsed parsed = DeedControls.read(
