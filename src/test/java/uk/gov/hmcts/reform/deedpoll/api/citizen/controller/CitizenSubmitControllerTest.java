@@ -389,4 +389,95 @@ class CitizenSubmitControllerTest extends CitizenSubmitTestBase {
             pool.shutdownNow();
         }
     }
+
+    // --- What the citizen asks the court to consider (plan 20261217-citizen-court-consideration) ---
+
+    private static List<ObjectNode> bothRoutes() {
+        return List.of(completeAnswers(), completeMinorAnswers(today().minusYears(10)));
+    }
+
+    @Test
+    @DisplayName("ticked reasons reach the case in the fixed order with the details, on either route, shown to staff")
+    void courtConsiderationReasons() throws Exception {
+        for (ObjectNode route : bothRoutes()) {
+            signIn("citizen-" + UUID.randomUUID());
+            UUID draft = createDraft(considering(route, " Line one\r\nline two ", "Other", "NonPublication"));
+            pay(draft, "stand-in-" + UUID.randomUUID());
+
+            submit(draft, 201);
+
+            assertThat(jdbc.queryForObject("SELECT array_to_string(\"citizenConsiderations\", ',') "
+                + "FROM deedpoll_deedpoll WHERE id::text = ?", String.class, caseId()))
+                .isEqualTo("NonPublication,Other");
+            String detail = caseDetailAsStaff();
+            assertThat(JsonPath.<List<String>>read(detail, "$.citizenConsiderations"))
+                .containsExactly("NonPublication", "Other");
+            assertThat((String) JsonPath.read(detail, "$.citizenConsiderationDetails"))
+                .isEqualTo("Line one\nline two");
+            assertThat(JsonPath.<List<String>>read(detail, "$.readOnlyFields"))
+                .contains("citizenConsiderations", "citizenConsiderationDetails");
+            // CASE_CREATED records them as any field's value, and nothing else is set from them.
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_audit_event_value v "
+                + "JOIN deedpoll_audit_event e ON e.id = v.event_id WHERE e.action = 'CASE_CREATED' "
+                + "AND e.case_id::text = ? AND v.field IN ('citizenConsiderations', 'citizenConsiderationDetails')",
+                Integer.class, caseId())).isEqualTo(2);
+            assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_referral WHERE \"deedPollId\"::text = ?",
+                Integer.class, caseId())).isZero();
+            clean();
+        }
+    }
+
+    @Test
+    @DisplayName("'No, there is nothing else' is stored as the empty list with no details, on either route")
+    void courtConsiderationNone() throws Exception {
+        for (ObjectNode route : bothRoutes()) {
+            signIn("citizen-" + UUID.randomUUID());
+            UUID draft = createDraft(considering(route, null, "None"));
+            pay(draft, "stand-in-" + UUID.randomUUID());
+
+            submit(draft, 201);
+
+            assertThat(jdbc.queryForObject("SELECT cardinality(\"citizenConsiderations\") = 0 "
+                + "AND \"citizenConsiderationDetails\" IS NULL FROM deedpoll_deedpoll", Boolean.class)).isTrue();
+            String detail = caseDetailAsStaff();
+            assertThat(JsonPath.<List<String>>read(detail, "$.citizenConsiderations")).isEmpty();
+            assertThat((Object) JsonPath.read(detail, "$.citizenConsiderationDetails")).isNull();
+            clean();
+        }
+    }
+
+    @Test
+    @DisplayName("a draft from before the question is asked submits, with both columns null")
+    void courtConsiderationNeverAsked() throws Exception {
+        UUID draft = createDraft(completeAnswers());
+        pay(draft, "stand-in-0030");
+
+        submit(draft, 201);
+
+        assertThat(jdbc.queryForObject("SELECT \"citizenConsiderations\" IS NULL "
+            + "AND \"citizenConsiderationDetails\" IS NULL FROM deedpoll_deedpoll", Boolean.class)).isTrue();
+        String detail = caseDetailAsStaff();
+        assertThat((Object) JsonPath.read(detail, "$.citizenConsiderations")).isNull();
+        assertThat((Object) JsonPath.read(detail, "$.citizenConsiderationDetails")).isNull();
+    }
+
+    @Test
+    @DisplayName("each court-consideration refusal is a 400 naming its field on either route, creating nothing")
+    void courtConsiderationRefusals() throws Exception {
+        for (ObjectNode route : bothRoutes()) {
+            for (ConsiderationRefusal refusal : considerationRefusals(route)) {
+                signIn("citizen-" + UUID.randomUUID());
+                UUID draft = createDraft(refusal.answers());
+                pay(draft, "stand-in-" + UUID.randomUUID());
+
+                String body = submit(draft, 400);
+
+                assertThat(JsonPath.<List<String>>read(body, "$.errors[*].field")).as(refusal.name())
+                    .containsExactly(refusal.field());
+                assertThat(body).doesNotContain("Synthetic", "ddddddddd", "Publish");
+            }
+        }
+        assertThat(cases()).isZero();
+        assertThat(submissions()).isZero();
+    }
 }

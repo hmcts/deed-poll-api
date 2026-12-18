@@ -73,6 +73,7 @@ class CitizenDocumentControllerTest extends AbstractPostgresContainerTest {
     private static final String SUPPORTING = "ajuploadsupporting_multiupload_1";
     private static final String CONSENT = "consentlettertolodgeonbehalfofanadult_multiupload_1";
     private static final String MINOR_CONSENT = "minorsconsentletter_multiupload_1";
+    private static final String COURT = "courtconsiderationdocuments_multiupload_1";
     private static final String SECRET_NAME = "zq9-private-passport-scan.pdf";
     private static final byte[] PDF = "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n"
         .getBytes(StandardCharsets.US_ASCII);
@@ -208,6 +209,22 @@ class CitizenDocumentControllerTest extends AbstractPostgresContainerTest {
         mvc.perform(as(get(PATH + "/" + draft + "/documents"))).andExpect(status().isOk())
             .andExpect(jsonPath("$.length()").value(1))
             .andExpect(jsonPath("$[0].field").value(MINOR_CONSENT));
+    }
+
+    @Test
+    @DisplayName("evidence for a request to the court is 201 under its own field, listed, and removed")
+    void courtConsiderationEvidence() throws Exception {
+        String draft = draft();
+        MvcResult created = upload(draft, COURT, UUID.randomUUID().toString(), pdf("evidence.pdf"))
+            .andExpect(status().isCreated())
+            .andExpect(jsonPath("$.field").value(COURT)).andReturn();
+        String id = JsonPath.read(created.getResponse().getContentAsString(), "$.id");
+        mvc.perform(as(get(PATH + "/" + draft + "/documents"))).andExpect(status().isOk())
+            .andExpect(jsonPath("$.length()").value(1))
+            .andExpect(jsonPath("$[0].field").value(COURT));
+        mvc.perform(as(delete(PATH + "/" + draft + "/documents/" + id))).andExpect(status().isNoContent());
+        mvc.perform(as(get(PATH + "/" + draft + "/documents"))).andExpect(jsonPath("$.length()").value(0));
+        assertThat(payloads(draft)).isZero();
     }
 
     @Test

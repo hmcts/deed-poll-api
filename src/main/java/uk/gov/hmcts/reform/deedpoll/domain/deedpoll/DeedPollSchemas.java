@@ -213,7 +213,10 @@ public final class DeedPollSchemas {
 
     private static DeedPollPatch parse(Map<String, Object> raw) {
         Map<String, Object> accepted = new LinkedHashMap<>();
-        List<FieldError> errors = new ArrayList<>();
+        // Refused, not stripped: the citizen's own answers are readable on the case, so a body naming one is a caller
+        // who thinks it can change it, and a strip would answer 200 over an edit that was never made. Citizen submit
+        // sets them on the patch after this parse (OnlineCaseFields).
+        List<FieldError> errors = new ArrayList<>(OnlineCaseFields.named(raw));
 
         raw.forEach((field, value) -> {
             Rule rule = SCHEMA.get(field);

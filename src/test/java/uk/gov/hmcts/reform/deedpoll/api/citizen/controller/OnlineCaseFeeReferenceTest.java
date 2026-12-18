@@ -96,7 +96,7 @@ class OnlineCaseFeeReferenceTest extends CitizenSubmitTestBase {
         submitOnlineCase();
 
         List<String> readOnly = JsonPath.read(caseDetailAsStaff(), "$.readOnlyFields");
-        assertThat(readOnly).containsExactly("feeReference");
+        assertThat(readOnly).containsExactly("feeReference", "citizenConsiderations", "citizenConsiderationDetails");
     }
 
     @Test
@@ -177,19 +177,55 @@ class OnlineCaseFeeReferenceTest extends CitizenSubmitTestBase {
     }
 
     @Test
-    @DisplayName("a case no submission names is a paper case: nothing is read-only and its Fee reference changes")
+    @DisplayName("a case no submission names is a paper case: only the citizen answers are read-only, and its Fee "
+        + "reference changes")
     void paperCaseStaysEditable() throws Exception {
         submitOnlineCase();
         // Without its submission row the same case is, by the rule's own definition, not an online case.
         jdbc.update("DELETE FROM deedpoll_citizen_submission");
 
         List<String> readOnly = JsonPath.read(caseDetailAsStaff(), "$.readOnlyFields");
-        assertThat(readOnly).isEmpty();
+        assertThat(readOnly).containsExactly("citizenConsiderations", "citizenConsiderationDetails");
 
         patchAsStaff("{\"feeReference\": \"PAPER-123\"}").andExpect(status().isOk());
         assertThat(feeReference()).isEqualTo("PAPER-123");
 
         patchAsStaff("{\"feeReference\": null}").andExpect(status().isOk());
         assertThat(feeReference()).isNull();
+    }
+
+    @Test
+    @DisplayName("a staff PATCH naming either citizen answer is 400 on that field and writes nothing")
+    void citizenAnswersCannotBePatched() throws Exception {
+        submitOnlineCase();
+        int updates = caseUpdates();
+
+        patchAsStaff("{\"citizenConsiderations\": [\"Other\"], \"newSurname\": \"Changed\"}")
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors[0].field").value("citizenConsiderations"));
+        patchAsStaff("{\"citizenConsiderationDetails\": null}")
+            .andExpect(status().isBadRequest())
+            .andExpect(jsonPath("$.errors[0].field").value("citizenConsiderationDetails"));
+
+        assertThat(caseUpdates()).isEqualTo(updates);
+        assertThat(stored("newSurname")).isNotEqualTo("Changed");
+    }
+
+    @Test
+    @DisplayName("a staff create naming a citizen answer is 400 on that field and creates nothing")
+    void citizenAnswersCannotBeCreatedByStaff() throws Exception {
+        IDAM.stubUserInfo(StubIdam.SUBJECT, "A Caseworker", List.of("caseworker-deedpoll"));
+        try {
+            mvc.perform(post("/caseworker/cases")
+                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + IDAM.accessToken())
+                    .contentType("application/json")
+                    .content("{\"type\": \"Adult\", \"dateReceived\": \"2026-12-01\", "
+                        + "\"citizenConsiderations\": []}"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.errors[0].field").value("citizenConsiderations"));
+        } finally {
+            signIn(uid);
+        }
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_deedpoll", Integer.class)).isZero();
     }
 }

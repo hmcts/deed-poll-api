@@ -254,6 +254,17 @@ public class DeedPoll {
     @Column(name = "secondParentRelationship", length = 100)
     private String secondParentRelationship;
 
+    // --- What the citizen asked the court to consider (V69) ---
+    // Written by citizen submit alone; staff read them and cannot write them (OnlineCaseFields.CITIZEN_ANSWERS).
+    // Null means never asked, empty means asked and nothing to consider, otherwise the ReferralReason names ticked.
+    // Unlike gazetteDetails, null is not folded to empty: the two are different answers.
+    @Column(name = "citizenConsiderations")
+    private String[] citizenConsiderations;
+
+    // "Tell us more", beside at least one reason only (V69's CHECK).
+    @Column(name = "citizenConsiderationDetails")
+    private String citizenConsiderationDetails;
+
     // --- Nationality ---
     @Enumerated(EnumType.STRING)
     @JdbcTypeCode(SqlTypes.NAMED_ENUM)

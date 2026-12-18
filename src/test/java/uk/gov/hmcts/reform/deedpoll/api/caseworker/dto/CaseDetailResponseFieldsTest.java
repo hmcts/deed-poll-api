@@ -103,7 +103,7 @@ class CaseDetailResponseFieldsTest {
         LocalDateTime lastChanged = LocalDateTime.of(2031, 7, 9, 8, 7, 6);
         CaseDetailResponse published = CaseDetailResponse.from(
             new DeedPollWithComputed(populated.record(), new ComputedFields(11, 22)), lastChanged,
-            List.of("feeReference"));
+            List.of("feeReference", "citizenConsiderations"));
 
         CaseResponseFields.assertCarriesItsOwnValue(
             CaseDetailResponse.class, published, populated.expected());
@@ -111,7 +111,7 @@ class CaseDetailResponseFieldsTest {
         assertThat(published.daysReceivedToEnroled()).isEqualTo(11);
         assertThat(published.daysReceivedToReturned()).isEqualTo(22);
         assertThat(published.lastChangedOn()).isEqualTo(lastChanged);
-        assertThat(published.readOnlyFields()).containsExactly("feeReference");
+        assertThat(published.readOnlyFields()).containsExactly("feeReference", "citizenConsiderations");
         assertThat(published.notes()).isEmpty();
         assertThat(published.witnesses()).isEmpty();
         assertThat(published.documents()).isEmpty();

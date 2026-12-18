@@ -17,6 +17,7 @@ import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.function.Function;
 import java.util.stream.Stream;
 
 import static com.tngtech.archunit.lang.syntax.ArchRuleDefinition.noFields;
@@ -121,6 +122,46 @@ class DeedPollColumnsTest {
         CITIZEN_SUBMITTED.forEach(name -> body.put(name, "x"));
         assertThat(DeedPollSchemas.parseCreate(body).isEmpty()).isTrue();
         assertThat(DeedPollSchemas.parseUpdate(body).isEmpty()).isTrue();
+    }
+
+    @Test
+    @DisplayName("the citizen's court-consideration answers are readable, set only by code, refused in a write body")
+    void theCitizenAnswersAreReadableAndRefusedToStaff() {
+        List<String> answers = OnlineCaseFields.CITIZEN_ANSWERS;
+        assertThat(DeedPollFields.readableFields()).containsAll(answers);
+        assertThat(DeedPollFields.writableFields()).containsAll(answers);
+        assertThat(DeedPollFields.queryableFields()).doesNotContainAnyElementsOf(answers);
+        assertThat(CaseSort.sortableFields()).doesNotContainAnyElementsOf(answers);
+        assertThat(DeedPollSchemas.writeBodyFields().keySet()).doesNotContainAnyElementsOf(answers);
+        for (String name : answers) {
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put(name, null);
+            body.put("newSurname", "Jones");
+            for (var parse : List.<Function<Map<String, Object>, DeedPollPatch>>of(
+                DeedPollSchemas::parseCreate, DeedPollSchemas::parseUpdate)) {
+                assertThatThrownBy(() -> parse.apply(body))
+                    .isInstanceOfSatisfying(InvalidInputError.class, refused ->
+                        assertThat(refused.errors()).extracting(error -> error.field()).containsExactly(name));
+            }
+            assertThatThrownBy(() -> CaseQuery.parse(List.of(name + ":eq:Other")))
+                .isInstanceOf(InvalidInputError.class);
+        }
+        assertThat(CaseDetailResponse.class.getRecordComponents()).extracting(RecordComponent::getName)
+            .containsAll(answers);
+        assertThat(SavedCaseResponse.class.getRecordComponents()).extracting(RecordComponent::getName)
+            .containsAll(answers);
+    }
+
+    @Test
+    @DisplayName("never asked stays null and nothing to consider stays empty when written")
+    void nullAndEmptyAreDifferentAnswers() {
+        DeedPoll record = new DeedPoll();
+        DeedPollFields.write(record, OnlineCaseFields.CITIZEN_CONSIDERATIONS, null);
+        assertThat(record.getCitizenConsiderations()).isNull();
+        DeedPollFields.write(record, OnlineCaseFields.CITIZEN_CONSIDERATIONS, List.of());
+        assertThat(record.getCitizenConsiderations()).isEmpty();
+        DeedPollFields.write(record, OnlineCaseFields.CITIZEN_CONSIDERATIONS, List.of("NonPublication", "Other"));
+        assertThat(record.getCitizenConsiderations()).containsExactly("NonPublication", "Other");
     }
 
     @Test

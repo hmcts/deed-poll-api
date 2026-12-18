@@ -17,10 +17,24 @@ class OnlineCaseFieldsTest {
     }
 
     @Test
-    @DisplayName("an online case lists feeReference as read-only; any other case lists nothing")
+    @DisplayName("an online case lists feeReference as read-only; every case lists the citizen's two answers")
     void readOnlyByKindOfCase() {
-        assertThat(OnlineCaseFields.readOnly(true)).containsExactly("feeReference");
-        assertThat(OnlineCaseFields.readOnly(false)).isEmpty();
+        assertThat(OnlineCaseFields.readOnly(true))
+            .containsExactly("feeReference", "citizenConsiderations", "citizenConsiderationDetails");
+        assertThat(OnlineCaseFields.readOnly(false))
+            .containsExactly("citizenConsiderations", "citizenConsiderationDetails");
+    }
+
+    @Test
+    @DisplayName("a staff body naming either citizen answer is refused on that field, whatever its value")
+    void namingACitizenAnswerIsRefused() {
+        Map<String, Object> body = new HashMap<>();
+        body.put("citizenConsiderations", null);
+        body.put("citizenConsiderationDetails", "");
+        body.put("newSurname", "Jones");
+        assertThat(OnlineCaseFields.named(body)).extracting(error -> error.field())
+            .containsExactly("citizenConsiderations", "citizenConsiderationDetails");
+        assertThat(OnlineCaseFields.named(Map.of("newSurname", "Jones"))).isEmpty();
     }
 
     @Test

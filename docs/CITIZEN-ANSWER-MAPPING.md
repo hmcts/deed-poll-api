@@ -10,8 +10,10 @@ deed-poll-web `origin/master` at `2022503831c4a4a931a59db9931eadcde199dd30` (202
 (`parentsdetails_*`, `additionalparentdetails_*`, `minorsnewname_*`, `minorsoldname_*`, `minorsmaritalstatus_radios_1`,
 `minorsdateofbirthandstatus_date_1`, `minorsconsentletter_multiupload_1`, `onbehalfofminordeclaration_checkboxes_1`)
 from deed-poll-web's minor journey plan (plan `docs/plans/20261214-citizen-minor-journey.md` here; web's twin is
-`.context/deed-poll-plans/web-20261214-citizen-minor-journey.md` in the workspace), not yet on web master. Regenerate
-from web master once both merge.
+`.context/deed-poll-plans/web-20261214-citizen-minor-journey.md` in the workspace), not yet on web master, plus
+`courtconsideration_checkboxes_1`, `courtconsideration_textarea_1` and `courtconsiderationdocuments_multiupload_1` from
+plan `docs/plans/20261217-citizen-court-consideration.md` (decision 1; web's twin plan is not yet on web master).
+Regenerate from web master once all merge.
 A field added to the journey fails the api build until it is mapped or declared unstored here.
 
 A draft that does not map is refused `400`, naming journey fields (and `citizenship.section`) only, never a value. An
@@ -21,7 +23,7 @@ a page. The draft's `progress` is navigation state and is not read.
 **Branch-only answers.** `journeytype_radios_1` chooses the route. An answer that writes a column of the other route, or
 is one of its structured answers, is refused by name: "This answer is not part of this application". Web sends only
 on-route answers and drops an abandoned branch's before payment start, so a real applicant never sees this; it stops an
-adult's stale name or address being filed on a minor's case, and the reverse. The three upload answers are accepted on
+adult's stale name or address being filed on a minor's case, and the reverse. The four upload answers are accepted on
 either route and store nothing. With `journeytype_radios_1` missing or unknown, only that refusal is given. On the minor
 route a refusal of a case column names the minor's journey field (`minorsnewname_text_1` rather than
 `ajnewname_text_1`, `parentsdetails_address_1` rather than `applicantsaddress_address_1`). The minor's age-in-years
@@ -65,6 +67,9 @@ birth alone.
 | `minorsconsentletter_multiupload_1` | not stored | The minor's consent letter. The answer's list is never read: the files are the draft's own uploads under this field. A minor aged 16 or 17 on the day received requires at least one (400 on this field at payment start and submit), and submit queues them for the case as "Minors Consent Letter (16-17 years)". Accepted on any route. |
 | `ajnationality_radios_1` | `nationality` | British citizen, British dependent territories citizen and Commonwealth citizen become their members; "None of these" becomes Unknown. |
 | `ajuploadsupporting_multiupload_1` | not stored | The answer's list is never read: the files are the draft's own uploads under this field. Every branch requires at least one (400 on this field at payment start and submit), and submit queues them for the case as "Other Supporting Document". |
+| `courtconsideration_checkboxes_1` | `citizenConsiderations` | "Is there anything you want the court to consider?", on either route. The values are codes, never labels: `NonPublication`, `DomesticAbuse`, `SeparatedOrEstranged`, `DeclarantRequirementsNotMet` and `Other` (each a `ReferralReason` member's name) and `None` ("No, there is nothing else"). Present, it must be a non-empty list (or the one string a single ticked box posts), every value a code ("This answer is not one of the choices"), none twice, and `None` only on its own. `None` stores the empty list `{}`; reasons are stored in that order, without `None`. **Absent stores null** (never asked), so a draft from before web asks still submits; requiring it is a later change once web has shipped and no older draft is in flight. Staff cannot write the column. |
+| `courtconsideration_textarea_1` | `citizenConsiderationDetails` | "Tell us more". Required beside any reason: trimmed, 1 to 1,000 characters with a CRLF or a lone CR counted once (the referral notes cap, so the words fit a referral whole). Beside `None`, or with no checkboxes answer, it is refused "This answer is not part of this application" unless blank, and null is stored. Staff cannot write the column. |
+| `courtconsiderationdocuments_multiupload_1` | not stored | The answer's list is never read: the files are the draft's own uploads under this field. Never required, and submit queues them for the case as "Evidence for a request to the court", including beside `None`. Accepted on any route. |
 | `ajconsent_checkboxes_1` | not stored | Required: must hold the journey's declaration sentence, as the one string a single ticked box posts or inside a list (web stores the string). The submission is the declaration. |
 | `submittersemailaddress_email_1` | `applicantEmail` | Required, trimmed, at most 256 characters, one address. Also where the confirmation email goes. |
 | `contacttelephonenumber_number_1` | `applicantTelephone` | Required, trimmed, at most 50 characters. |
@@ -90,6 +95,10 @@ online application is not made in person) and `dateReceived` is the day of submi
 else a caseworker-created case gets (privacy, state, defaults) comes from `DeedPollService.createDeedPoll`.
 
 ## For decision
+
+- The court-consideration answers raise nothing on their own (Steve, 2026-12-17, "flag only"): no referral, and
+  `referToMasterChoice`, `referralNotes`, the Gazette fields and `urgency` are not set from them. They are on the staff
+  case detail (and its `readOnlyFields`) and in `CASE_CREATED`'s value rows, and on no judicial view.
 
 - An adult's date and place of birth are dropped; only the derived section survives. Say if a case note should carry them.
 - The country of an address in England, Scotland, Wales, Northern Ireland or the UK is dropped (no column); an overseas

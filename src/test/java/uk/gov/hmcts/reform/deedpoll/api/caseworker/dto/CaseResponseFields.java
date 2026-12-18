@@ -5,6 +5,7 @@ import uk.gov.hmcts.reform.deedpoll.entity.DeedPoll;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.GazettePublication;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.ReferralState;
 
+import java.lang.reflect.ParameterizedType;
 import java.lang.reflect.RecordComponent;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -163,7 +164,10 @@ final class CaseResponseFields {
             return new BigDecimal("1234.56");
         }
         if (type == List.class) {
-            return List.of(ordinal);
+            // A list of names (the citizen's considerations) takes the field's own name, as a String does.
+            boolean names = component.getGenericType() instanceof ParameterizedType list
+                && list.getActualTypeArguments()[0] == String.class;
+            return names ? List.of(name) : List.of(ordinal);
         }
         if (type.isEnum()) {
             Object[] members = type.getEnumConstants();

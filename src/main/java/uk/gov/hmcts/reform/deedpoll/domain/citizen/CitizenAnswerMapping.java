@@ -98,6 +98,19 @@ public final class CitizenAnswerMapping {
             + "draft's own uploads under this field; every branch requires at least one, and submit queues them for "
             + "the case as 'Other Supporting Document'.");
         add(table,
+            "courtconsideration_checkboxes_1", "citizenConsiderations", "Optional until web asks it on every draft: "
+            + "absent stores null (never asked). Present, a non-empty list (or one string) of NonPublication, "
+            + "DomesticAbuse, SeparatedOrEstranged, DeclarantRequirementsNotMet, Other and None, none twice, None only "
+            + "alone. None stores the empty list; reasons are stored in that order, without None. Either route.");
+        add(table,
+            "courtconsideration_textarea_1", "citizenConsiderationDetails", "Required beside any reason: trimmed, 1 "
+            + "to 1,000 characters with a CRLF or lone CR counted once. Refused, unless blank, beside None or "
+            + "without the checkboxes answer. Either route.");
+        add(table,
+            "courtconsiderationdocuments_multiupload_1", NOT_STORED, "The answer's list is never read. The files "
+            + "are the draft's own uploads under this field; never required, and submit queues them for the case as "
+            + "'Evidence for a request to the court'. Accepted on any route.");
+        add(table,
             "ajconsent_checkboxes_1", NOT_STORED, "Required: must hold the journey's declaration sentence. The "
             + "submission is the declaration, so no column is written.");
         add(table,

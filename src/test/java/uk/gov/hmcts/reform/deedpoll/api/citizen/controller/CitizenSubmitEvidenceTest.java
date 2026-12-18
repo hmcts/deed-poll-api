@@ -44,6 +44,7 @@ class CitizenSubmitEvidenceTest extends CitizenSubmitTestBase {
 
     private static final String SUPPORTING_TYPE = EvidenceField.SUPPORTING_DOCUMENTS.documentTypeId();
     private static final String CONSENT_TYPE = EvidenceField.CONSENT_LETTER.documentTypeId();
+    private static final String COURT_TYPE = "052f5cf9-2a97-50d6-b868-26956c12dfdf";
     private static final String MINOR_LETTER_TYPE = "84a9c547-5ea7-5413-b032-fca38c2113ba";
 
     @DynamicPropertySource
@@ -337,5 +338,39 @@ class CitizenSubmitEvidenceTest extends CitizenSubmitTestBase {
         submit(draft, 201);
 
         assertThat(queuedTypes(draft)).containsExactlyInAnyOrder(SUPPORTING_TYPE, MINOR_LETTER_TYPE);
+    }
+
+    // --- The court-consideration evidence (plan 20261217-citizen-court-consideration, decision 5) ---
+
+    @Test
+    @DisplayName("a reason ticked with no evidence for it still submits: that field is never required")
+    void courtConsiderationEvidenceIsNeverRequired() throws Exception {
+        UUID adult = createDraft(considering(completeAnswers(), "Synthetic details.", "NonPublication"));
+        pay(adult, "stand-in-cc1");
+        submit(adult, 201);
+        assertThat(queuedTypes(adult)).containsExactly(SUPPORTING_TYPE);
+
+        UUID minor = createDraft(considering(completeMinorAnswers(today().minusYears(10)), "Synthetic details.",
+            "DomesticAbuse"));
+        pay(minor, "stand-in-cc2");
+        submit(minor, 201);
+        assertThat(queuedTypes(minor)).containsExactly(SUPPORTING_TYPE);
+    }
+
+    @Test
+    @DisplayName("court-consideration evidence is queued under its own type, on either route, even beside None")
+    void courtConsiderationEvidenceIsQueuedUnderItsType() throws Exception {
+        UUID adult = createDraft(considering(completeAnswers(), "Synthetic details.", "Other"));
+        holdFile(adult, EvidenceField.COURT_CONSIDERATION);
+        pay(adult, "stand-in-cc3");
+        submit(adult, 201);
+        assertThat(queuedTypes(adult)).containsExactlyInAnyOrder(SUPPORTING_TYPE, COURT_TYPE);
+
+        UUID minor = createDraft(considering(completeMinorAnswers(today().minusYears(10)), null, "None"));
+        holdFile(minor, EvidenceField.COURT_CONSIDERATION);
+        pay(minor, "stand-in-cc4");
+        submit(minor, 201);
+        assertThat(queuedTypes(minor)).containsExactlyInAnyOrder(SUPPORTING_TYPE, COURT_TYPE);
+        assertThat(EvidenceField.COURT_CONSIDERATION.documentTypeId()).isEqualTo(COURT_TYPE);
     }
 }

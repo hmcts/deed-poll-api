@@ -1,5 +1,6 @@
 package uk.gov.hmcts.reform.deedpoll.api.caseworker.dto;
 
+import io.swagger.v3.oas.annotations.media.ArraySchema;
 import io.swagger.v3.oas.annotations.media.Schema;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.ComputedFields;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollFields;
@@ -171,6 +172,20 @@ public record SavedCaseResponse(
         + "publishToLondonGazette, and informs the reviewer without excluding or reordering any case.")
     boolean publicationChangesDirected,
 
+    // --- What the citizen asked the court to consider (V69) ---
+    // Written by citizen submit alone and never by staff (OnlineCaseFields). Null and empty are different answers.
+    @ArraySchema(arraySchema = @Schema(nullable = true,
+        description = "What the applicant asked the court to consider in their online application, as the names of "
+            + "the referral reasons they ticked: null if they were never asked (a paper or staff-created case, or an "
+            + "online application submitted before the question), empty if they answered that there is nothing to "
+            + "consider. It decides nothing: no referral is raised from it. Staff cannot change it."),
+        schema = @Schema(allowableValues = {"NonPublication", "DomesticAbuse", "SeparatedOrEstranged",
+            "DeclarantRequirementsNotMet", "Other"}))
+    List<String> citizenConsiderations,
+    @Schema(nullable = true, description = "What the applicant told the court about the reasons in "
+        + "citizenConsiderations, at most 1,000 characters; null unless a reason was ticked. Staff cannot change it.")
+    String citizenConsiderationDetails,
+
     // --- Return / refund ---
     String returnReason,
     BigDecimal refundAmount,
@@ -283,6 +298,9 @@ public record SavedCaseResponse(
 
             record.isPublicationChangesDirected(),
 
+            strings(record.getCitizenConsiderations()),
+            record.getCitizenConsiderationDetails(),
+
             record.getReturnReason(),
             record.getRefundAmount(),
             record.getDateOfRefund(),
@@ -306,5 +324,10 @@ public record SavedCaseResponse(
      */
     private static List<Integer> integers(Integer[] values) {
         return values == null ? List.of() : Arrays.asList(values);
+    }
+
+    /** A name-list column as a JSON array, keeping null as null: never asked is not the same as nothing ticked. */
+    private static List<String> strings(String[] values) {
+        return values == null ? null : List.of(values);
     }
 }
