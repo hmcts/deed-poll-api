@@ -188,7 +188,8 @@ class CasePagingTest {
         @Test
         @DisplayName("quotes a very long token back truncated, so the response stays bounded")
         void quotesALongTokenTruncated() {
-            assertThatThrownBy(() -> CasePaging.parse("9".repeat(500), null))
+            String page = "9".repeat(500);
+            assertThatThrownBy(() -> CasePaging.parse(page, null))
                 .isInstanceOf(InvalidInputError.class)
                 .satisfies(thrown -> assertThat(onlyError(thrown).message()).hasSizeLessThan(120));
         }
