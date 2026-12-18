@@ -20,14 +20,13 @@ public record MasterEmailProperties(@DefaultValue("true") boolean emailsEnabled,
                                     @DefaultValue("PT1M") Duration drainInterval) {
 
     public MasterEmailProperties {
-        reminderIntervalCheck = positive(reminderIntervalCheck, "reminder-interval-check");
-        drainInterval = positive(drainInterval, "drain-interval");
+        requirePositive(reminderIntervalCheck, "reminder-interval-check");
+        requirePositive(drainInterval, "drain-interval");
     }
 
-    private static Duration positive(Duration value, String name) {
+    private static void requirePositive(Duration value, String name) {
         if (value == null || value.isZero() || value.isNegative()) {
             throw new IllegalStateException("deedpoll.masters." + name + " must be a positive duration");
         }
-        return value;
     }
 }

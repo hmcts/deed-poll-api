@@ -86,8 +86,7 @@ public class DeedPreparations {
                 throw unavailable();
             }
             if (document.getStorageState() != DocumentStorageState.Attached
-                && !jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM deedpoll_stagedpayload WHERE id = ?)",
-                    Boolean.class, reserved.documentId())) {
+                && !hasStagedPayload(reserved.documentId())) {
                 throw unavailable();
             }
             // Failed/uncertain states still return preparation evidence, never a usable deed.
@@ -183,13 +182,17 @@ public class DeedPreparations {
         }
     }
 
+    private boolean hasStagedPayload(String documentId) {
+        return Boolean.TRUE.equals(jdbc.queryForObject(
+            "SELECT EXISTS (SELECT 1 FROM deedpoll_stagedpayload WHERE id = ?)", Boolean.class, documentId));
+    }
+
     /** Keep the payload on every failed read; an Attached row never acquires a new upload budget. */
     public void verifyAndRelease(String caseId, PreparedDeed prepared) {
         if (TransactionSynchronizationManager.isActualTransactionActive()) {
             throw new IllegalStateException("Deed verification must run outside a transaction");
         }
-        if (!jdbc.queryForObject("SELECT EXISTS (SELECT 1 FROM deedpoll_stagedpayload WHERE id = ?)",
-            Boolean.class, prepared.documentId())) {
+        if (!hasStagedPayload(prepared.documentId())) {
             return;
         }
         var download = reader.downloadDocument(caseId, prepared.documentId());
