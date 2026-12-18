@@ -42,6 +42,8 @@ four management-information reads that need `VIEW_MANAGEMENT_INFORMATION` (see
 three Delivery Manager-only application-deletion operations that need `DELETE_APPLICATION` (see
 [Deleting an application](#deleting-an-application)),
 two document-deletion operations any staff role may call (see [Deleting a document](#deleting-a-document)),
+twelve staff-guidance operations, four published-guide reads (two per surface) and eight that need `EDIT_GUIDANCE`
+(see [Staff guidance](#staff-guidance)),
 and two document previews, one per surface (see [Document previews](#document-previews)), counted apart.
 `GET /me` (`getCallerAccess`) sits outside every namespace: any authenticated caller gets `staff`, `judicial` and
 `capabilities` for themselves, `no-store`, with no identity, so the admin app renders what the api will enforce.
@@ -339,6 +341,25 @@ so provisioning it later sends no backlog.
 
 Start-up fails if either template is provisioned without `ADMIN_BASE_URL`. See
 [docs/MASTER-EMAILS.md](docs/MASTER-EMAILS.md) for the wording, the ledger's states and investigating a `Failed` row.
+
+### Staff guidance
+
+Twelve operations across ten paths, counted apart as `GUIDANCE_PATHS` (plan 20261218-guidance-editing). The 20 guides
+(job cards) admin used to ship as code are seeded by V70 as version 1 of each; Team leaders and Delivery Managers edit
+them through a draft and publish it as the next version.
+
+| Method | Path | What it does |
+|---|---|---|
+| GET | `/caseworker/guidance`, `/judicial/guidance` | Every published guide's `slug`, `title`, `summary`, `version` and `publishedAt`; anyone in the area |
+| GET | `/caseworker/guidance/{slug}`, `/judicial/guidance/{slug}` | One published guide with its `blocks`; never a draft |
+| GET | `/caseworker/guidance/library` | Every guide's published content and its draft or `null` (`EDIT_GUIDANCE`) |
+| POST, PUT, DELETE | `/caseworker/guidance/{slug}/draft` | Start (a copy of published, 201), save whole (`revision` checked) and discard (`?revision=N`) |
+| POST | `/caseworker/guidance/{slug}/draft/publish` | The draft at `revision` becomes version N+1; a draft equal to published is 400 |
+| GET | `/caseworker/guidance/{slug}/versions`, `…/versions/{version}` | The versions newest first, and one version whole |
+| POST | `/caseworker/guidance/{slug}/versions/{version}/restore` | Makes the draft a copy of that version; never publishes |
+
+Responses carry names only, never a subject. See [docs/GUIDANCE.md](docs/GUIDANCE.md) for the content rules, the
+clash check and admin's half.
 
 ### The judicial surface
 

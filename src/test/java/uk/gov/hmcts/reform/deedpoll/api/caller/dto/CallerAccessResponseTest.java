@@ -25,13 +25,13 @@ class CallerAccessResponseTest {
     private static final List<Capability> TEAM_LEADER = List.of(
         Capability.OVERRIDE_PRIVACY, Capability.DELETE_NOTE, Capability.DELETE_WITNESS,
         Capability.MANAGE_SHARED_QUERIES, Capability.REPAIR_CCD, Capability.ACCESS_GAZETTE,
-        Capability.ALLOCATE_REFERRALS, Capability.VIEW_MANAGEMENT_INFORMATION);
+        Capability.ALLOCATE_REFERRALS, Capability.VIEW_MANAGEMENT_INFORMATION, Capability.EDIT_GUIDANCE);
 
     private static final List<Capability> DELIVERY_MANAGER = List.of(
         Capability.OVERRIDE_PRIVACY, Capability.DELETE_NOTE, Capability.DELETE_WITNESS,
         Capability.MANAGE_SHARED_QUERIES, Capability.REPAIR_CCD, Capability.ACCESS_GAZETTE,
         Capability.MANAGE_PROCESS_CONFIG, Capability.ALLOCATE_REFERRALS, Capability.VIEW_MANAGEMENT_INFORMATION,
-        Capability.DELETE_APPLICATION);
+        Capability.DELETE_APPLICATION, Capability.EDIT_GUIDANCE);
 
     @Test
     @DisplayName("a caseworker is staff with no capabilities")
@@ -96,6 +96,18 @@ class CallerAccessResponseTest {
             assertThat(access.staff()).as(role + " staff").isEqualTo(role != Role.JUDICIAL);
             assertThat(access.judicial()).as(role + " judicial").isEqualTo(role == Role.JUDICIAL);
         }
+    }
+
+    @Test
+    @DisplayName("EDIT_GUIDANCE is listed for a Team leader and a Delivery Manager, and for no other role alone")
+    void editGuidanceOnlyForTeamLeadersAndDeliveryManagers() {
+        for (Role role : Role.values()) {
+            assertThat(accessFor(role).capabilities().contains(Capability.EDIT_GUIDANCE))
+                .as(role.name())
+                .isEqualTo(role == Role.TEAM_LEADER || role == Role.DELIVERY_MANAGER);
+        }
+        assertThat(accessFor(Role.DEEDPOLL_ADMIN, Role.CASEWORKER, Role.JUDICIAL).capabilities())
+            .doesNotContain(Capability.EDIT_GUIDANCE);
     }
 
     private static CallerAccessResponse accessFor(Role... roles) {

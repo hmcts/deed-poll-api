@@ -74,11 +74,12 @@ class JudicialApplicationViewTest {
 
     /**
      * Excluded names a judicial DTO may still carry, and only as a fact about something other than the case: the
-     * referral's own id, state, urgency and the instant it was raised, and a document's id, which is only accepted
-     * under a referral the caller can see.
+     * referral's own id, state, urgency and the instant it was raised, a document's id, which is only accepted
+     * under a referral the caller can see, and a guide block's id, which belongs to the staff guidance and names no
+     * case (plan 20261218-guidance-editing).
      */
     private static final Map<String, Set<String>> NOT_THE_CASES = Map.of(
-        "id", Set.of("JudicialReferralDetail", "JudicialReferralSummary", "JudicialDocument"),
+        "id", Set.of("JudicialReferralDetail", "JudicialReferralSummary", "JudicialDocument", "JudicialGuideBlock"),
         "state", Set.of("JudicialReferralDetail", "JudicialReferralSummary"),
         "urgency", Set.of("JudicialReferralDetail", "JudicialReferralSummary"),
         "createdOn", Set.of("JudicialReferralDetail", "JudicialReferralSummary"));

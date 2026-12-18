@@ -189,6 +189,24 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
         "/caseworker/cases/{id}/document-deletions/{requestId}"
     );
 
+    /**
+     * The staff guidance (plan 20261218-guidance-editing), counted apart from {@link #CASEWORKER_PATHS} and
+     * {@link #JUDICIAL_PATHS} for the reason the previews are: both counts are numbers the README states. The reads
+     * are one per area, because {@code /me} is the only route outside an area.
+     */
+    private static final List<String> GUIDANCE_PATHS = List.of(
+        "/caseworker/guidance",
+        "/caseworker/guidance/{slug}",
+        "/judicial/guidance",
+        "/judicial/guidance/{slug}",
+        "/caseworker/guidance/library",
+        "/caseworker/guidance/{slug}/draft",
+        "/caseworker/guidance/{slug}/draft/publish",
+        "/caseworker/guidance/{slug}/versions",
+        "/caseworker/guidance/{slug}/versions/{version}",
+        "/caseworker/guidance/{slug}/versions/{version}/restore"
+    );
+
     /** Delivery Manager-only publication history, whose single GET is asserted separately. */
     private static final String GAZETTE_HISTORY_PATH = "/caseworker/gazette-notices";
 
@@ -934,6 +952,61 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
     }
 
     /**
+     * The guidance routes: the four reads, one GET each, and the editors' library, draft and versions, under their
+     * operationIds, counted in neither area's total, and no response naming anyone by subject.
+     */
+    @DisplayName("Documents the guidance routes, apart from both areas' counts")
+    @Test
+    void documentsTheGuidanceRoutes() throws Exception {
+        JsonNode spec = JSON.readTree(mvc.perform(get("/v3/api-docs"))
+                                          .andExpect(status().isOk())
+                                          .andReturn()
+                                          .getResponse()
+                                          .getContentAsByteArray());
+        JsonNode paths = spec.get("paths");
+
+        Map<String, Map<String, String>> operationIds = Map.of(
+            GUIDANCE_PATHS.get(0), Map.of("get", "listGuides"),
+            GUIDANCE_PATHS.get(1), Map.of("get", "getGuide"),
+            GUIDANCE_PATHS.get(2), Map.of("get", "listJudicialGuides"),
+            GUIDANCE_PATHS.get(3), Map.of("get", "getJudicialGuide"),
+            GUIDANCE_PATHS.get(4), Map.of("get", "getGuidanceLibrary"),
+            GUIDANCE_PATHS.get(5), Map.of("post", "startGuideDraft", "put", "saveGuideDraft",
+                                          "delete", "discardGuideDraft"),
+            GUIDANCE_PATHS.get(6), Map.of("post", "publishGuideDraft"),
+            GUIDANCE_PATHS.get(7), Map.of("get", "listGuideVersions"),
+            GUIDANCE_PATHS.get(8), Map.of("get", "getGuideVersion"),
+            GUIDANCE_PATHS.get(9), Map.of("post", "restoreGuideVersion"));
+        for (String path : GUIDANCE_PATHS) {
+            Map<String, String> methods = operationIds.get(path);
+            assertThat(paths.get(path).fieldNames()).toIterable().as(path)
+                .containsExactlyInAnyOrderElementsOf(methods.keySet());
+            methods.forEach((method, operationId) -> assertThat(paths.get(path).get(method).get("operationId")
+                .asText()).as("%s %s", method, path).isEqualTo(operationId));
+        }
+        assertThat(CASEWORKER_PATHS).doesNotContainAnyElementsOf(GUIDANCE_PATHS);
+        assertThat(JUDICIAL_PATHS).doesNotContainAnyElementsOf(GUIDANCE_PATHS);
+
+        // Twelve operations across ten paths, the number the README's surface paragraph states: four reads (two per
+        // area) and eight editors' operations (the library, the draft's three, publish, the versions' two, restore).
+        long operations = GUIDANCE_PATHS.stream()
+            .mapToLong(path -> paths.get(path).size())
+            .sum();
+        assertThat(operations).isEqualTo(12);
+
+        JsonNode schemas = spec.at("/components/schemas");
+        for (String schema : List.of("GuideResponse", "GuideSummaryResponse", "GuideBlockResponse", "JudicialGuide",
+                                     "JudicialGuideSummary", "JudicialGuideBlock", "GuideLibraryResponse",
+                                     "GuideLibraryEntryResponse", "GuideDraftResponse",
+                                     "GuideVersionListResponse", "GuideVersionSummaryResponse",
+                                     "GuideVersionResponse")) {
+            assertThat(schemas.get(schema).get("properties").fieldNames()).toIterable()
+                .as(schema).noneMatch(name -> name.toLowerCase(Locale.ROOT).contains("byid")
+                    || name.toLowerCase(Locale.ROOT).contains("subject"));
+        }
+    }
+
+    /**
      * Every documented path belongs to a list this class names -- so a route added outside both fails here.
      *
      * <p><strong>Added because the two counts above cannot see an addition.</strong> Each sums the operations of
@@ -968,6 +1041,7 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
         known.addAll(MI_PATHS);
         known.addAll(DELETION_PATHS);
         known.addAll(DOCUMENT_DELETION_PATHS);
+        known.addAll(GUIDANCE_PATHS);
         known.add(GAZETTE_HISTORY_PATH);
         known.add("/caseworker/gazette-settings");
         known.add("/caseworker/process-settings");
