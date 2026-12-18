@@ -55,7 +55,8 @@ import static com.github.tomakehurst.wiremock.client.WireMock.postRequestedFor;
 import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.catchThrowable;
-import static org.assertj.core.api.Assertions.fail;
+import static org.awaitility.Awaitility.await;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 
 /**
  * The DOCX preview against a stub Docmosis Tornado: the request it sends, and every answer it must refuse.
@@ -406,7 +407,7 @@ class DocxRendererTest {
 
         @Test
         @DisplayName("a conversion holds its permit while the converter works, and gives it back once it stops")
-        void permitHeldWhileConverting() throws Exception {
+        void permitHeldWhileConverting() {
             converter.stubFor(post(urlPathEqualTo(CONVERT))
                 .willReturn(pdf(DocumentPreviewFixtures.pdf()).withFixedDelay(5_000)));
             PreviewRenderer renderer = renderer();
@@ -415,10 +416,10 @@ class DocxRendererTest {
             CompletableFuture<RenderedPreview> worker =
                 CompletableFuture.supplyAsync(() -> renderer.render(PreviewFormat.DOCX, source, budget));
 
-            long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
-            while (capacity.available() == 3 && !worker.isDone() && System.nanoTime() < until) {
-                Thread.sleep(10);
-            }
+            await("conversion holds its permit after the source closes")
+                .pollInterval(Duration.ofMillis(10))
+                .atMost(Duration.ofSeconds(5))
+                .until(() -> worker.isDone() || (capacity.available() == 2 && source.closed));
             // The source is read by now; what holds the permit is the conversion, still waiting on the converter.
             assertThat(capacity.available()).isEqualTo(2);
             assertThat(source.closed).isTrue();
@@ -528,13 +529,13 @@ class DocxRendererTest {
 
     private void assertFailure(PreviewRenderer renderer, TrackedSource source, PreviewBudget budget,
                                PreviewFailure expected) {
-        try (RenderedPreview unexpected = renderer.render(PreviewFormat.DOCX, source, budget)) {
-            fail("expected %s, got a preview of %s pages", expected, unexpected.pages());
-        } catch (PreviewError refused) {
-            assertThat(refused.failure()).isEqualTo(expected);
-            assertThat(refused.getMessage()).isEqualTo(expected.message());
-            assertThat(refused.getCause()).isNull();
-        }
+        PreviewError refused = assertThrows(PreviewError.class, () -> {
+            try (RenderedPreview ignored = renderer.render(PreviewFormat.DOCX, source, budget)) {
+                // Release the workspace if rendering succeeds unexpectedly.
+            }
+        }, expected::name);
+        assertThat(refused.failure()).isEqualTo(expected);
+        assertThat(refused).hasMessage(expected.message()).hasNoCause();
         if (source.opened) {
             assertThat(source.closed).isTrue();
         }

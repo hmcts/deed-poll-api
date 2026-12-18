@@ -79,7 +79,7 @@ class DocxArchiveBudgetTest {
     }
 
     private static void assertOtherLimitsPass(byte[] bytes, long expectedTotal) throws IOException {
-        assertThat(bytes.length).isLessThanOrEqualTo(25 * MIB);
+        assertThat(bytes).hasSizeLessThanOrEqualTo(25 * MIB);
         long total = 0;
         int entries = 0;
         try (ZipInputStream zip = new ZipInputStream(new ByteArrayInputStream(bytes))) {

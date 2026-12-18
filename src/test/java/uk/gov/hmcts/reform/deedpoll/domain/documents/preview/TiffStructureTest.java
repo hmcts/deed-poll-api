@@ -70,7 +70,7 @@ class TiffStructureTest {
         byte[] overlapping = withLeadingEntries(tiff, List.of(entry(PRIVATE, UNDEFINED, 100, appendedAt),
                                                               entry(PRIVATE + 1, UNDEFINED, 100, appendedAt + 50)),
                                                 new byte[250]);
-        assertThat(overlapping.length).isGreaterThan(500);
+        assertThat(overlapping).hasSizeGreaterThan(500);
         assertRefused(overlapping, "TIFF fields overlap");
         byte[] apart = withLeadingEntries(tiff, List.of(entry(PRIVATE, UNDEFINED, 100, appendedAt),
                                                         entry(PRIVATE + 1, UNDEFINED, 100, appendedAt + 100)),

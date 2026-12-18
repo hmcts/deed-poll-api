@@ -126,9 +126,10 @@ class ConversionCapacityTest {
     @Test
     @DisplayName("a pod with no permits or no workspaces refuses to start")
     void atLeastOne() {
-        assertThatThrownBy(() -> new ConversionCapacity(0, Duration.ofSeconds(5)))
+        Duration retryAfter = Duration.ofSeconds(5);
+        assertThatThrownBy(() -> new ConversionCapacity(0, retryAfter))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> new ConversionCapacity(3, 0, Duration.ofSeconds(5)))
+        assertThatThrownBy(() -> new ConversionCapacity(3, 0, retryAfter))
             .isInstanceOf(IllegalArgumentException.class);
     }
 }
