@@ -255,9 +255,9 @@ git diff --check
   - An unknown slug is 404.
 
 ### Task 5: The draft, publish and discard
-- [ ] Decisions 5, 8, 9 and 11: library, start, save, discard and publish, with `@AuditedAs` and the write bodies in
+- [x] Decisions 5, 8, 9 and 11: library, start, save, discard and publish, with `@AuditedAs` and the write bodies in
   `OpenAPIWriteBodies`.
-- [ ] Tests:
+- [x] Tests:
   - Every route refuses a caller without `EDIT_GUIDANCE`, including with a forged body.
   - Start twice is 409.
   - Save with a stale revision is 409, and so is a stale publish or discard.

@@ -26,6 +26,11 @@ public final class AuditEntities {
      * A row of {@code deedpoll_citizen_evidence}, the queue of a submitted application's uploaded files.
      */
     public static final String CITIZEN_EVIDENCE = "CitizenEvidence";
+    /**
+     * One of the 20 staff guides, keyed by its slug (plan 20261218-guidance-editing). No case owns one, so its events
+     * carry field names only.
+     */
+    public static final String GUIDE = "Guide";
 
     private AuditEntities() {
     }

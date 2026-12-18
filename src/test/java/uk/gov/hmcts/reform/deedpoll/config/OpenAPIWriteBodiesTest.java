@@ -7,6 +7,7 @@ import io.swagger.v3.oas.models.PathItem;
 import io.swagger.v3.oas.models.Paths;
 import io.swagger.v3.oas.models.media.Schema;
 import org.junit.jupiter.api.Test;
+import uk.gov.hmcts.reform.deedpoll.domain.guidance.GuideContentRules;
 import uk.gov.hmcts.reform.deedpoll.domain.witnesses.WitnessSchemas;
 import uk.gov.hmcts.reform.deedpoll.storage.DocumentStorageRule;
 
@@ -97,6 +98,49 @@ class OpenAPIWriteBodiesTest {
             .containsKey("multipart/form-data");
         assertThat(upload.getResponses().get("409").getDescription())
             .isEqualTo(DocumentStorageRule.CASE_NOT_READY);
+    }
+
+    @Test
+    void shouldDescribeGuideBodiesFromTheContentRules() {
+        Components components = new Components();
+        components.addSchemas("SaveGuideDraftRequest", new Schema<>());
+        components.addSchemas("PublishGuideDraftRequest", new Schema<>());
+        OpenAPI openApi = new OpenAPI().components(components).paths(new Paths());
+
+        underTest.writeBodyCustomizer().customise(openApi);
+
+        Schema<?> save = schema(openApi, "SaveGuideDraftRequest");
+        assertThat(save.getRequired()).containsExactlyInAnyOrder("revision", "title", "summary", "blocks");
+        assertThat(save.getAdditionalProperties()).isEqualTo(false);
+        assertThat(save.getProperties().get("title").getMaxLength()).isEqualTo(GuideContentRules.MAX_TITLE_LENGTH);
+        assertThat(save.getProperties().get("summary").getMaxLength())
+            .isEqualTo(GuideContentRules.MAX_SUMMARY_LENGTH);
+        Schema<?> blocks = save.getProperties().get("blocks");
+        assertThat(blocks.getMinItems()).isEqualTo(GuideContentRules.MIN_BLOCKS);
+        assertThat(blocks.getMaxItems()).isEqualTo(GuideContentRules.MAX_BLOCKS);
+        Schema<?> block = blocks.getItems();
+        assertThat(block.getAdditionalProperties()).isEqualTo(false);
+        assertThat(block.getProperties()).doesNotContainKey("availability")
+            .containsKeys("id", "kind", "variant", "text", "items", "caption", "head", "rows");
+        assertThat(enumOf(block.getProperties().get("kind"))).containsExactlyElementsOf(GuideContentRules.KINDS);
+        assertThat(enumOf(block.getProperties().get("variant"))).containsExactly("inset", "warning");
+        assertThat(block.getProperties().get("text").getMaxLength()).isEqualTo(GuideContentRules.MAX_TEXT_LENGTH);
+        assertThat(block.getProperties().get("caption").getMaxLength())
+            .isEqualTo(GuideContentRules.MAX_CAPTION_LENGTH);
+        assertThat(block.getProperties().get("items").getMaxItems()).isEqualTo(GuideContentRules.MAX_ITEMS);
+        assertThat(block.getProperties().get("head").getMaxItems()).isEqualTo(GuideContentRules.MAX_COLUMNS);
+        assertThat(block.getProperties().get("rows").getMaxItems()).isEqualTo(GuideContentRules.MAX_ROWS);
+        assertThat(block.getProperties().get("rows").getItems().getItems().getMaxLength())
+            .isEqualTo(GuideContentRules.MAX_ITEM_LENGTH);
+
+        Schema<?> publish = schema(openApi, "PublishGuideDraftRequest");
+        assertThat(publish.getProperties()).containsOnlyKeys("revision");
+        assertThat(publish.getRequired()).containsExactly("revision");
+        assertThat(publish.getAdditionalProperties()).isEqualTo(false);
+    }
+
+    private static java.util.List<Object> enumOf(Schema<?> schema) {
+        return java.util.List.copyOf(schema.getEnum());
     }
 
     private OpenAPI openApiWithWriteSchemas() {

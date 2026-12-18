@@ -29,6 +29,9 @@ import uk.gov.hmcts.reform.deedpoll.domain.deletion.DeletionReason;
 import uk.gov.hmcts.reform.deedpoll.domain.documents.deletion.DocumentDeletionReason;
 import uk.gov.hmcts.reform.deedpoll.domain.documents.deletion.DocumentDeletionService;
 import uk.gov.hmcts.reform.deedpoll.domain.gazette.GazetteSettingsService;
+import uk.gov.hmcts.reform.deedpoll.domain.guidance.GuideBlock;
+import uk.gov.hmcts.reform.deedpoll.domain.guidance.GuideContentRules;
+import uk.gov.hmcts.reform.deedpoll.domain.guidance.GuideEditing;
 import uk.gov.hmcts.reform.deedpoll.domain.masters.MasterService;
 import uk.gov.hmcts.reform.deedpoll.domain.notes.NoteForm;
 import uk.gov.hmcts.reform.deedpoll.domain.referrals.ReferralReason;
@@ -169,6 +172,7 @@ public class OpenAPIWriteBodies {
             describeBankHolidayBody(openApi);
             describeDeletionBody(openApi);
             describeDocumentDeletionBody(openApi);
+            describeGuideBodies(openApi);
         };
     }
 
@@ -286,6 +290,79 @@ public class OpenAPIWriteBodies {
             }
             body.setAdditionalProperties(false);
         }
+    }
+
+    /**
+     * The guide draft's save and publish bodies (plan 20261218-guidance-editing): the limits are
+     * {@link GuideContentRules}'s, so the document says what the service enforces.
+     */
+    private void describeGuideBodies(OpenAPI openApi) {
+        Schema<?> save = schema(openApi, "SaveGuideDraftRequest");
+        if (save != null) {
+            save.setType("object");
+            save.setProperties(null);
+            save.addProperty(GuideEditing.REVISION, guideRevision());
+            save.addProperty(GuideContentRules.TITLE, guideText(GuideContentRules.MAX_TITLE_LENGTH));
+            save.addProperty(GuideContentRules.SUMMARY, guideText(GuideContentRules.MAX_SUMMARY_LENGTH));
+            save.addProperty(GuideContentRules.BLOCKS, new ArraySchema().items(guideBlock())
+                .minItems(GuideContentRules.MIN_BLOCKS).maxItems(GuideContentRules.MAX_BLOCKS)
+                .description("The guide's blocks in order, replacing the draft's whole."));
+            List<String> required = new java.util.ArrayList<>();
+            required.add(GuideEditing.REVISION);
+            required.addAll(GuideContentRules.CONTENT_KEYS);
+            save.setRequired(required);
+            save.setAdditionalProperties(false);
+        }
+        Schema<?> publish = schema(openApi, "PublishGuideDraftRequest");
+        if (publish != null) {
+            publish.setType("object");
+            publish.setProperties(null);
+            publish.addProperty(GuideEditing.REVISION, guideRevision());
+            publish.setRequired(List.of(GuideEditing.REVISION));
+            publish.setAdditionalProperties(false);
+        }
+    }
+
+    private static Schema<?> guideRevision() {
+        return new IntegerSchema().minimum(java.math.BigDecimal.ZERO)
+            .description("The draft's revision as last read; a stale one returns 409.");
+    }
+
+    private static Schema<?> guideText(int max) {
+        return new StringSchema().minLength(1).maxLength(max)
+            .description("Trimmed first, and a line break counts as one character. Must not contain an @, a link"
+                + " (http, in any case) or [CONFIRM] (in any case).");
+    }
+
+    private static Schema<?> guideBlock() {
+        ObjectSchema block = new ObjectSchema();
+        block.setDescription("One block. Only the keys of its kind: text on a heading or paragraph; variant and text"
+            + " on a callout; items on a list or steps; caption (optional), head and rows on a table. availability"
+            + " is never accepted: a kept block keeps its own, and a new one has none.");
+        block.addProperty("id", new StringSchema().format("uuid")
+            .description("A block of the current draft, kept wherever it moves; at most once. Omit it for a new"
+                + " block, which is given one."));
+        StringSchema kind = new StringSchema();
+        GuideContentRules.KINDS.forEach(kind::addEnumItemObject);
+        block.addProperty("kind", kind);
+        StringSchema variant = new StringSchema();
+        for (GuideBlock.Variant each : GuideBlock.Variant.values()) {
+            variant.addEnumItemObject(each.wire());
+        }
+        block.addProperty("variant", variant);
+        block.addProperty("text", guideText(GuideContentRules.MAX_TEXT_LENGTH));
+        block.addProperty("items", new ArraySchema().items(guideText(GuideContentRules.MAX_ITEM_LENGTH))
+            .minItems(GuideContentRules.MIN_ITEMS).maxItems(GuideContentRules.MAX_ITEMS));
+        block.addProperty("caption", guideText(GuideContentRules.MAX_CAPTION_LENGTH));
+        block.addProperty("head", new ArraySchema().items(guideText(GuideContentRules.MAX_ITEM_LENGTH))
+            .minItems(GuideContentRules.MIN_COLUMNS).maxItems(GuideContentRules.MAX_COLUMNS));
+        block.addProperty("rows", new ArraySchema()
+            .items(new ArraySchema().items(guideText(GuideContentRules.MAX_ITEM_LENGTH))
+                       .description("As many cells as head."))
+            .minItems(GuideContentRules.MIN_ROWS).maxItems(GuideContentRules.MAX_ROWS));
+        block.setRequired(List.of("kind"));
+        block.setAdditionalProperties(false);
+        return block;
     }
 
     private void describeBankHolidayBody(OpenAPI openApi) {

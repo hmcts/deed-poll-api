@@ -1,28 +1,108 @@
 package uk.gov.hmcts.reform.deedpoll.api.caseworker.controller;
 
 import io.swagger.v3.oas.annotations.Operation;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
+import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
+import uk.gov.hmcts.reform.deedpoll.api.AuditedAs;
+import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.GuideDraftResponse;
+import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.GuideLibraryResponse;
 import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.GuideListResponse;
 import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.GuideResponse;
+import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.PublishGuideDraftRequest;
+import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.SaveGuideDraftRequest;
 import uk.gov.hmcts.reform.deedpoll.auth.CurrentUsers;
+import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditAction;
 import uk.gov.hmcts.reform.deedpoll.domain.guidance.GuidanceService;
+import uk.gov.hmcts.reform.deedpoll.domain.guidance.GuideEditing;
 import uk.gov.hmcts.reform.deedpoll.domain.guidance.GuideReaders;
 
 /**
  * The staff guidance as staff read it (plan 20261218-guidance-editing, decision 3): the published version of each of
  * the 20 guides, never a draft. The judicial area has the same two reads for Masters.
+ *
+ * <p>And as Team leaders and Delivery Managers edit it (decision 5): the library, and each guide's one draft started,
+ * saved, discarded and published, all under {@code EDIT_GUIDANCE}, checked before the body is read. {@code library}
+ * is a literal path, so it never resolves as a slug.
  */
 @RestController
 @RequestMapping("/caseworker/guidance")
 public class CaseworkerGuidanceController {
 
-    private final GuidanceService service;
+    private static final String EDITORS = "Requires caseworker-deedpoll-team-leader or "
+        + "caseworker-deedpoll-delivery-manager (EDIT_GUIDANCE), checked before the body is read. ";
+    private static final String CLASH = " A revision other than the draft's is 409 (\"This draft has changed since "
+        + "you opened it. Reload the guide before saving.\"), checked before anything else about the body; no draft "
+        + "is 404, and so is an unknown slug.";
 
-    public CaseworkerGuidanceController(GuidanceService service) {
+    private final GuidanceService service;
+    private final GuideEditing editing;
+
+    public CaseworkerGuidanceController(GuidanceService service, GuideEditing editing) {
         this.service = service;
+        this.editing = editing;
+    }
+
+    @Operation(operationId = "getGuidanceLibrary", summary = "Every guide with its published version and its draft",
+        description = EDITORS + "Every guide, ordered by slug: its published version whole, and its draft (content, "
+            + "revision, restoredFrom, updatedAt and updatedByName) or null. Admin searches and groups it; api does "
+            + "not. Names only, never a subject.")
+    @GetMapping("/library")
+    public GuideLibraryResponse library() {
+        return GuideLibraryResponse.from(editing.library(CurrentUsers.required()));
+    }
+
+    @Operation(operationId = "startGuideDraft", summary = "Start a draft of a guide",
+        description = EDITORS + "The draft is a copy of the published version, block ids included, at revision 0. "
+            + "A guide has at most one draft: 409 when it has one already. An unknown slug is 404.")
+    @AuditedAs(AuditAction.GUIDE_DRAFT_STARTED)
+    @PostMapping("/{slug}/draft")
+    @ResponseStatus(HttpStatus.CREATED)
+    public GuideDraftResponse startDraft(@PathVariable("slug") String slug) {
+        return GuideDraftResponse.from(editing.start(CurrentUsers.required(), slug));
+    }
+
+    @Operation(operationId = "saveGuideDraft", summary = "Save a guide's draft, whole",
+        description = EDITORS + "The body replaces the draft's title, summary and blocks. A block carrying an id "
+            + "keeps it, and its availability, wherever it moves; the id must be one of the draft's, once. A block "
+            + "with no id is new. availability is never accepted. Refusals are 400, one per offending field, on its "
+            + "path (blocks[3].text). Saving what the draft already says changes nothing: the same revision, and "
+            + "nothing audited." + CLASH)
+    @AuditedAs(AuditAction.GUIDE_DRAFT_CHANGED)
+    @PutMapping("/{slug}/draft")
+    public GuideDraftResponse saveDraft(@PathVariable("slug") String slug,
+                                        @RequestBody SaveGuideDraftRequest request) {
+        return GuideDraftResponse.from(editing.save(CurrentUsers.required(), slug, request.fields()));
+    }
+
+    @Operation(operationId = "discardGuideDraft", summary = "Discard a guide's draft",
+        description = EDITORS + "revision is the draft's, as a query parameter; missing or not a whole number is "
+            + "400. The published version is untouched." + CLASH)
+    @AuditedAs(AuditAction.GUIDE_DRAFT_DISCARDED)
+    @DeleteMapping("/{slug}/draft")
+    @ResponseStatus(HttpStatus.NO_CONTENT)
+    public void discardDraft(@PathVariable("slug") String slug,
+                             @RequestParam(name = "revision", required = false) String revision) {
+        editing.discard(CurrentUsers.required(), slug, revision);
+    }
+
+    @Operation(operationId = "publishGuideDraft", summary = "Publish a guide's draft as its next version",
+        description = EDITORS + "The draft becomes the next version, which readers then see, and is deleted. A "
+            + "draft that says what the published version says (blocks compared without ids) is 400: \"The draft is "
+            + "the same as the published guide.\" Answers the new published version." + CLASH)
+    @AuditedAs(AuditAction.GUIDE_PUBLISHED)
+    @PostMapping("/{slug}/draft/publish")
+    public GuideResponse publishDraft(@PathVariable("slug") String slug,
+                                      @RequestBody PublishGuideDraftRequest request) {
+        return GuideResponse.from(editing.publish(CurrentUsers.required(), slug, request.fields()));
     }
 
     @Operation(operationId = "listGuides", summary = "List the published guides",

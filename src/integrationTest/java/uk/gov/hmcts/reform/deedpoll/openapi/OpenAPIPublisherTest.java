@@ -198,7 +198,10 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
         "/caseworker/guidance",
         "/caseworker/guidance/{slug}",
         "/judicial/guidance",
-        "/judicial/guidance/{slug}"
+        "/judicial/guidance/{slug}",
+        "/caseworker/guidance/library",
+        "/caseworker/guidance/{slug}/draft",
+        "/caseworker/guidance/{slug}/draft/publish"
     );
 
     /** Delivery Manager-only publication history, whose single GET is asserted separately. */
@@ -946,12 +949,12 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
     }
 
     /**
-     * The four guidance reads: one GET each, under their operationIds, counted in neither area's total, and no
-     * response naming who published a version by subject.
+     * The guidance routes: the four reads, one GET each, and the editors' library and draft, under their
+     * operationIds, counted in neither area's total, and no response naming anyone by subject.
      */
-    @DisplayName("Documents the four guidance reads, apart from both areas' counts")
+    @DisplayName("Documents the guidance routes, apart from both areas' counts")
     @Test
-    void documentsTheGuidanceReads() throws Exception {
+    void documentsTheGuidanceRoutes() throws Exception {
         JsonNode spec = JSON.readTree(mvc.perform(get("/v3/api-docs"))
                                           .andExpect(status().isOk())
                                           .andReturn()
@@ -959,21 +962,29 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
                                           .getContentAsByteArray());
         JsonNode paths = spec.get("paths");
 
-        Map<String, String> operationIds = Map.of(
-            GUIDANCE_PATHS.get(0), "listGuides",
-            GUIDANCE_PATHS.get(1), "getGuide",
-            GUIDANCE_PATHS.get(2), "listJudicialGuides",
-            GUIDANCE_PATHS.get(3), "getJudicialGuide");
+        Map<String, Map<String, String>> operationIds = Map.of(
+            GUIDANCE_PATHS.get(0), Map.of("get", "listGuides"),
+            GUIDANCE_PATHS.get(1), Map.of("get", "getGuide"),
+            GUIDANCE_PATHS.get(2), Map.of("get", "listJudicialGuides"),
+            GUIDANCE_PATHS.get(3), Map.of("get", "getJudicialGuide"),
+            GUIDANCE_PATHS.get(4), Map.of("get", "getGuidanceLibrary"),
+            GUIDANCE_PATHS.get(5), Map.of("post", "startGuideDraft", "put", "saveGuideDraft",
+                                          "delete", "discardGuideDraft"),
+            GUIDANCE_PATHS.get(6), Map.of("post", "publishGuideDraft"));
         for (String path : GUIDANCE_PATHS) {
-            assertThat(paths.get(path).fieldNames()).toIterable().containsExactly("get");
-            assertThat(paths.get(path).get("get").get("operationId").asText()).isEqualTo(operationIds.get(path));
+            Map<String, String> methods = operationIds.get(path);
+            assertThat(paths.get(path).fieldNames()).toIterable().as(path)
+                .containsExactlyInAnyOrderElementsOf(methods.keySet());
+            methods.forEach((method, operationId) -> assertThat(paths.get(path).get(method).get("operationId")
+                .asText()).as("%s %s", method, path).isEqualTo(operationId));
         }
         assertThat(CASEWORKER_PATHS).doesNotContainAnyElementsOf(GUIDANCE_PATHS);
         assertThat(JUDICIAL_PATHS).doesNotContainAnyElementsOf(GUIDANCE_PATHS);
 
         JsonNode schemas = spec.at("/components/schemas");
         for (String schema : List.of("GuideResponse", "GuideSummaryResponse", "GuideBlockResponse", "JudicialGuide",
-                                     "JudicialGuideSummary", "JudicialGuideBlock")) {
+                                     "JudicialGuideSummary", "JudicialGuideBlock", "GuideLibraryResponse",
+                                     "GuideLibraryEntryResponse", "GuideDraftResponse")) {
             assertThat(schemas.get(schema).get("properties").fieldNames()).toIterable()
                 .as(schema).noneMatch(name -> name.toLowerCase(Locale.ROOT).contains("byid")
                     || name.toLowerCase(Locale.ROOT).contains("subject"));

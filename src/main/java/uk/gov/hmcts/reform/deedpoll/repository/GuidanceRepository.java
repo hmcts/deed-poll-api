@@ -6,8 +6,12 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.jdbc.core.RowMapper;
 import org.springframework.stereotype.Repository;
+import uk.gov.hmcts.reform.deedpoll.domain.guidance.GuideBlock;
+import uk.gov.hmcts.reform.deedpoll.domain.guidance.GuideContent;
 import uk.gov.hmcts.reform.deedpoll.domain.guidance.GuideContentRules;
+import uk.gov.hmcts.reform.deedpoll.domain.guidance.GuideDraft;
 import uk.gov.hmcts.reform.deedpoll.domain.guidance.GuideSummary;
+import uk.gov.hmcts.reform.deedpoll.domain.guidance.LibraryGuide;
 import uk.gov.hmcts.reform.deedpoll.domain.guidance.PublishedGuide;
 
 import java.sql.ResultSet;
@@ -39,6 +43,53 @@ public class GuidanceRepository {
          WHERE g.slug = ?
         """;
 
+    private static final String LIBRARY = """
+        SELECT g.slug, v.version, v.title, v.summary, v.blocks::text AS blocks, v.published_at,
+               d.title AS draft_title, d.summary AS draft_summary, d.blocks::text AS draft_blocks, d.revision,
+               d.restored_from, d.updated_at, d.updated_by_name
+          FROM deedpoll_guide g
+          JOIN deedpoll_guide_version v ON v.slug = g.slug AND v.version = g.published_version
+          LEFT JOIN deedpoll_guide_draft d ON d.slug = g.slug
+         ORDER BY g.slug
+        """;
+    private static final String LOCK_GUIDE = """
+        SELECT published_version FROM deedpoll_guide WHERE slug = ? FOR UPDATE
+        """;
+    private static final String FIND_DRAFT_FOR_UPDATE = """
+        SELECT slug, title AS draft_title, summary AS draft_summary, blocks::text AS draft_blocks, revision,
+               restored_from, updated_at, updated_by_name
+          FROM deedpoll_guide_draft
+         WHERE slug = ?
+           FOR UPDATE
+        """;
+    private static final String FIND_VERSION = """
+        SELECT slug, version, title, summary, blocks::text AS blocks, published_at
+          FROM deedpoll_guide_version
+         WHERE slug = ? AND version = ?
+        """;
+    private static final String INSERT_DRAFT = """
+        INSERT INTO deedpoll_guide_draft (slug, title, summary, blocks, revision, restored_from, updated_at,
+            updated_by_id, updated_by_name)
+        VALUES (?, ?, ?, ?::jsonb, 0, ?, ?, ?, ?)
+        """;
+    private static final String UPDATE_DRAFT = """
+        UPDATE deedpoll_guide_draft
+           SET title = ?, summary = ?, blocks = ?::jsonb, revision = ?, updated_at = ?, updated_by_id = ?,
+               updated_by_name = ?
+         WHERE slug = ? AND revision = ?
+        """;
+    private static final String DELETE_DRAFT = """
+        DELETE FROM deedpoll_guide_draft WHERE slug = ?
+        """;
+    private static final String INSERT_VERSION = """
+        INSERT INTO deedpoll_guide_version (slug, version, title, summary, blocks, restored_from, published_at,
+            published_by_id, published_by_name)
+        VALUES (?, ?, ?, ?, ?::jsonb, ?, ?, ?, ?)
+        """;
+    private static final String SET_PUBLISHED_VERSION = """
+        UPDATE deedpoll_guide SET published_version = ? WHERE slug = ?
+        """;
+
     private static final TypeReference<List<Map<String, Object>>> STORED_BLOCKS = new TypeReference<>() {
     };
 
@@ -59,10 +110,82 @@ public class GuidanceRepository {
     }
 
     public Optional<PublishedGuide> findPublished(String slug) {
-        return jdbc.query(FIND_PUBLISHED, (row, index) -> new PublishedGuide(
-            row.getString("slug"), row.getInt("version"), timestamp(row, "published_at"),
+        return jdbc.query(FIND_PUBLISHED, (row, index) -> published(row), slug).stream().findFirst();
+    }
+
+    /** Every guide's published version and its draft, ordered by slug. */
+    public List<LibraryGuide> library() {
+        return jdbc.query(LIBRARY, (row, index) -> new LibraryGuide(published(row),
+            row.getString("draft_blocks") == null ? null : draft(row)));
+    }
+
+    /**
+     * Locks the guide's row, which every write takes first so two writes to one guide queue rather than interleave,
+     * and answers its published version; empty for a slug that is not one of the 20.
+     */
+    public Optional<Integer> lockGuide(String slug) {
+        return jdbc.query(LOCK_GUIDE, (row, index) -> row.getInt("published_version"), slug).stream().findFirst();
+    }
+
+    /** The guide's draft, locked; the caller holds the guide's lock already. */
+    public Optional<GuideDraft> findDraftForUpdate(String slug) {
+        return jdbc.query(FIND_DRAFT_FOR_UPDATE, (row, index) -> draft(row), slug).stream().findFirst();
+    }
+
+    /** One version of a guide, whole. */
+    public Optional<PublishedGuide> findVersion(String slug, int version) {
+        return jdbc.query(FIND_VERSION, (row, index) -> published(row), slug, version).stream().findFirst();
+    }
+
+    /** A new draft at revision 0. */
+    public void insertDraft(String slug, GuideContent content, Integer restoredFrom, LocalDateTime at, String byId,
+                            String byName) {
+        jdbc.update(INSERT_DRAFT, slug, content.title(), content.summary(), storedBlocks(content), restoredFrom,
+                    Timestamp.valueOf(at), byId, byName);
+    }
+
+    /**
+     * Replaces the draft's content and moves it to {@code nextRevision}, only while it is still at {@code revision};
+     * false when it was not.
+     */
+    public boolean updateDraft(String slug, int revision, int nextRevision, GuideContent content, LocalDateTime at,
+                               String byId, String byName) {
+        return jdbc.update(UPDATE_DRAFT, content.title(), content.summary(), storedBlocks(content), nextRevision,
+                           Timestamp.valueOf(at), byId, byName, slug, revision) == 1;
+    }
+
+    public void deleteDraft(String slug) {
+        jdbc.update(DELETE_DRAFT, slug);
+    }
+
+    /** A published version, never version 1 (only the seed writes that), and the guide moved to it. */
+    public void publish(String slug, int version, GuideContent content, Integer restoredFrom, LocalDateTime at,
+                        String byId, String byName) {
+        jdbc.update(INSERT_VERSION, slug, version, content.title(), content.summary(), storedBlocks(content),
+                    restoredFrom, Timestamp.valueOf(at), byId, byName);
+        jdbc.update(SET_PUBLISHED_VERSION, version, slug);
+    }
+
+    private PublishedGuide published(ResultSet row) throws SQLException {
+        return new PublishedGuide(row.getString("slug"), row.getInt("version"), timestamp(row, "published_at"),
             GuideContentRules.fromStored(row.getString("title"), row.getString("summary"),
-                                         blocks(row.getString("blocks")))), slug).stream().findFirst();
+                                         blocks(row.getString("blocks"))));
+    }
+
+    private GuideDraft draft(ResultSet row) throws SQLException {
+        Integer restoredFrom = row.getObject("restored_from", Integer.class);
+        return new GuideDraft(row.getString("slug"), row.getInt("revision"),
+            GuideContentRules.fromStored(row.getString("draft_title"), row.getString("draft_summary"),
+                                         blocks(row.getString("draft_blocks"))),
+            restoredFrom, timestamp(row, "updated_at"), row.getString("updated_by_name"));
+    }
+
+    private String storedBlocks(GuideContent content) {
+        try {
+            return json.writeValueAsString(content.blocks().stream().map(GuideBlock::toStored).toList());
+        } catch (JsonProcessingException e) {
+            throw new IllegalStateException("A guide's blocks could not be written", e);
+        }
     }
 
     private List<Map<String, Object>> blocks(String text) {

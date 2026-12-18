@@ -1,5 +1,6 @@
 package uk.gov.hmcts.reform.deedpoll.domain.guidance;
 
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
 import java.util.UUID;
@@ -26,6 +27,27 @@ public record GuideContent(String title, String summary, List<GuideBlock> blocks
     public boolean sameAs(GuideContent other) {
         return title.equals(other.title) && summary.equals(other.summary)
             && withoutIds(blocks).equals(withoutIds(other.blocks));
+    }
+
+    /**
+     * The names of the fields ({@code title}, {@code summary}, {@code blocks}) that differ from {@code before}, in
+     * that order: what an audit entry records. With {@code ignoringIds}, blocks differing only in their ids are the
+     * same, as {@link #sameAs} compares them.
+     */
+    public List<String> fieldsChangedFrom(GuideContent before, boolean ignoringIds) {
+        List<String> changed = new ArrayList<>();
+        if (!title.equals(before.title)) {
+            changed.add(GuideContentRules.TITLE);
+        }
+        if (!summary.equals(before.summary)) {
+            changed.add(GuideContentRules.SUMMARY);
+        }
+        boolean blocksSame = ignoringIds ? withoutIds(blocks).equals(withoutIds(before.blocks))
+            : blocks.equals(before.blocks);
+        if (!blocksSame) {
+            changed.add(GuideContentRules.BLOCKS);
+        }
+        return changed;
     }
 
     private static List<GuideBlock> withoutIds(List<GuideBlock> blocks) {

@@ -105,6 +105,19 @@ public enum AuditAction {
      * the {@code outcome} code it had. Never a file name.
      */
     CITIZEN_EVIDENCE_RETRIED,
+    /**
+     * A Team leader or Delivery Manager started a draft of a guide, as a copy of its published version (plan
+     * 20261218-guidance-editing, decision 11). On the guide, keyed by slug; no fields, and never the text.
+     */
+    GUIDE_DRAFT_STARTED,
+    /** A guide's draft was saved with changes: the names of the changed fields (title, summary, blocks) only. */
+    GUIDE_DRAFT_CHANGED,
+    /** A guide's draft was discarded. No fields. */
+    GUIDE_DRAFT_DISCARDED,
+    /** A guide's draft was published as its next version: the fields that differ from the version it replaced. */
+    GUIDE_PUBLISHED,
+    /** An earlier version of a guide was copied into its draft. The changed fields only; nothing is published. */
+    GUIDE_RESTORED,
     CASE_VIEWED(true),
     DOCUMENT_DOWNLOADED(true),
     DOCUMENT_PREVIEWED(true);
