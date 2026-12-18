@@ -26,6 +26,7 @@ import java.util.Set;
  * condition; {@link #canMoveTo} says only that the edge exists. That keeps the principle true: an attempt that may
  * have created a case still never gets back to {@link #Pending}.
  */
+@SuppressWarnings("java:S115") // These names are used by CCD or stored as part of the linking or referral contract.
 public enum CcdCreationAttemptStatus {
 
     /** Opened and committed locally; no worker holds it and nothing has been sent to CCD. */

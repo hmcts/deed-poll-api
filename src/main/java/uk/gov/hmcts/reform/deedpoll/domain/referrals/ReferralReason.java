@@ -26,6 +26,7 @@ package uk.gov.hmcts.reform.deedpoll.domain.referrals;
  * referred as a matter of policy, but auto-raising that referral needs a dependable "relates to a
  * minor" signal and a firing point in the case lifecycle, which is a follow-up.
  */
+@SuppressWarnings("java:S115") // These names are used by CCD or stored as part of the linking or referral contract.
 public enum ReferralReason {
 
     /** The applicant is a child. Policy refers every one of these. */

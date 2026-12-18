@@ -25,6 +25,7 @@ package uk.gov.hmcts.reform.deedpoll.entity.enums;
  * is non-terminal and nonetheless not withdrawable, because a judge has recorded a direction on it and the
  * office's remaining move is to action it and close it.
  */
+@SuppressWarnings("java:S115") // These names are used by CCD or stored as part of the linking or referral contract.
 public enum ReferralState {
 
     /** Raised and unclaimed -- in the shared judicial pool. */

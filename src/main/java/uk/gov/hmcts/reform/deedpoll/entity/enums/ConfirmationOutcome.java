@@ -28,6 +28,7 @@ package uk.gov.hmcts.reform.deedpoll.entity.enums;
  * then does whatever the process requires through the ordinary case edit, audited as their action rather
  * than as a side effect of this one.
  */
+@SuppressWarnings("java:S115") // These names are used by CCD or stored as part of the linking or referral contract.
 public enum ConfirmationOutcome {
 
     /**

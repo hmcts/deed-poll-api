@@ -10,6 +10,7 @@ import uk.gov.hmcts.ccd.sdk.api.CCD;
  * states on purpose: a CCD state named after one would be read as that state, and would be wrong the moment the
  * record moved on. The name is an implementation choice agreed 2026-09-27, not an onboarded identifier.
  */
+@SuppressWarnings("java:S115") // These names are used by CCD or stored as part of the linking or referral contract.
 public enum DeedPollCaseState {
 
     @CCD(label = "Registered")
