@@ -1,5 +1,6 @@
 package uk.gov.hmcts.reform.deedpoll.domain.deletion;
 
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -26,7 +27,6 @@ import uk.gov.hmcts.reform.deedpoll.repository.DeletionWorkRepository;
 
 import java.lang.reflect.Constructor;
 import java.sql.Timestamp;
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Arrays;
@@ -505,14 +505,12 @@ class ApplicationDeletionRestoreTest extends AbstractPostgresContainerTest {
     }
 
     private void awaitLockWaiters(int count) {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS);
-        while (System.nanoTime() < deadline) {
-            if (waiters() >= count) {
-                return;
-            }
-            pause();
-        }
-        throw new IllegalStateException("the restore never waited on the case lock");
+        Awaitility.await("restore and retry waiting on the case lock")
+            .pollInSameThread()
+            .pollDelay(0, TimeUnit.MILLISECONDS)
+            .pollInterval(20, TimeUnit.MILLISECONDS)
+            .atMost(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .until(() -> waiters() >= count);
     }
 
     /**
@@ -533,14 +531,5 @@ class ApplicationDeletionRestoreTest extends AbstractPostgresContainerTest {
             SELECT count(*) FROM blocked
             """, Integer.class);
         return waiting == null ? 0 : waiting;
-    }
-
-    private static void pause() {
-        try {
-            Thread.sleep(Duration.ofMillis(20));
-        } catch (InterruptedException interrupted) {
-            Thread.currentThread().interrupt();
-            throw new IllegalStateException(interrupted);
-        }
     }
 }

@@ -1,5 +1,6 @@
 package uk.gov.hmcts.reform.deedpoll.domain.documents.deletion;
 
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
@@ -383,24 +384,19 @@ class DocumentDeletionApplicationDeletionTest extends AbstractPostgresContainerT
      * queued after the first poll would never be seen.
      */
     private void awaitLockWaiters(int count) {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS);
-        while (System.nanoTime() < deadline) {
-            jdbc.queryForList("SELECT pg_stat_clear_snapshot()");
-            Integer waiting = jdbc.queryForObject("""
-                SELECT count(*) FROM pg_stat_activity
-                WHERE wait_event_type = 'Lock' AND datname = current_database()
-                """, Integer.class);
-            if (waiting != null && waiting >= count) {
-                return;
-            }
-            try {
-                Thread.sleep(20);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(interrupted);
-            }
-        }
-        throw new IllegalStateException("the admissions never waited on the case lock");
+        Awaitility.await("competing deletion admissions waiting on the case lock")
+            .pollInSameThread()
+            .pollDelay(0, TimeUnit.MILLISECONDS)
+            .pollInterval(20, TimeUnit.MILLISECONDS)
+            .atMost(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .until(() -> {
+                jdbc.queryForList("SELECT pg_stat_clear_snapshot()");
+                Integer waiting = jdbc.queryForObject("""
+                    SELECT count(*) FROM pg_stat_activity
+                    WHERE wait_event_type = 'Lock' AND datname = current_database()
+                    """, Integer.class);
+                return waiting != null && waiting >= count;
+            });
     }
 
     private String fixture(String ccdReference) {
