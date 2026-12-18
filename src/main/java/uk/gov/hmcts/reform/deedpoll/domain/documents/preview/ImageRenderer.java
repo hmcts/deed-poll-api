@@ -10,6 +10,7 @@ import org.apache.pdfbox.pdmodel.graphics.image.PDImageXObject;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.awt.Dimension;
 import java.awt.image.BufferedImage;
 import java.awt.image.DataBuffer;
 import java.awt.image.SampleModel;
@@ -80,9 +81,9 @@ final class ImageRenderer implements SourceRenderer {
                  ? new FileImageInputStream(source.toFile()) : null;
              PDDocument document = new PDDocument(workspace.streamCache(properties.maxOutputBytes()))) {
             ImageReader reader = readerFor(input);
-            // A JPEG is embedded as stored, so it is read whole once, and its orientation comes from those bytes.
-            byte[] jpeg = format == PreviewFormat.JPEG ? Files.readAllBytes(source) : null;
             try {
+                // A JPEG is embedded as stored and its orientation comes from those same bytes.
+                byte[] jpeg = format == PreviewFormat.JPEG ? Files.readAllBytes(source) : null;
                 // A PNG's metadata must be ignored: the JDK inflates every compressed zTXt and iTXt chunk while
                 // reading it, with no bound, so a few kilobytes of text could fill the heap past every limit here.
                 // Ignored, the reader skips them unread. A TIFF reader keeps its fields, each read only if it lies
@@ -90,14 +91,12 @@ final class ImageRenderer implements SourceRenderer {
                 reader.setInput(input, false, format != PreviewFormat.TIFF);
                 while (format == PreviewFormat.TIFF || frames == 0) {
                     budget.checkpoint();
-                    int width;
-                    int height;
-                    try {
-                        width = reader.getWidth(frames);
-                        height = reader.getHeight(frames);
-                    } catch (IndexOutOfBoundsException noMoreFrames) {
+                    Dimension dimensions = dimensionsOrEnd(reader, frames);
+                    if (dimensions == null) {
                         break;
                     }
+                    int width = dimensions.width;
+                    int height = dimensions.height;
                     if (frames >= properties.maxPages()) {
                         throw new PreviewError(PreviewFailure.LIMIT_EXCEEDED);
                     }
@@ -151,6 +150,14 @@ final class ImageRenderer implements SourceRenderer {
             TiffStructure.require(source, properties.maxPages(), budget);
         }
         return new FileImageInputStream(source.toFile());
+    }
+
+    private static Dimension dimensionsOrEnd(ImageReader reader, int index) throws IOException {
+        try {
+            return new Dimension(reader.getWidth(index), reader.getHeight(index));
+        } catch (IndexOutOfBoundsException noMoreFrames) {
+            return null;
+        }
     }
 
     private static Orientation orientation(byte[] jpeg, ImageInputStream directories, int index) throws IOException {
@@ -218,8 +225,9 @@ final class ImageRenderer implements SourceRenderer {
 
     private static void place(PDDocument document, PDImageXObject image, int width, int height,
                               Orientation orientation) {
-        float seenWidth = orientation.swapsAxes() ? height : width;
-        float seenHeight = orientation.swapsAxes() ? width : height;
+        boolean swapAxes = orientation.swapsAxes();
+        float seenWidth = (float) (swapAxes ? height : width);
+        float seenHeight = (float) (swapAxes ? width : height);
         PDRectangle a4 = PDRectangle.A4;
         PDRectangle box = seenWidth > seenHeight ? new PDRectangle(a4.getHeight(), a4.getWidth()) : a4;
         float scale = Math.min(box.getWidth() / seenWidth, box.getHeight() / seenHeight);
