@@ -174,7 +174,8 @@ class CurrentUserTest {
         void rolesAreNotEditable() {
             CurrentUser user = CurrentUser.currentUser(List.of(Role.DEEDPOLL_ADMIN), "A", SUBJECT);
 
-            assertThatThrownBy(() -> user.roles().add(Role.DEEDPOLL_ADMIN))
+            List<Role> roles = user.roles();
+            assertThatThrownBy(() -> roles.add(Role.DEEDPOLL_ADMIN))
                 .isInstanceOf(UnsupportedOperationException.class);
         }
     }
