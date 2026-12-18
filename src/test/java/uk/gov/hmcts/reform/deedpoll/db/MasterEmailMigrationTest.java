@@ -131,7 +131,8 @@ class MasterEmailMigrationTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("refuses a Master who is not on the list")
     void refusesAnUnknownMaster() {
-        assertThatThrownBy(() -> email(UUID.randomUUID(), "DIGEST", "2026-10-28:AM", "Pending"))
+        UUID unknownMaster = UUID.randomUUID();
+        assertThatThrownBy(() -> email(unknownMaster, "DIGEST", "2026-10-28:AM", "Pending"))
             .isInstanceOf(DataIntegrityViolationException.class)
             .hasMessageContaining("deedpoll_master_email_master_id_fkey");
     }
@@ -142,8 +143,9 @@ class MasterEmailMigrationTest extends AbstractPostgresContainerTest {
         UUID masterId = master();
         email(masterId, "DIGEST", "2026-10-28:AM", "Pending");
 
+        UUID owner = UUID.randomUUID();
         assertThatThrownBy(() -> jdbcTemplate.update(
-            "update deedpoll_master_email set owner = ? where master_id = ?", UUID.randomUUID(), masterId))
+            "update deedpoll_master_email set owner = ? where master_id = ?", owner, masterId))
             .isInstanceOf(DataIntegrityViolationException.class)
             .hasMessageContaining("deedpoll_master_email_claim_check");
     }
@@ -165,9 +167,10 @@ class MasterEmailMigrationTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("refuses a digest run for a slot other than AM or PM")
     void refusesAnUnknownSlot() {
+        LocalDate date = LocalDate.of(2026, 10, 28);
         assertThatThrownBy(() -> jdbcTemplate.update(
             "insert into deedpoll_window_digest_run (window_date, window_slot, ran_at) values (?, 'XX', ?)",
-            LocalDate.of(2026, 10, 28), NOW))
+            date, NOW))
             .isInstanceOf(DataIntegrityViolationException.class)
             .hasMessageContaining("deedpoll_window_digest_run_window_slot_check");
     }
@@ -206,8 +209,9 @@ class MasterEmailMigrationTest extends AbstractPostgresContainerTest {
         entityManager.persist(referral);
         entityManager.flush();
 
+        var referralId = referral.getId();
         assertThatThrownBy(() -> jdbcTemplate.update(
-            "update \"deedpoll_referral\" set \"remindersSent\" = -1 where \"id\" = ?", referral.getId()))
+            "update \"deedpoll_referral\" set \"remindersSent\" = -1 where \"id\" = ?", referralId))
             .isInstanceOf(DataIntegrityViolationException.class)
             .hasMessageContaining("deedpoll_referral_remindersSent_check");
     }
