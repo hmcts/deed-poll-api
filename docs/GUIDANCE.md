@@ -75,7 +75,7 @@ may read stays admin's rule: guide text is not case data, so the api does not re
 ### Editors: `EDIT_GUIDANCE`
 
 `EDIT_GUIDANCE` is granted to the Team leader, so the Delivery Manager inherits it. It is not granted to the deprecated
-admin role (a frozen set), a caseworker or a Master. Every route checks it first, before its body is read.
+admin role (a frozen set), a caseworker or a Master. Every route checks it first, before its body is read: the save, publish and restore bodies are not bound with `@RequestBody` but read after the check (`BoundedJsonBodies`, as the application deletion request), so a caller without it is 403 whatever they send. An editor's body is read up to 1 MiB (413 beyond) and only as `application/json` (415 otherwise); unparseable JSON is 400.
 
 | Method | Path | operationId | What it does |
 |---|---|---|---|

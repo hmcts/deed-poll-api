@@ -60,6 +60,7 @@ class GuidanceEditControllerTest extends AbstractPostgresContainerTest {
     private static final String SLUG = "how-a-case-moves-along";
     private static final String DRAFT = BASE + "/" + SLUG + "/draft";
     private static final String PUBLISH = DRAFT + "/publish";
+    private static final String RESTORE_1 = BASE + "/" + SLUG + "/versions/1/restore";
     private static final String EDITOR_NAME = "An editor";
     private static final String TEAM_LEADER = "caseworker-deedpoll-team-leader";
     private static final String DELIVERY_MANAGER = "caseworker-deedpoll-delivery-manager";
@@ -128,6 +129,52 @@ class GuidanceEditControllerTest extends AbstractPostgresContainerTest {
         assertThat(jdbc.queryForObject("SELECT revision FROM deedpoll_guide_draft WHERE slug = ?", Integer.class,
                                        SLUG)).isEqualTo(2);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_guide_draft", Integer.class)).isOne();
+        assertThat(publishedVersion()).isOne();
+        assertThat(guideEvents()).isEqualTo(events);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"caseworker-deedpoll", "caseworker-deedpoll-judicial", "caseworker-civil"})
+    @DisplayName("without EDIT_GUIDANCE a body that is not JSON, or of another type, is still 403: the check is first")
+    void refusedBeforeTheBodyIsRead(String role) throws Exception {
+        insertDraft(2);
+        final long events = guideEvents();
+        as(role);
+
+        for (String path : List.of(DRAFT, PUBLISH, RESTORE_1)) {
+            MockHttpServletRequestBuilder method = DRAFT.equals(path) ? put(path) : post(path);
+            send(method, "{").andExpect(status().isForbidden());
+            perform((DRAFT.equals(path) ? put(path) : post(path)).contentType(MediaType.TEXT_PLAIN).content("x"))
+                .andExpect(status().isForbidden());
+            perform((DRAFT.equals(path) ? put(path) : post(path))
+                .contentType(MediaType.APPLICATION_FORM_URLENCODED).content("revision=2"))
+                .andExpect(status().isForbidden());
+            perform(DRAFT.equals(path) ? put(path) : post(path)).andExpect(status().isForbidden());
+        }
+
+        assertThat(jdbc.queryForObject("SELECT revision FROM deedpoll_guide_draft WHERE slug = ?", Integer.class,
+                                       SLUG)).isEqualTo(2);
+        assertThat(guideEvents()).isEqualTo(events);
+    }
+
+    @Test
+    @DisplayName("an editor's unreadable body is 400, another media type 415, one over the cap 413; nothing written")
+    void editorsBodyIsReadAfterTheCheck() throws Exception {
+        insertDraft(2);
+        final long events = guideEvents();
+        as(TEAM_LEADER);
+
+        send(put(DRAFT), "{").andExpect(status().isBadRequest());
+        perform(put(DRAFT).contentType(MediaType.TEXT_PLAIN).content("x"))
+            .andExpect(status().isUnsupportedMediaType());
+        perform(post(PUBLISH).contentType(MediaType.APPLICATION_FORM_URLENCODED).content("revision=2"))
+            .andExpect(status().isUnsupportedMediaType());
+        String oversized = "{\"revision\":2,\"title\":\"" + "a".repeat(1024 * 1024) + "\"}";
+        send(put(DRAFT), oversized).andExpect(status().isPayloadTooLarge());
+        perform(post(PUBLISH)).andExpect(status().isBadRequest());
+
+        assertThat(jdbc.queryForObject("SELECT revision FROM deedpoll_guide_draft WHERE slug = ?", Integer.class,
+                                       SLUG)).isEqualTo(2);
         assertThat(publishedVersion()).isOne();
         assertThat(guideEvents()).isEqualTo(events);
     }

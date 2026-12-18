@@ -212,7 +212,9 @@ public class GuidanceRepository {
                            Timestamp.valueOf(at), byId, byName, slug, revision) == 1;
     }
 
-    /** Deletes the draft, which was at {@code revision}, and keeps that revision from being used again. */
+    /**
+     * Deletes the draft, which was at {@code revision}, and keeps that revision from being used again.
+     */
     public void deleteDraft(String slug, int revision) {
         jdbc.update(DELETE_DRAFT, slug);
         jdbc.update(RAISE_FLOOR, revision, slug);
