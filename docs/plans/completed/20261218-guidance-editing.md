@@ -279,12 +279,12 @@ git diff --check
   - Restore never changes what readers see.
 
 ### Task 7: OpenAPI and docs
-- [ ] `OpenAPIPublisherTest`: a `GUIDANCE_PATHS` list, the operationIds, "no subject" on every response, and the
+- [x] `OpenAPIPublisherTest`: a `GUIDANCE_PATHS` list, the operationIds, "no subject" on every response, and the
   README's route count.
-- [ ] `docs/GUIDANCE.md`: the model, the routes, the rules, the clash check and admin's half.
-- [ ] `CLAUDE.md`: a short section pointing to it, including "the 20 slugs are the whole set" and "AAT-only is
+- [x] `docs/GUIDANCE.md`: the model, the routes, the rules, the clash check and admin's half.
+- [x] `CLAUDE.md`: a short section pointing to it, including "the 20 slugs are the whole set" and "AAT-only is
   admin's filter".
-- [ ] Move this plan to `docs/plans/completed/`.
+- [x] Move this plan to `docs/plans/completed/`.
 
 ## Success criteria
 

@@ -75,6 +75,8 @@ domain/deletion                   the Delivery Manager's permanent application d
 domain/mi                         the management information figures (K1 to K4) from the case's dates, read
                                   by repository/ManagementInformationRepository's constant SQL, and StageTimings, the
                                   citizen dashboard's internal 90-day medians — NOT a port
+domain/guidance                   the staff guidance (V70): published readers, the editors' draft, publish, versions and
+                                  restore, and GuideContentRules (docs/GUIDANCE.md) — NOT a port
 domain/deeds                      fills the court's two Word deed templates from a case — NOT a port
 domain/documents/deletion         staff permanent document deletion: admission, the in-request remote steps, the
                                   recovery sweep and completion (DocumentDeletions, docs/DOCUMENT-DELETION.md) — NOT a port
@@ -107,8 +109,9 @@ src/cftlib/, src/cftlibTest/     the in-process CCD/CDAM stack and linking/docum
 `caseworker-deedpoll-team-leader` grants OVERRIDE_PRIVACY, DELETE_NOTE, DELETE_WITNESS,
 MANAGE_SHARED_QUERIES, REPAIR_CCD and ALLOCATE_REFERRALS (the referral queue, sending to Masters and reassigning;
 plan F1), VIEW_MANAGEMENT_INFORMATION (the aggregate MI figures; plan 20261103-mi-dashboard) and ACCESS_GAZETTE (reviewing
-and sending Gazette batches, and their history; the business, 2026-11-25).
-`caseworker-deedpoll-delivery-manager` inherits all eight and alone grants MANAGE_PROCESS_CONFIG (the process settings, the
+and sending Gazette batches, and their history; the business, 2026-11-25) and EDIT_GUIDANCE (editing and publishing the
+staff guidance; Steve, 2026-12-18).
+`caseworker-deedpoll-delivery-manager` inherits all nine and alone grants MANAGE_PROCESS_CONFIG (the process settings, the
 bank holidays, the Masters list's writes and the Gazette recipient; any staff role reads the Masters list and the bank
 holidays) and DELETE_APPLICATION (permanent application deletion, `docs/APPLICATION-DELETION.md`; there is no other way
 to delete a case; it also restores an application during its deletion's grace period). The Gazette recipient's GET and
@@ -342,6 +345,23 @@ No CFT Fees & Pay and no webhook. `POST /citizen/applications/{id}/payment` star
   they are disposed with the case. `GovUkPayProperties.toString` hides the key. Tests use WireMock only.
 - **The chart mounts `govuk-pay-api-key` in aat, demo and ithc**, so that vault secret must exist before the chart deploys
   there. Prod's Flux list omits it, so prod mounts no key and stays fail-closed.
+
+### Staff guidance is edited here, and admin shows it (plan 20261218; `docs/GUIDANCE.md`)
+
+V70's `deedpoll_guide`, `_version` (append-only by trigger; version 1 is the seed, with null attribution) and
+`_draft` hold the 20 job cards admin used to ship as code. `domain/guidance`, `CaseworkerGuidanceController`,
+`JudicialGuidanceController`; twelve operations counted apart as `GUIDANCE_PATHS`.
+- **The 20 slugs are the whole set.** No route creates or retires a guide; an unknown slug is 404 everywhere. Only
+  the title, summary and ordered blocks are editable. The access rule, contexts, order, stage and AAT-only marks stay
+  in admin's code.
+- **AAT-only is admin's filter.** `availability` is read-only: refused in any body, kept by a block's id wherever it
+  moves, and the api never filters on it, because only admin knows the environment allowlist.
+- Readers (`/caseworker/guidance…`, `/judicial/guidance…`) are any member of the area and never see a draft; every
+  edit route is `EDIT_GUIDANCE`, checked before the body. Saves, publish, discard and restore check the draft's
+  `revision` under `FOR UPDATE`, stale before no-op. Restore never publishes. Responses carry names, never subjects;
+  audit entries carry field names, never text, and no error or log line carries guide text.
+- `GuideContentRules` holds the limits and text rules (`@`, `http`, `[CONFIRM]`), which mirror admin's `guide.ts`
+  (`GuideBlock`, `FORBIDDEN_TEXT`): change them together. `OpenAPIWriteBodies` publishes the same constants.
 
 ## Rules that break things silently if ignored
 

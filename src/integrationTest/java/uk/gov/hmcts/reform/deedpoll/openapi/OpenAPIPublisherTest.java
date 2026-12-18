@@ -987,6 +987,13 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
         assertThat(CASEWORKER_PATHS).doesNotContainAnyElementsOf(GUIDANCE_PATHS);
         assertThat(JUDICIAL_PATHS).doesNotContainAnyElementsOf(GUIDANCE_PATHS);
 
+        // Twelve operations across ten paths, the number the README's surface paragraph states: four reads (two per
+        // area) and eight editors' operations (the library, the draft's three, publish, the versions' two, restore).
+        long operations = GUIDANCE_PATHS.stream()
+            .mapToLong(path -> paths.get(path).size())
+            .sum();
+        assertThat(operations).isEqualTo(12);
+
         JsonNode schemas = spec.at("/components/schemas");
         for (String schema : List.of("GuideResponse", "GuideSummaryResponse", "GuideBlockResponse", "JudicialGuide",
                                      "JudicialGuideSummary", "JudicialGuideBlock", "GuideLibraryResponse",
