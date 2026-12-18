@@ -259,7 +259,7 @@ class GuidanceVersionControllerTest extends AbstractPostgresContainerTest {
         assertThat(restored.get("summary")).isEqualTo(original.get("summary"));
         assertReadersSee(second);
 
-        JsonNode third = body(send(post(DRAFT + "/publish"), "{\"revision\":0}").andExpect(status().isOk()));
+        JsonNode third = body(send(post(DRAFT + "/publish"), "{\"revision\":2}").andExpect(status().isOk()));
         jdbc.execute("SET CONSTRAINTS ALL IMMEDIATE");
 
         assertThat(third.get("version").asInt()).isEqualTo(3);

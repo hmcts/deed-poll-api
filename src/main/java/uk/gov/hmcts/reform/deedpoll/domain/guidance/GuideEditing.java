@@ -81,9 +81,9 @@ public class GuideEditing {
         }
         GuideContent content = publishedContent(slug, published);
         LocalDateTime now = now();
-        repository.insertDraft(slug, content, null, now, subject, caller.name());
+        int revision = repository.insertDraft(slug, content, null, now, subject, caller.name());
         record(caller, AuditAction.GUIDE_DRAFT_STARTED, slug, List.of());
-        return new GuideDraft(slug, 0, content, null, now, caller.name());
+        return new GuideDraft(slug, revision, content, null, now, caller.name());
     }
 
     /**
@@ -123,7 +123,7 @@ public class GuideEditing {
         int revision = revisionParameter(revisionText);
         lockGuide(slug);
         currentDraft(slug, revision);
-        repository.deleteDraft(slug);
+        repository.deleteDraft(slug, revision);
         record(caller, AuditAction.GUIDE_DRAFT_DISCARDED, slug, List.of());
     }
 
@@ -151,7 +151,7 @@ public class GuideEditing {
         int next = Math.incrementExact(published);
         LocalDateTime now = now();
         repository.publish(slug, next, draft.content(), draft.restoredFrom(), now, subject, caller.name());
-        repository.deleteDraft(slug);
+        repository.deleteDraft(slug, revision);
         record(caller, AuditAction.GUIDE_PUBLISHED, slug, draft.content().fieldsChangedFrom(before, true));
         return new PublishedGuide(slug, next, now, draft.content());
     }
@@ -222,9 +222,9 @@ public class GuideEditing {
             changed = content.fieldsChangedFrom(draft.get().content(), false);
             answer = new GuideDraft(slug, nextRevision, content, version, now, caller.name());
         } else {
-            repository.insertDraft(slug, content, version, now, subject, caller.name());
+            int started = repository.insertDraft(slug, content, version, now, subject, caller.name());
             changed = content.fieldsChangedFrom(publishedContent(slug, published), false);
-            answer = new GuideDraft(slug, 0, content, version, now, caller.name());
+            answer = new GuideDraft(slug, started, content, version, now, caller.name());
         }
         record(caller, AuditAction.GUIDE_RESTORED, slug, changed);
         return answer;

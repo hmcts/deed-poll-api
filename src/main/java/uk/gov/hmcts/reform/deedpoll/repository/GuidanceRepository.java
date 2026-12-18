@@ -72,7 +72,10 @@ public class GuidanceRepository {
     private static final String INSERT_DRAFT = """
         INSERT INTO deedpoll_guide_draft (slug, title, summary, blocks, revision, restored_from, updated_at,
             updated_by_id, updated_by_name)
-        VALUES (?, ?, ?, ?::jsonb, 0, ?, ?, ?, ?)
+        SELECT ?, ?, ?, ?::jsonb, g.draft_floor + 1, ?, ?, ?, ?
+          FROM deedpoll_guide g
+         WHERE g.slug = ?
+        RETURNING revision
         """;
     private static final String UPDATE_DRAFT = """
         UPDATE deedpoll_guide_draft
@@ -82,6 +85,9 @@ public class GuidanceRepository {
         """;
     private static final String DELETE_DRAFT = """
         DELETE FROM deedpoll_guide_draft WHERE slug = ?
+        """;
+    private static final String RAISE_FLOOR = """
+        UPDATE deedpoll_guide SET draft_floor = GREATEST(draft_floor, ?) WHERE slug = ?
         """;
     private static final String INSERT_VERSION = """
         INSERT INTO deedpoll_guide_version (slug, version, title, summary, blocks, restored_from, published_at,
@@ -181,11 +187,19 @@ public class GuidanceRepository {
                            restoredFrom, Timestamp.valueOf(at), byId, byName, slug, revision) == 1;
     }
 
-    /** A new draft at revision 0. */
-    public void insertDraft(String slug, GuideContent content, Integer restoredFrom, LocalDateTime at, String byId,
-                            String byName) {
-        jdbc.update(INSERT_DRAFT, slug, content.title(), content.summary(), storedBlocks(content), restoredFrom,
-                    Timestamp.valueOf(at), byId, byName);
+    /**
+     * A new draft, one revision above any an earlier draft of the guide reached (0 for the first), which it answers;
+     * the caller holds the guide's lock.
+     */
+    public int insertDraft(String slug, GuideContent content, Integer restoredFrom, LocalDateTime at, String byId,
+                           String byName) {
+        Integer revision = jdbc.queryForObject(INSERT_DRAFT, Integer.class, slug, content.title(), content.summary(),
+                                               storedBlocks(content), restoredFrom, Timestamp.valueOf(at), byId,
+                                               byName, slug);
+        if (revision == null) {
+            throw new IllegalStateException("A guide's draft could not be started");
+        }
+        return revision;
     }
 
     /**
@@ -198,8 +212,10 @@ public class GuidanceRepository {
                            Timestamp.valueOf(at), byId, byName, slug, revision) == 1;
     }
 
-    public void deleteDraft(String slug) {
+    /** Deletes the draft, which was at {@code revision}, and keeps that revision from being used again. */
+    public void deleteDraft(String slug, int revision) {
         jdbc.update(DELETE_DRAFT, slug);
+        jdbc.update(RAISE_FLOOR, revision, slug);
     }
 
     /** A published version, never version 1 (only the seed writes that), and the guide moved to it. */

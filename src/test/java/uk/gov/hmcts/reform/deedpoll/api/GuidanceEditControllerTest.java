@@ -153,6 +153,20 @@ class GuidanceEditControllerTest extends AbstractPostgresContainerTest {
     }
 
     @Test
+    @DisplayName("a draft started after a discard never reuses a revision, so an old request is 409")
+    void recreatedDraftHasANewRevision() throws Exception {
+        JsonNode first = body(perform(post(DRAFT)).andExpect(status().isCreated()));
+        assertThat(first.get("revision").asInt()).isZero();
+        perform(delete(DRAFT).param("revision", "0")).andExpect(status().isNoContent());
+
+        JsonNode second = body(perform(post(DRAFT)).andExpect(status().isCreated()));
+        assertThat(second.get("revision").asInt()).isEqualTo(1);
+        send(put(DRAFT), saveBody(first).put("title", "An old editor's title").toString())
+            .andExpect(status().isConflict());
+        perform(delete(DRAFT).param("revision", "0")).andExpect(status().isConflict());
+    }
+
+    @Test
     @DisplayName("starting a second draft is 409, and an unknown slug is 404")
     void startTwice() throws Exception {
         perform(post(DRAFT)).andExpect(status().isCreated());
