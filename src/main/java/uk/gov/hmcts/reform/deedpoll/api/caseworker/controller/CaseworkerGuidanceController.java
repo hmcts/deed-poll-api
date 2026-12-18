@@ -17,7 +17,10 @@ import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.GuideDraftResponse;
 import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.GuideLibraryResponse;
 import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.GuideListResponse;
 import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.GuideResponse;
+import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.GuideVersionListResponse;
+import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.GuideVersionResponse;
 import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.PublishGuideDraftRequest;
+import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.RestoreGuideVersionRequest;
 import uk.gov.hmcts.reform.deedpoll.api.caseworker.dto.SaveGuideDraftRequest;
 import uk.gov.hmcts.reform.deedpoll.auth.CurrentUsers;
 import uk.gov.hmcts.reform.deedpoll.domain.audit.AuditAction;
@@ -30,7 +33,8 @@ import uk.gov.hmcts.reform.deedpoll.domain.guidance.GuideReaders;
  * the 20 guides, never a draft. The judicial area has the same two reads for Masters.
  *
  * <p>And as Team leaders and Delivery Managers edit it (decision 5): the library, and each guide's one draft started,
- * saved, discarded and published, all under {@code EDIT_GUIDANCE}, checked before the body is read. {@code library}
+ * saved, discarded and published, and its versions read and restored as the draft, all under
+ * {@code EDIT_GUIDANCE}, checked before the body is read. {@code library}
  * is a literal path, so it never resolves as a slug.
  */
 @RestController
@@ -103,6 +107,37 @@ public class CaseworkerGuidanceController {
     public GuideResponse publishDraft(@PathVariable("slug") String slug,
                                       @RequestBody PublishGuideDraftRequest request) {
         return GuideResponse.from(editing.publish(CurrentUsers.required(), slug, request.fields()));
+    }
+
+    @Operation(operationId = "listGuideVersions", summary = "A guide's versions, newest first",
+        description = EDITORS + "Each version's number, publishedAt, publishedByName and restoredFrom, newest first. "
+            + "Version 1 is the original guidance, with publishedAt and publishedByName null. Names only, never a "
+            + "subject. An unknown slug is 404.")
+    @GetMapping("/{slug}/versions")
+    public GuideVersionListResponse versions(@PathVariable("slug") String slug) {
+        return GuideVersionListResponse.from(editing.versions(CurrentUsers.required(), slug));
+    }
+
+    @Operation(operationId = "getGuideVersion", summary = "Read one version of a guide, whole",
+        description = EDITORS + "The version's content, block ids included, and who published it by name. An "
+            + "unknown slug, or a version the guide does not have, is 404.")
+    @GetMapping("/{slug}/versions/{version}")
+    public GuideVersionResponse version(@PathVariable("slug") String slug, @PathVariable("version") String version) {
+        return GuideVersionResponse.from(editing.version(CurrentUsers.required(), slug, version));
+    }
+
+    @Operation(operationId = "restoreGuideVersion", summary = "Restore a version of a guide as its draft",
+        description = EDITORS + "The draft becomes a copy of the version, block ids included, and remembers it as "
+            + "restoredFrom, which is published with the next version. The body is revision alone: the draft's, or "
+            + "null when the guide has no draft, which starts one. Any other revision is 409 (\"This draft has "
+            + "changed since you opened it. Reload the guide before saving.\"). Restoring the published version is "
+            + "allowed and discards the draft's changes. Nothing is published: readers see no change. An unknown "
+            + "slug or version is 404. Answers the draft.")
+    @AuditedAs(AuditAction.GUIDE_RESTORED)
+    @PostMapping("/{slug}/versions/{version}/restore")
+    public GuideDraftResponse restore(@PathVariable("slug") String slug, @PathVariable("version") String version,
+                                      @RequestBody RestoreGuideVersionRequest request) {
+        return GuideDraftResponse.from(editing.restore(CurrentUsers.required(), slug, version, request.fields()));
     }
 
     @Operation(operationId = "listGuides", summary = "List the published guides",

@@ -269,8 +269,8 @@ git diff --check
   - One audit entry per write, with field names only.
 
 ### Task 6: Versions and restore
-- [ ] Decisions 5 and 9: list, read and restore.
-- [ ] Tests:
+- [x] Decisions 5 and 9: list, read and restore.
+- [x] Tests:
   - Restore with no draft (`revision: null`) and over a draft (the current revision).
   - A stale restore is 409.
   - An unknown version is 404.

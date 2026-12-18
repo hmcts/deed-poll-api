@@ -11,6 +11,8 @@ import uk.gov.hmcts.reform.deedpoll.domain.guidance.GuideContent;
 import uk.gov.hmcts.reform.deedpoll.domain.guidance.GuideContentRules;
 import uk.gov.hmcts.reform.deedpoll.domain.guidance.GuideDraft;
 import uk.gov.hmcts.reform.deedpoll.domain.guidance.GuideSummary;
+import uk.gov.hmcts.reform.deedpoll.domain.guidance.GuideVersion;
+import uk.gov.hmcts.reform.deedpoll.domain.guidance.GuideVersionEntry;
 import uk.gov.hmcts.reform.deedpoll.domain.guidance.LibraryGuide;
 import uk.gov.hmcts.reform.deedpoll.domain.guidance.PublishedGuide;
 
@@ -90,8 +92,28 @@ public class GuidanceRepository {
         UPDATE deedpoll_guide SET published_version = ? WHERE slug = ?
         """;
 
+    private static final String LIST_VERSIONS = """
+        SELECT version, published_at, published_by_name, restored_from
+          FROM deedpoll_guide_version
+         WHERE slug = ?
+         ORDER BY version DESC
+        """;
+    private static final String FIND_VERSION_WHOLE = """
+        SELECT slug, version, title, summary, blocks::text AS blocks, published_at, published_by_name, restored_from
+          FROM deedpoll_guide_version
+         WHERE slug = ? AND version = ?
+        """;
+    private static final String RESTORE_DRAFT = """
+        UPDATE deedpoll_guide_draft
+           SET title = ?, summary = ?, blocks = ?::jsonb, revision = ?, restored_from = ?, updated_at = ?,
+               updated_by_id = ?, updated_by_name = ?
+         WHERE slug = ? AND revision = ?
+        """;
+
     private static final TypeReference<List<Map<String, Object>>> STORED_BLOCKS = new TypeReference<>() {
     };
+
+    private static final RowMapper<GuideVersionEntry> VERSION_ENTRY = (row, index) -> entry(row);
 
     private static final RowMapper<GuideSummary> SUMMARY = (row, index) -> new GuideSummary(
         row.getString("slug"), row.getString("title"), row.getString("summary"), row.getInt("version"),
@@ -135,6 +157,28 @@ public class GuidanceRepository {
     /** One version of a guide, whole. */
     public Optional<PublishedGuide> findVersion(String slug, int version) {
         return jdbc.query(FIND_VERSION, (row, index) -> published(row), slug, version).stream().findFirst();
+    }
+
+    /** A guide's versions, newest first; empty for a slug that is not one of the 20. */
+    public List<GuideVersionEntry> listVersions(String slug) {
+        return jdbc.query(LIST_VERSIONS, VERSION_ENTRY, slug);
+    }
+
+    /** One version of a guide, whole, with who published it by name. */
+    public Optional<GuideVersion> findVersionWhole(String slug, int version) {
+        return jdbc.query(FIND_VERSION_WHOLE, (row, index) -> new GuideVersion(row.getString("slug"), entry(row),
+            GuideContentRules.fromStored(row.getString("title"), row.getString("summary"),
+                                         blocks(row.getString("blocks")))), slug, version).stream().findFirst();
+    }
+
+    /**
+     * Replaces the draft's content with a restored version's, remembers {@code restoredFrom} and moves it to
+     * {@code nextRevision}, only while it is still at {@code revision}; false when it was not.
+     */
+    public boolean restoreDraft(String slug, int revision, int nextRevision, GuideContent content, int restoredFrom,
+                                LocalDateTime at, String byId, String byName) {
+        return jdbc.update(RESTORE_DRAFT, content.title(), content.summary(), storedBlocks(content), nextRevision,
+                           restoredFrom, Timestamp.valueOf(at), byId, byName, slug, revision) == 1;
     }
 
     /** A new draft at revision 0. */
@@ -194,6 +238,11 @@ public class GuidanceRepository {
         } catch (JsonProcessingException e) {
             throw new IllegalStateException("A stored guide's blocks are not readable", e);
         }
+    }
+
+    private static GuideVersionEntry entry(ResultSet row) throws SQLException {
+        return new GuideVersionEntry(row.getInt("version"), timestamp(row, "published_at"),
+                                     row.getString("published_by_name"), row.getObject("restored_from", Integer.class));
     }
 
     private static LocalDateTime timestamp(ResultSet row, String column) throws SQLException {

@@ -21,6 +21,8 @@ import java.time.temporal.ChronoUnit;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
+import java.util.Optional;
 
 /**
  * The editors' half of the staff guidance (plan 20261218-guidance-editing, decisions 5, 8, 9 and 11): the library,
@@ -32,6 +34,11 @@ import java.util.Map;
  * anything else about the body is judged: a stale revision is 409 even when the body says what the draft already
  * says, so an out-of-date editor is never told they saved. A save identical to the draft is then a no-op: no new
  * revision and no audit entry.
+ *
+ * <p>A guide's versions are read whole by its editors, and any of them may be restored as the draft: a copy of the
+ * version, its block ids included, that remembers {@code restoredFrom} for the next publish. Restore never publishes,
+ * so readers see nothing change until somebody publishes the draft. Its {@code revision} is the draft's, or
+ * {@code null} when there is none, and any other answer is the same 409 as a stale save.
  *
  * <p>Attribution is the caller's subject and name, stored; responses carry the name only. Audit entries are on the
  * guide by slug and name fields only, never text: no case owns a guide, so a value could never be disposed with one.
@@ -45,6 +52,7 @@ public class GuideEditing {
     static final String DRAFT_EXISTS = "This guide already has a draft. Open it from the library.";
     static final String STALE = "This draft has changed since you opened it. Reload the guide before saving.";
     static final String SAME_AS_PUBLISHED = "The draft is the same as the published guide.";
+    static final String NO_SUCH_VERSION = "This guide has no such version";
     static final String RELOAD = "Reload the guide before saving.";
 
     private final GuidanceRepository repository;
@@ -71,7 +79,7 @@ public class GuideEditing {
         if (repository.findDraftForUpdate(slug).isPresent()) {
             throw new ConflictError(DRAFT_EXISTS);
         }
-        GuideContent content = version(slug, published).content();
+        GuideContent content = publishedContent(slug, published);
         LocalDateTime now = now();
         repository.insertDraft(slug, content, null, now, subject, caller.name());
         record(caller, AuditAction.GUIDE_DRAFT_STARTED, slug, List.of());
@@ -136,7 +144,7 @@ public class GuideEditing {
         int revision = revision(body.get(REVISION));
         int published = lockGuide(slug);
         GuideDraft draft = currentDraft(slug, revision);
-        GuideContent before = version(slug, published).content();
+        GuideContent before = publishedContent(slug, published);
         if (draft.content().sameAs(before)) {
             throw new InvalidInputError(SAME_AS_PUBLISHED);
         }
@@ -146,6 +154,85 @@ public class GuideEditing {
         repository.deleteDraft(slug);
         record(caller, AuditAction.GUIDE_PUBLISHED, slug, draft.content().fieldsChangedFrom(before, true));
         return new PublishedGuide(slug, next, now, draft.content());
+    }
+
+    /** A guide's versions, newest first, by name and never subject; 404 for a slug that is not one of the 20. */
+    @Transactional(readOnly = true)
+    public List<GuideVersionEntry> versions(CurrentUser caller, String slug) {
+        caller.require(Capability.EDIT_GUIDANCE);
+        List<GuideVersionEntry> versions = repository.listVersions(slug);
+        if (versions.isEmpty()) {
+            throw new NotFoundError(GuidanceService.NO_SUCH_GUIDE);
+        }
+        return versions;
+    }
+
+    /** One version of a guide, whole; 404 for an unknown slug or a version the guide does not have. */
+    @Transactional(readOnly = true)
+    public GuideVersion version(CurrentUser caller, String slug, String versionText) {
+        caller.require(Capability.EDIT_GUIDANCE);
+        Optional<GuideVersion> found = versionNumber(versionText)
+            .flatMap(version -> repository.findVersionWhole(slug, version));
+        if (found.isPresent()) {
+            return found.get();
+        }
+        if (repository.findPublished(slug).isEmpty()) {
+            throw new NotFoundError(GuidanceService.NO_SUCH_GUIDE);
+        }
+        throw new NotFoundError(NO_SUCH_VERSION);
+    }
+
+    /**
+     * Makes the draft a copy of a version, starting the draft when there is none, with {@code restoredFrom} set to
+     * that version. The body is {@code revision} alone: the draft's, or {@code null} when the guide has no draft.
+     * Restoring the published version is allowed, and discards the draft's changes. Nothing is published.
+     */
+    @Transactional
+    public GuideDraft restore(CurrentUser caller, String slug, String versionText, Map<String, Object> body) {
+        caller.require(Capability.EDIT_GUIDANCE);
+        final String subject = caller.requireUserId();
+        for (String key : body.keySet()) {
+            if (!REVISION.equals(key)) {
+                throw invalid(key, "Only revision may be supplied.");
+            }
+        }
+        if (!body.containsKey(REVISION)) {
+            throw invalid(REVISION, RELOAD);
+        }
+        Integer revision = body.get(REVISION) == null ? null : revision(body.get(REVISION));
+        int published = lockGuide(slug);
+        GuideVersion restored = versionNumber(versionText)
+            .flatMap(version -> repository.findVersionWhole(slug, version))
+            .orElseThrow(() -> new NotFoundError(NO_SUCH_VERSION));
+        Optional<GuideDraft> draft = repository.findDraftForUpdate(slug);
+        if (!Objects.equals(draft.map(GuideDraft::revision).orElse(null), revision)) {
+            throw new ConflictError(STALE);
+        }
+        GuideContent content = restored.content();
+        int version = restored.entry().version();
+        LocalDateTime now = now();
+        GuideDraft answer;
+        List<String> changed;
+        if (draft.isPresent()) {
+            int nextRevision = Math.incrementExact(revision);
+            if (!repository.restoreDraft(slug, revision, nextRevision, content, version, now, subject,
+                                         caller.name())) {
+                throw new IllegalStateException("A locked guide draft changed under its lock");
+            }
+            changed = content.fieldsChangedFrom(draft.get().content(), false);
+            answer = new GuideDraft(slug, nextRevision, content, version, now, caller.name());
+        } else {
+            repository.insertDraft(slug, content, version, now, subject, caller.name());
+            changed = content.fieldsChangedFrom(publishedContent(slug, published), false);
+            answer = new GuideDraft(slug, 0, content, version, now, caller.name());
+        }
+        record(caller, AuditAction.GUIDE_RESTORED, slug, changed);
+        return answer;
+    }
+
+    /** A path's version number, at most nine digits; anything else names no version. */
+    private static Optional<Integer> versionNumber(String text) {
+        return text != null && text.matches("\\d{1,9}") ? Optional.of(Integer.parseInt(text)) : Optional.empty();
     }
 
     /** Microseconds, as the column holds them, so an answer built here reads back the same. */
@@ -169,9 +256,10 @@ public class GuideEditing {
         return draft;
     }
 
-    private PublishedGuide version(String slug, int version) {
+    private GuideContent publishedContent(String slug, int version) {
         return repository.findVersion(slug, version)
-            .orElseThrow(() -> new IllegalStateException("A guide's published version is missing"));
+            .orElseThrow(() -> new IllegalStateException("A guide's published version is missing"))
+            .content();
     }
 
     private void record(CurrentUser caller, AuditAction action, String slug, List<String> fields) {

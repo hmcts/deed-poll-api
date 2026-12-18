@@ -201,7 +201,10 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
         "/judicial/guidance/{slug}",
         "/caseworker/guidance/library",
         "/caseworker/guidance/{slug}/draft",
-        "/caseworker/guidance/{slug}/draft/publish"
+        "/caseworker/guidance/{slug}/draft/publish",
+        "/caseworker/guidance/{slug}/versions",
+        "/caseworker/guidance/{slug}/versions/{version}",
+        "/caseworker/guidance/{slug}/versions/{version}/restore"
     );
 
     /** Delivery Manager-only publication history, whose single GET is asserted separately. */
@@ -949,7 +952,7 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
     }
 
     /**
-     * The guidance routes: the four reads, one GET each, and the editors' library and draft, under their
+     * The guidance routes: the four reads, one GET each, and the editors' library, draft and versions, under their
      * operationIds, counted in neither area's total, and no response naming anyone by subject.
      */
     @DisplayName("Documents the guidance routes, apart from both areas' counts")
@@ -970,7 +973,10 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
             GUIDANCE_PATHS.get(4), Map.of("get", "getGuidanceLibrary"),
             GUIDANCE_PATHS.get(5), Map.of("post", "startGuideDraft", "put", "saveGuideDraft",
                                           "delete", "discardGuideDraft"),
-            GUIDANCE_PATHS.get(6), Map.of("post", "publishGuideDraft"));
+            GUIDANCE_PATHS.get(6), Map.of("post", "publishGuideDraft"),
+            GUIDANCE_PATHS.get(7), Map.of("get", "listGuideVersions"),
+            GUIDANCE_PATHS.get(8), Map.of("get", "getGuideVersion"),
+            GUIDANCE_PATHS.get(9), Map.of("post", "restoreGuideVersion"));
         for (String path : GUIDANCE_PATHS) {
             Map<String, String> methods = operationIds.get(path);
             assertThat(paths.get(path).fieldNames()).toIterable().as(path)
@@ -984,7 +990,9 @@ class OpenAPIPublisherTest extends AbstractPostgresContainerTest {
         JsonNode schemas = spec.at("/components/schemas");
         for (String schema : List.of("GuideResponse", "GuideSummaryResponse", "GuideBlockResponse", "JudicialGuide",
                                      "JudicialGuideSummary", "JudicialGuideBlock", "GuideLibraryResponse",
-                                     "GuideLibraryEntryResponse", "GuideDraftResponse")) {
+                                     "GuideLibraryEntryResponse", "GuideDraftResponse",
+                                     "GuideVersionListResponse", "GuideVersionSummaryResponse",
+                                     "GuideVersionResponse")) {
             assertThat(schemas.get(schema).get("properties").fieldNames()).toIterable()
                 .as(schema).noneMatch(name -> name.toLowerCase(Locale.ROOT).contains("byid")
                     || name.toLowerCase(Locale.ROOT).contains("subject"));

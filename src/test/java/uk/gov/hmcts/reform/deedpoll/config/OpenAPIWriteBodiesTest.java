@@ -105,6 +105,7 @@ class OpenAPIWriteBodiesTest {
         Components components = new Components();
         components.addSchemas("SaveGuideDraftRequest", new Schema<>());
         components.addSchemas("PublishGuideDraftRequest", new Schema<>());
+        components.addSchemas("RestoreGuideVersionRequest", new Schema<>());
         OpenAPI openApi = new OpenAPI().components(components).paths(new Paths());
 
         underTest.writeBodyCustomizer().customise(openApi);
@@ -137,6 +138,12 @@ class OpenAPIWriteBodiesTest {
         assertThat(publish.getProperties()).containsOnlyKeys("revision");
         assertThat(publish.getRequired()).containsExactly("revision");
         assertThat(publish.getAdditionalProperties()).isEqualTo(false);
+
+        Schema<?> restore = schema(openApi, "RestoreGuideVersionRequest");
+        assertThat(restore.getProperties()).containsOnlyKeys("revision");
+        assertThat(restore.getProperties().get("revision").getNullable()).isTrue();
+        assertThat(restore.getRequired()).containsExactly("revision");
+        assertThat(restore.getAdditionalProperties()).isEqualTo(false);
     }
 
     private static java.util.List<Object> enumOf(Schema<?> schema) {

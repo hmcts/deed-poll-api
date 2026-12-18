@@ -293,7 +293,7 @@ public class OpenAPIWriteBodies {
     }
 
     /**
-     * The guide draft's save and publish bodies (plan 20261218-guidance-editing): the limits are
+     * The guide draft's save, publish and restore bodies (plan 20261218-guidance-editing): the limits are
      * {@link GuideContentRules}'s, so the document says what the service enforces.
      */
     private void describeGuideBodies(OpenAPI openApi) {
@@ -320,6 +320,16 @@ public class OpenAPIWriteBodies {
             publish.addProperty(GuideEditing.REVISION, guideRevision());
             publish.setRequired(List.of(GuideEditing.REVISION));
             publish.setAdditionalProperties(false);
+        }
+        Schema<?> restore = schema(openApi, "RestoreGuideVersionRequest");
+        if (restore != null) {
+            restore.setType("object");
+            restore.setProperties(null);
+            restore.addProperty(GuideEditing.REVISION, guideRevision().nullable(true)
+                .description("The draft's revision as last read, or null when the guide has no draft; any other "
+                    + "answer returns 409."));
+            restore.setRequired(List.of(GuideEditing.REVISION));
+            restore.setAdditionalProperties(false);
         }
     }
 
