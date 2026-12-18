@@ -131,7 +131,9 @@ class CdamFormsSendTest extends AbstractPostgresContainerTest {
             SELECT count(*) FROM deedpoll_stagedpayload p JOIN deedpoll_deedpreparation d ON p.id = d."documentId"
             WHERE d."deedPollId" = ?
             """, Long.class, id)).isZero();
-        assertThatThrownBy(() -> emails.send(id, template(deed), Map.of("additional_notes", "changed"), key, CALLER))
+        var emailTemplate = template(deed);
+        Map<String, Object> amendedFields = Map.of("additional_notes", "changed");
+        assertThatThrownBy(() -> emails.send(id, emailTemplate, amendedFields, key, CALLER))
             .isInstanceOf(ConflictError.class);
         verify(store).save(any());
     }
@@ -184,7 +186,8 @@ class CdamFormsSendTest extends AbstractPostgresContainerTest {
     @Test
     void springProxyRefusesOuterTransaction() {
         String id = linkedCase(DeedTemplate.ADULT);
-        assertThatThrownBy(() -> new TransactionTemplate(transactions).execute(status -> send(id)))
+        var transaction = new TransactionTemplate(transactions);
+        assertThatThrownBy(() -> transaction.execute(status -> send(id)))
             .isInstanceOf(IllegalStateException.class);
         verifyNoInteractions(store, event);
     }
@@ -313,7 +316,8 @@ class CdamFormsSendTest extends AbstractPostgresContainerTest {
         jdbc.update("UPDATE deedpoll_deedpoll SET type = 'Minor' WHERE id = ?", id);
         assertThatThrownBy(() -> send(id, DeedTemplate.MINOR, key))
             .isInstanceOf(ConflictError.class).hasMessage(CaseEmailService.REQUEST_ALREADY_USED);
-        assertThatThrownBy(() -> send(id, DeedTemplate.MINOR, UUID.randomUUID()))
+        UUID anotherKey = UUID.randomUUID();
+        assertThatThrownBy(() -> send(id, DeedTemplate.MINOR, anotherKey))
             .isInstanceOf(ConflictError.class).hasMessageContaining("already requested");
         verify(store).save(any());
     }
@@ -365,7 +369,8 @@ class CdamFormsSendTest extends AbstractPostgresContainerTest {
             .when(reader).downloadDocument(id, prepared.documentId());
         assertThat(send(id).enqueued()).isTrue();
         verify(store).save(any());
-        assertThatThrownBy(() -> preparations.content(id, prepared.documentId())).isInstanceOf(ConflictError.class);
+        String documentId = prepared.documentId();
+        assertThatThrownBy(() -> preparations.content(id, documentId)).isInstanceOf(ConflictError.class);
     }
 
     @Test
