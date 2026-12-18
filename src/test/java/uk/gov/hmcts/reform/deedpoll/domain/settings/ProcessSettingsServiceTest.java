@@ -62,7 +62,8 @@ class ProcessSettingsServiceTest {
         CurrentUser caller = CurrentUser.currentUser(roles, "Staff", "subject");
 
         assertThatThrownBy(() -> service.get(caller)).isInstanceOf(ForbiddenError.class);
-        assertThatThrownBy(() -> service.update(caller, valid(2880, 0))).isInstanceOf(ForbiddenError.class);
+        Map<String, Object> input = valid(2880, 0);
+        assertThatThrownBy(() -> service.update(caller, input)).isInstanceOf(ForbiddenError.class);
         verifyNoInteractions(repository, audit);
     }
 
@@ -79,7 +80,8 @@ class ProcessSettingsServiceTest {
     void noSubject() {
         CurrentUser anonymous = CurrentUser.currentUser(List.of(Role.DELIVERY_MANAGER), "A Delivery Manager", null);
 
-        assertThatThrownBy(() -> service.update(anonymous, valid(2880, 0))).isInstanceOf(UnauthorizedError.class);
+        Map<String, Object> input = valid(2880, 0);
+        assertThatThrownBy(() -> service.update(anonymous, input)).isInstanceOf(UnauthorizedError.class);
         verifyNoInteractions(repository, audit);
     }
 
@@ -142,7 +144,8 @@ class ProcessSettingsServiceTest {
     @Test
     @DisplayName("the bounds are in each whole-number refusal")
     void boundsInTheMessage() {
-        assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, valid(1439, 0)))
+        Map<String, Object> input = valid(1439, 0);
+        assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, input))
             .hasMessageContaining("1440").hasMessageContaining("43200");
         assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, withMinutes("reminderIntervalHours", 169)))
             .hasMessageContaining("1 to 168");
@@ -167,10 +170,10 @@ class ProcessSettingsServiceTest {
         assertThat(next.fee()).contains(pence);
         assertThat(next.valueOf("feeAmountPence")).isEqualTo(String.valueOf(pence));
         verify(repository).change(SEEDED, next, "dm-subject", List.of("feeAmountPence"));
-        verify(audit).record(eq(AuditEntry.of(AuditAction.PROCESS_SETTINGS_CHANGED, AuditActor.of(DELIVERY_MANAGER),
-                                              AuditEntities.PROCESS_SETTINGS, "1", null)
-                                      .withFields(List.of("feeAmountPence"))),
-                             eq(List.of()));
+        AuditEntry entry = AuditEntry.of(AuditAction.PROCESS_SETTINGS_CHANGED, AuditActor.of(DELIVERY_MANAGER),
+                                         AuditEntities.PROCESS_SETTINGS, "1", null)
+            .withFields(List.of("feeAmountPence"));
+        verify(audit).record(entry, List.of());
     }
 
     static Stream<Integer> feeBoundaries() {
@@ -248,7 +251,8 @@ class ProcessSettingsServiceTest {
     void staleRevision() {
         given(repository.read(true)).willReturn(Optional.of(SEEDED));
 
-        assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, valid(2880, 1))).isInstanceOf(ConflictError.class);
+        Map<String, Object> input = valid(2880, 1);
+        assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, input)).isInstanceOf(ConflictError.class);
         verify(repository, never()).change(any(), any(), any(), anyList());
         verifyNoInteractions(audit);
     }
@@ -259,7 +263,8 @@ class ProcessSettingsServiceTest {
         ProcessSettings current = seeded(Duration.ofMinutes(2880), 3, LocalDateTime.now(), "Someone");
         given(repository.read(true)).willReturn(Optional.of(current));
 
-        assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, valid(2880, 2))).isInstanceOf(ConflictError.class);
+        Map<String, Object> input = valid(2880, 2);
+        assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, input)).isInstanceOf(ConflictError.class);
         verify(repository, never()).change(any(), any(), any(), anyList());
         verifyNoInteractions(audit);
     }
@@ -287,10 +292,10 @@ class ProcessSettingsServiceTest {
         assertThat(next.updatedBy()).isEqualTo("A Delivery Manager");
         assertThat(next.updatedAt()).isNotNull();
         verify(repository).change(SEEDED, next, "dm-subject", List.of("referralClaimExpiryMinutes"));
-        verify(audit).record(eq(AuditEntry.of(AuditAction.PROCESS_SETTINGS_CHANGED, AuditActor.of(DELIVERY_MANAGER),
-                                              AuditEntities.PROCESS_SETTINGS, "1", null)
-                                      .withFields(List.of("referralClaimExpiryMinutes"))),
-                             eq(List.of()));
+        AuditEntry entry = AuditEntry.of(AuditAction.PROCESS_SETTINGS_CHANGED, AuditActor.of(DELIVERY_MANAGER),
+                                         AuditEntities.PROCESS_SETTINGS, "1", null)
+            .withFields(List.of("referralClaimExpiryMinutes"));
+        verify(audit).record(entry, List.of());
     }
 
     @Test
@@ -349,10 +354,10 @@ class ProcessSettingsServiceTest {
         assertThat(next.afternoonWindowEnd()).isEqualTo(LocalTime.of(15, 0));
         verify(repository).change(SEEDED, next, "dm-subject",
                                   List.of("windowCap", "afternoonWindowEnd", "deletionGraceDays"));
-        verify(audit).record(eq(AuditEntry.of(AuditAction.PROCESS_SETTINGS_CHANGED, AuditActor.of(DELIVERY_MANAGER),
-                                              AuditEntities.PROCESS_SETTINGS, "1", null)
-                                      .withFields(List.of("windowCap", "afternoonWindowEnd", "deletionGraceDays"))),
-                             eq(List.of()));
+        AuditEntry entry = AuditEntry.of(AuditAction.PROCESS_SETTINGS_CHANGED, AuditActor.of(DELIVERY_MANAGER),
+                                         AuditEntities.PROCESS_SETTINGS, "1", null)
+            .withFields(List.of("windowCap", "afternoonWindowEnd", "deletionGraceDays"));
+        verify(audit).record(entry, List.of());
     }
 
     static Stream<Arguments> misordered() {
