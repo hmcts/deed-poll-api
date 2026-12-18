@@ -39,6 +39,7 @@ import uk.gov.hmcts.reform.deedpoll.entity.enums.PostCounter;
 import uk.gov.hmcts.reform.deedpoll.repository.DeedPollRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.DeedPollSupportingDocumentRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.NotificationRepository;
+import uk.gov.hmcts.reform.deedpoll.repository.NotificationRepository.EnqueueMessage;
 import uk.gov.hmcts.reform.deedpoll.repository.ReferralRepository;
 import uk.gov.hmcts.reform.deedpoll.storage.CorrespondenceDocumentReader;
 import uk.gov.service.notify.NotificationClient;
@@ -58,6 +59,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.argThat;
 import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.ArgumentMatchers.isNull;
 import static org.mockito.Mockito.mock;
@@ -190,25 +192,18 @@ class NotificationSecurityTest {
             Map.of(EmailSlot.ADDITIONAL_NOTES.placeholder(), "Please contact the court."),
             REQUEST_ID, CASEWORKER);
 
-        var recipient = org.mockito.ArgumentCaptor.forClass(String.class);
-        var personalisation = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(notifications).enqueue(
-            any(),
-            eq(CASE_ID),
-            eq(REQUEST_ID),
-            eq(REFERRAL_ID),
-            eq(EmailTemplate.APPLICATION_REJECTED.name()),
-            eq(EmailTemplate.APPLICATION_REJECTED.exclusionGroup().name()),
-            recipient.capture(),
-            personalisation.capture(),
-            any(LocalDateTime.class),
-            eq(CASEWORKER.name()));
+        var message = org.mockito.ArgumentCaptor.forClass(EnqueueMessage.class);
+        verify(notifications).enqueue(any(), eq(CASE_ID), eq(REQUEST_ID), eq(REFERRAL_ID),
+            message.capture(), any(LocalDateTime.class), eq(CASEWORKER.name()));
+        assertThat(message.getValue()).extracting(EnqueueMessage::template, EnqueueMessage::exclusionGroup)
+            .containsExactly(EmailTemplate.APPLICATION_REJECTED.name(),
+                EmailTemplate.APPLICATION_REJECTED.exclusionGroup().name());
 
-        Map<String, Object> sent = JSON.readValue(personalisation.getValue(), new TypeReference<>() {
+        Map<String, Object> sent = JSON.readValue(message.getValue().personalisation(), new TypeReference<>() {
         });
         assertThat(sent.keySet())
             .containsExactlyInAnyOrderElementsOf(EmailTemplate.APPLICATION_REJECTED.personalisationKeys());
-        assertThat(recipient.getValue()).isEqualTo(APPLICANT).isNotEqualTo(REPRESENTATIVE);
+        assertThat(message.getValue().recipient()).isEqualTo(APPLICANT).isNotEqualTo(REPRESENTATIVE);
     }
 
     @Test
@@ -221,21 +216,14 @@ class NotificationSecurityTest {
 
         emails.send(CASE_ID, EmailTemplate.REQUEST_CONFIRMATION_TO_PROCEED, Map.of(), REQUEST_ID, CASEWORKER);
 
-        var recipient = org.mockito.ArgumentCaptor.forClass(String.class);
-        var personalisation = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(notifications).enqueue(
-            any(),
-            eq(CASE_ID),
-            eq(REQUEST_ID),
-            eq(REFERRAL_ID),
-            eq(EmailTemplate.REQUEST_CONFIRMATION_TO_PROCEED.name()),
-            eq(EmailTemplate.REQUEST_CONFIRMATION_TO_PROCEED.exclusionGroup().name()),
-            recipient.capture(),
-            personalisation.capture(),
-            any(LocalDateTime.class),
-            eq(CASEWORKER.name()));
+        var message = org.mockito.ArgumentCaptor.forClass(EnqueueMessage.class);
+        verify(notifications).enqueue(any(), eq(CASE_ID), eq(REQUEST_ID), eq(REFERRAL_ID),
+            message.capture(), any(LocalDateTime.class), eq(CASEWORKER.name()));
+        assertThat(message.getValue()).extracting(EnqueueMessage::template, EnqueueMessage::exclusionGroup)
+            .containsExactly(EmailTemplate.REQUEST_CONFIRMATION_TO_PROCEED.name(),
+                EmailTemplate.REQUEST_CONFIRMATION_TO_PROCEED.exclusionGroup().name());
 
-        Map<String, Object> sent = JSON.readValue(personalisation.getValue(), new TypeReference<>() {
+        Map<String, Object> sent = JSON.readValue(message.getValue().personalisation(), new TypeReference<>() {
         });
         assertThat(sent.keySet())
             .containsExactlyInAnyOrderElementsOf(
@@ -253,7 +241,7 @@ class NotificationSecurityTest {
 
         // The applicant, never the representative: this email asks the person whose name is changing whether they
         // still want it enrolled, and a representative's address is not theirs to answer from.
-        assertThat(recipient.getValue()).isEqualTo(APPLICANT).isNotEqualTo(REPRESENTATIVE);
+        assertThat(message.getValue().recipient()).isEqualTo(APPLICANT).isNotEqualTo(REPRESENTATIVE);
 
         // The judge's words leave once, through the editable slot, and the referral's own field is not a second
         // copy of them under another name -- decision 4, asserted where the payload is rather than in the record.
@@ -282,23 +270,16 @@ class NotificationSecurityTest {
             Map.of(EmailSlot.DOCUMENTS_REQUIRED.placeholder(), DOCUMENTS_REQUIRED),
             REQUEST_ID, CASEWORKER);
 
-        var recipient = org.mockito.ArgumentCaptor.forClass(String.class);
-        var personalisation = org.mockito.ArgumentCaptor.forClass(String.class);
-        verify(notifications).enqueue(
-            any(),
-            eq(CASE_ID),
-            eq(REQUEST_ID),
-            // No referral at all: a chase's row stores the column's own null, so nothing about it is keyed to a
-            // decision it has nothing to do with.
-            isNull(),
-            eq(EmailTemplate.CHASE_MISSING_DOCUMENTS.name()),
-            eq(EmailTemplate.CHASE_MISSING_DOCUMENTS.exclusionGroup().name()),
-            recipient.capture(),
-            personalisation.capture(),
-            any(LocalDateTime.class),
-            eq(CASEWORKER.name()));
+        var message = org.mockito.ArgumentCaptor.forClass(EnqueueMessage.class);
+        // No referral at all: a chase's row stores the column's own null, so nothing about it is keyed to a
+        // decision it has nothing to do with.
+        verify(notifications).enqueue(any(), eq(CASE_ID), eq(REQUEST_ID), isNull(),
+            message.capture(), any(LocalDateTime.class), eq(CASEWORKER.name()));
+        assertThat(message.getValue()).extracting(EnqueueMessage::template, EnqueueMessage::exclusionGroup)
+            .containsExactly(EmailTemplate.CHASE_MISSING_DOCUMENTS.name(),
+                EmailTemplate.CHASE_MISSING_DOCUMENTS.exclusionGroup().name());
 
-        Map<String, Object> sent = JSON.readValue(personalisation.getValue(), new TypeReference<>() {
+        Map<String, Object> sent = JSON.readValue(message.getValue().personalisation(), new TypeReference<>() {
         });
         assertThat(sent.keySet())
             .containsExactlyInAnyOrderElementsOf(EmailTemplate.CHASE_MISSING_DOCUMENTS.personalisationKeys());
@@ -314,7 +295,7 @@ class NotificationSecurityTest {
         assertThat(sent.keySet()).noneMatch(key -> key.contains("judge") || key.contains("decision"));
 
         // The applicant, never the representative: the documents are the applicant's to send.
-        assertThat(recipient.getValue()).isEqualTo(APPLICANT).isNotEqualTo(REPRESENTATIVE);
+        assertThat(message.getValue().recipient()).isEqualTo(APPLICANT).isNotEqualTo(REPRESENTATIVE);
     }
 
     @Test
@@ -498,8 +479,8 @@ class NotificationSecurityTest {
                     Map.of(EmailSlot.DOCUMENTS_REQUIRED.placeholder(), DOCUMENTS_REQUIRED),
                     REQUEST_ID, CASEWORKER);
 
-        verify(notifications).enqueue(any(), eq(CASE_ID), eq(REQUEST_ID), isNull(), anyString(), anyString(),
-                                      eq(APPLICANT), anyString(), any(), anyString());
+        verify(notifications).enqueue(any(), eq(CASE_ID), eq(REQUEST_ID), isNull(),
+            argThat(message -> APPLICANT.equals(message.recipient())), any(), anyString());
         verify(referrals, never()).findByDeedPollIdOrderByCreatedOnDesc(OTHER_CASE_ID);
     }
 
@@ -599,16 +580,14 @@ class NotificationSecurityTest {
             .check(mainClasses());
     }
 
-    /** What the enqueue statement answers, with every one of its ten arguments matched loosely. */
+    /** What the enqueue statement answers, with the row matched loosely. */
     private void enqueueAnswers(int rows) {
-        when(notifications.enqueue(any(), anyString(), any(), any(), anyString(), anyString(), anyString(),
-                                   anyString(), any(), anyString())).thenReturn(rows);
+        when(notifications.enqueue(any(), anyString(), any(), any(), any(), any(), anyString())).thenReturn(rows);
     }
 
     /** That nothing was enqueued at all. */
     private void neverEnqueues() {
-        verify(notifications, never()).enqueue(any(), anyString(), any(), any(), anyString(), anyString(),
-                                              anyString(), anyString(), any(), anyString());
+        verify(notifications, never()).enqueue(any(), anyString(), any(), any(), any(), any(), anyString());
     }
 
     private DeedPoll storedCase(String id) {

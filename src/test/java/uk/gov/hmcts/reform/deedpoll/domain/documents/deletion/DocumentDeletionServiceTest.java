@@ -38,6 +38,7 @@ import uk.gov.hmcts.reform.deedpoll.repository.DeletionFenceRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.DocumentDeletionAdmissionRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.DocumentDeletionRequestRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.NotificationRepository;
+import uk.gov.hmcts.reform.deedpoll.repository.NotificationRepository.EnqueueMessage;
 
 import java.io.InputStream;
 import java.time.LocalDateTime;
@@ -824,8 +825,9 @@ class DocumentDeletionServiceTest extends AbstractPostgresContainerTest {
     private UUID emailNaming(String caseId, String documentId) {
         UUID id = UUID.randomUUID();
         Integer written = transaction().execute(status -> notifications.enqueue(
-            id, caseId, UUID.randomUUID(), null, "FORMS_FOR_COMPLETION_ADULT", "FORMS_FOR_COMPLETION_TEST_" + id,
-            "applicant@example.com", "{\"deed_document\": \"" + documentId + "\"}",
+            id, caseId, UUID.randomUUID(), null,
+            new EnqueueMessage("FORMS_FOR_COMPLETION_ADULT", "FORMS_FOR_COMPLETION_TEST_" + id,
+                "applicant@example.com", "{\"deed_document\": \"" + documentId + "\"}"),
             LocalDateTime.now(ZoneOffset.UTC), "Fixture"));
         assertThat(written).isOne();
         return id;

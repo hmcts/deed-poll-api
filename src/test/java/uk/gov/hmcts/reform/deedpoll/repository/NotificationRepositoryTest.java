@@ -16,6 +16,7 @@ import uk.gov.hmcts.reform.deedpoll.entity.Referral;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.NotificationFailureVerdict;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.NotificationState;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.ReferralState;
+import uk.gov.hmcts.reform.deedpoll.repository.NotificationRepository.EnqueueMessage;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -114,6 +115,21 @@ class NotificationRepositoryTest extends AbstractPostgresContainerTest {
      */
     private static final String PERSONALISATION = "{\"reference_number\":\"2026/000123\"}";
 
+    private static final EnqueueMessage REFERRAL_MESSAGE =
+        new EnqueueMessage(TEMPLATE, GROUP, RECIPIENT, PERSONALISATION);
+
+    private static final EnqueueMessage CONFIRMATION_MESSAGE =
+        new EnqueueMessage(COUNTERPART_TEMPLATE, GROUP, RECIPIENT, PERSONALISATION);
+
+    private static final EnqueueMessage CHASE_MESSAGE =
+        new EnqueueMessage(CHASE_TEMPLATE, CHASE_GROUP, RECIPIENT, PERSONALISATION);
+
+    private static final EnqueueMessage ADULT_FORMS_MESSAGE =
+        new EnqueueMessage(FORMS_ADULT_TEMPLATE, FORMS_GROUP, RECIPIENT, PERSONALISATION);
+
+    private static final EnqueueMessage MINOR_FORMS_MESSAGE =
+        new EnqueueMessage(FORMS_MINOR_TEMPLATE, FORMS_GROUP, RECIPIENT, PERSONALISATION);
+
     @Autowired
     private NotificationRepository notifications;
 
@@ -162,6 +178,11 @@ class NotificationRepositoryTest extends AbstractPostgresContainerTest {
         notification.setCreatedBy("A Caseworker");
         entityManager.persist(notification);
         return notification;
+    }
+
+    @Test
+    void enqueueMessageRepresentationOmitsItsRecipientAndContent() {
+        assertThat(REFERRAL_MESSAGE).hasToString("EnqueueMessage[redacted]");
     }
 
     @Test
@@ -307,8 +328,10 @@ class NotificationRepositoryTest extends AbstractPostgresContainerTest {
 
         // The statement itself, against a real Postgres. Every other test of it mocks this repository, so
         // the jsonb cast, the literals and the ON CONFLICT clause are only ever executed here.
-        int enqueued = notifications.enqueue(id, deedPoll.getId(), UUID.randomUUID(), referral.getId(), TEMPLATE,
-                                             GROUP, RECIPIENT, PERSONALISATION, NOW, "A Caseworker");
+        int enqueued = notifications.enqueue(
+            id, deedPoll.getId(), UUID.randomUUID(), referral.getId(),
+            REFERRAL_MESSAGE,
+            NOW, "A Caseworker");
 
         assertThat(enqueued).isOne();
         entityManager.clear();
@@ -329,9 +352,10 @@ class NotificationRepositoryTest extends AbstractPostgresContainerTest {
 
         // The caseworker's double click. ON CONFLICT DO NOTHING rather than a caught exception, so the
         // caller's transaction stays usable -- the second click is a no-op to log, not a failed request.
-        int enqueued = notifications.enqueue(UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(),
-                                             referral.getId(), TEMPLATE, GROUP, RECIPIENT, PERSONALISATION,
-                                             NOW, "A Caseworker");
+        int enqueued = notifications.enqueue(
+            UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), referral.getId(),
+            REFERRAL_MESSAGE,
+            NOW, "A Caseworker");
 
         assertThat(enqueued).isZero();
         entityManager.clear();
@@ -350,9 +374,10 @@ class NotificationRepositoryTest extends AbstractPostgresContainerTest {
         entityManager.flush();
         UUID replacementId = UUID.randomUUID();
 
-        int enqueued = notifications.enqueue(replacementId, deedPoll.getId(), UUID.randomUUID(), referral.getId(),
-                                             TEMPLATE, GROUP, RECIPIENT, PERSONALISATION,
-                                             NOW.plusMinutes(1), "A Caseworker");
+        int enqueued = notifications.enqueue(
+            replacementId, deedPoll.getId(), UUID.randomUUID(), referral.getId(),
+            REFERRAL_MESSAGE,
+            NOW.plusMinutes(1), "A Caseworker");
 
         assertThat(enqueued)
             .as("Notify definitely refused the first request, so there is nothing to duplicate")
@@ -397,8 +422,9 @@ class NotificationRepositoryTest extends AbstractPostgresContainerTest {
             entityManager.flush();
 
             assertThat(notifications.enqueue(
-                UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), referral.getId(), TEMPLATE, GROUP,
-                RECIPIENT, PERSONALISATION, NOW.plusMinutes(1), "A Caseworker"))
+                UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), referral.getId(),
+                REFERRAL_MESSAGE,
+                NOW.plusMinutes(1), "A Caseworker"))
                 .as(fixture.reason())
                 .isZero();
         }
@@ -415,9 +441,10 @@ class NotificationRepositoryTest extends AbstractPostgresContainerTest {
         // Decision 3, as the fact about Postgres that the whole mechanism rests on. The old key --
         // ("referralId", "template") -- would have permitted this row: one email telling the applicant that
         // enrolment is refused and a second asking whether they still want the deed enrolled.
-        int enqueued = notifications.enqueue(UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(),
-                                             referral.getId(), COUNTERPART_TEMPLATE, GROUP, RECIPIENT,
-                                             PERSONALISATION, NOW.plusMinutes(1), "A Caseworker");
+        int enqueued = notifications.enqueue(
+            UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), referral.getId(),
+            CONFIRMATION_MESSAGE,
+            NOW.plusMinutes(1), "A Caseworker");
 
         assertThat(enqueued).isZero();
         entityManager.clear();
@@ -442,9 +469,10 @@ class NotificationRepositoryTest extends AbstractPostgresContainerTest {
         assertThat(notifications.findBlocking(deedPoll.getId(), referral.getId(), GROUP)).isEmpty();
 
         UUID replacementId = UUID.randomUUID();
-        assertThat(notifications.enqueue(replacementId, deedPoll.getId(), UUID.randomUUID(), referral.getId(),
-                                         COUNTERPART_TEMPLATE, GROUP, RECIPIENT, PERSONALISATION,
-                                         NOW.plusMinutes(1), "A Caseworker"))
+        assertThat(notifications.enqueue(
+            replacementId, deedPoll.getId(), UUID.randomUUID(), referral.getId(),
+            CONFIRMATION_MESSAGE,
+            NOW.plusMinutes(1), "A Caseworker"))
             .isOne();
         entityManager.clear();
 
@@ -473,14 +501,16 @@ class NotificationRepositoryTest extends AbstractPostgresContainerTest {
         // A group of one makes ("referralId", "exclusionGroup") and the old ("referralId", "template") the same
         // key, so widening the index generalises the existing rule rather than adding a second one beside it:
         // an email in nobody else's group is unaffected by one that has already gone out.
-        assertThat(notifications.enqueue(UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), referral.getId(),
-                                         "A_LATER_TEMPLATE", LONE_GROUP, RECIPIENT, PERSONALISATION, NOW,
-                                         "A Caseworker"))
+        assertThat(notifications.enqueue(
+            UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), referral.getId(),
+            new EnqueueMessage("A_LATER_TEMPLATE", LONE_GROUP, RECIPIENT, PERSONALISATION),
+            NOW, "A Caseworker"))
             .as("another group's slot is free")
             .isOne();
-        assertThat(notifications.enqueue(UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), referral.getId(),
-                                         "A_LATER_TEMPLATE", LONE_GROUP, RECIPIENT, PERSONALISATION,
-                                         NOW.plusMinutes(1), "A Caseworker"))
+        assertThat(notifications.enqueue(
+            UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), referral.getId(),
+            new EnqueueMessage("A_LATER_TEMPLATE", LONE_GROUP, RECIPIENT, PERSONALISATION),
+            NOW.plusMinutes(1), "A Caseworker"))
             .as("and then it is taken, once, exactly as the template key used to do it")
             .isZero();
 
@@ -521,9 +551,10 @@ class NotificationRepositoryTest extends AbstractPostgresContainerTest {
         assertThat(entityManager.find(Notification.class, id).getExclusionGroup()).isEqualTo(GROUP);
         // And such a row occupies the slot, so the email it contradicts is refused even though the instance
         // that wrote it had never heard of a group.
-        assertThat(notifications.enqueue(UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), referral.getId(),
-                                         COUNTERPART_TEMPLATE, GROUP, RECIPIENT, PERSONALISATION,
-                                         NOW.plusMinutes(1), "A Caseworker"))
+        assertThat(notifications.enqueue(
+            UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), referral.getId(),
+            CONFIRMATION_MESSAGE,
+            NOW.plusMinutes(1), "A Caseworker"))
             .isZero();
     }
 
@@ -549,16 +580,19 @@ class NotificationRepositoryTest extends AbstractPostgresContainerTest {
         DeedPoll deedPoll = persistedCase();
         UUID requestId = UUID.randomUUID();
 
-        assertThat(notifications.enqueue(UUID.randomUUID(), deedPoll.getId(), requestId, null, CHASE_TEMPLATE,
-                                        CHASE_GROUP, RECIPIENT, PERSONALISATION, NOW, "A Caseworker"))
+        assertThat(notifications.enqueue(
+            UUID.randomUUID(), deedPoll.getId(), requestId, null,
+            CHASE_MESSAGE,
+            NOW, "A Caseworker"))
             .isOne();
         // The double-click, on a template the referral key cannot help with: a chase's rows carry no referralId,
         // so V19's ("deedPollId", "requestId") is the only thing between one journey and two emails. ON CONFLICT
         // DO NOTHING with no target is what makes this a 0 rather than a DataIntegrityViolationException that
         // would mark the caseworker's transaction rollback-only.
-        assertThat(notifications.enqueue(UUID.randomUUID(), deedPoll.getId(), requestId, null, CHASE_TEMPLATE,
-                                        CHASE_GROUP, RECIPIENT, PERSONALISATION, NOW.plusMinutes(1),
-                                        "A Caseworker"))
+        assertThat(notifications.enqueue(
+            UUID.randomUUID(), deedPoll.getId(), requestId, null,
+            CHASE_MESSAGE,
+            NOW.plusMinutes(1), "A Caseworker"))
             .isZero();
 
         entityManager.clear();
@@ -580,9 +614,10 @@ class NotificationRepositoryTest extends AbstractPostgresContainerTest {
         Notification refused = notifications.findById(refusedId).orElseThrow();
         refused.setState(NotificationState.Failed);
         refused.setFailureVerdict(NotificationFailureVerdict.PERMANENT);
-        assertThat(notifications.enqueue(UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), null,
-                                         FORMS_ADULT_TEMPLATE, FORMS_GROUP, RECIPIENT, PERSONALISATION, NOW,
-                                         "A Caseworker"))
+        assertThat(notifications.enqueue(
+            UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), null,
+            ADULT_FORMS_MESSAGE,
+            NOW, "A Caseworker"))
             .isOne();
         enqueueChase(otherCase, NOW);
         entityManager.flush();
@@ -598,8 +633,10 @@ class NotificationRepositoryTest extends AbstractPostgresContainerTest {
 
     private UUID enqueueChase(DeedPoll deedPoll, LocalDateTime createdOn) {
         UUID id = UUID.randomUUID();
-        assertThat(notifications.enqueue(id, deedPoll.getId(), UUID.randomUUID(), null, CHASE_TEMPLATE,
-                                         CHASE_GROUP, RECIPIENT, PERSONALISATION, createdOn, "A Caseworker"))
+        assertThat(notifications.enqueue(
+            id, deedPoll.getId(), UUID.randomUUID(), null,
+            CHASE_MESSAGE,
+            createdOn, "A Caseworker"))
             .isOne();
         return id;
     }
@@ -612,13 +649,15 @@ class NotificationRepositoryTest extends AbstractPostgresContainerTest {
         // Decision 5, as a fact about the two keys together. A case can sit in AwaitingFurtherDocs after one
         // reminder, so the database must not make a second chase impossible -- and a key on the payload or on a
         // time window would have done exactly that.
-        assertThat(notifications.enqueue(UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), null,
-                                        CHASE_TEMPLATE, CHASE_GROUP, RECIPIENT, PERSONALISATION, NOW,
-                                        "A Caseworker"))
+        assertThat(notifications.enqueue(
+            UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), null,
+            CHASE_MESSAGE,
+            NOW, "A Caseworker"))
             .isOne();
-        assertThat(notifications.enqueue(UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), null,
-                                        CHASE_TEMPLATE, CHASE_GROUP, RECIPIENT, PERSONALISATION,
-                                        NOW.plusDays(7), "A Caseworker"))
+        assertThat(notifications.enqueue(
+            UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), null,
+            CHASE_MESSAGE,
+            NOW.plusDays(7), "A Caseworker"))
             .as("a second compose journey a week later, which is a reminder rather than a duplicate")
             .isOne();
 
@@ -636,11 +675,15 @@ class NotificationRepositoryTest extends AbstractPostgresContainerTest {
         // The safety property the scope buys. The key is a value the caller chose, so a global unique index would
         // let one client's UUID turn an unrelated case's send into a conflict -- or worse, into an idempotent
         // "already owed" answer naming a notification for a different applicant.
-        assertThat(notifications.enqueue(UUID.randomUUID(), one.getId(), requestId, null, CHASE_TEMPLATE,
-                                        CHASE_GROUP, RECIPIENT, PERSONALISATION, NOW, "A Caseworker"))
+        assertThat(notifications.enqueue(
+            UUID.randomUUID(), one.getId(), requestId, null,
+            CHASE_MESSAGE,
+            NOW, "A Caseworker"))
             .isOne();
-        assertThat(notifications.enqueue(UUID.randomUUID(), another.getId(), requestId, null, CHASE_TEMPLATE,
-                                        CHASE_GROUP, RECIPIENT, PERSONALISATION, NOW, "A Caseworker"))
+        assertThat(notifications.enqueue(
+            UUID.randomUUID(), another.getId(), requestId, null,
+            CHASE_MESSAGE,
+            NOW, "A Caseworker"))
             .isOne();
 
         entityManager.clear();
@@ -664,14 +707,16 @@ class NotificationRepositoryTest extends AbstractPostgresContainerTest {
         // V19's index is deliberately NOT partial on the failure verdict, unlike V12's and V15's predicate. A
         // retry of the same request must go on answering with the failed row: the caseworker's next move is to
         // compose a corrected email, which is a new journey, and the failed attempt has to survive as history.
-        assertThat(notifications.enqueue(UUID.randomUUID(), deedPoll.getId(), requestId, null, CHASE_TEMPLATE,
-                                        CHASE_GROUP, RECIPIENT, PERSONALISATION, NOW.plusMinutes(1),
-                                        "A Caseworker"))
+        assertThat(notifications.enqueue(
+            UUID.randomUUID(), deedPoll.getId(), requestId, null,
+            CHASE_MESSAGE,
+            NOW.plusMinutes(1), "A Caseworker"))
             .isZero();
         // And the new journey is what gets through, which is the other half of the same rule.
-        assertThat(notifications.enqueue(UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), null,
-                                        CHASE_TEMPLATE, CHASE_GROUP, RECIPIENT, PERSONALISATION,
-                                        NOW.plusMinutes(2), "A Caseworker"))
+        assertThat(notifications.enqueue(
+            UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), null,
+            CHASE_MESSAGE,
+            NOW.plusMinutes(2), "A Caseworker"))
             .isOne();
 
         entityManager.clear();
@@ -714,27 +759,31 @@ class NotificationRepositoryTest extends AbstractPostgresContainerTest {
         // V15's partial index never sees them -- and a case sent both would have an applicant holding LOC020 and
         // LOC022, two different legal instruments to sign in front of witnesses, of which at most one is the deed
         // the court will seal. Different request ids, so V19's key is not what refuses the second.
-        assertThat(notifications.enqueue(UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), null,
-                                        FORMS_ADULT_TEMPLATE, FORMS_GROUP, RECIPIENT, PERSONALISATION, NOW,
-                                        "A Caseworker"))
+        assertThat(notifications.enqueue(
+            UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), null,
+            ADULT_FORMS_MESSAGE,
+            NOW, "A Caseworker"))
             .isOne();
-        assertThat(notifications.enqueue(UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), null,
-                                        FORMS_MINOR_TEMPLATE, FORMS_GROUP, RECIPIENT, PERSONALISATION,
-                                        NOW.plusDays(1), "A Caseworker"))
+        assertThat(notifications.enqueue(
+            UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), null,
+            MINOR_FORMS_MESSAGE,
+            NOW.plusDays(1), "A Caseworker"))
             .as("the other email of the group, a day later and under a journey of its own")
             .isZero();
         // And the same email again, which is the idempotent case rather than the contradictory one: still one row.
-        assertThat(notifications.enqueue(UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), null,
-                                        FORMS_ADULT_TEMPLATE, FORMS_GROUP, RECIPIENT, PERSONALISATION,
-                                        NOW.plusDays(2), "A Caseworker"))
+        assertThat(notifications.enqueue(
+            UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), null,
+            ADULT_FORMS_MESSAGE,
+            NOW.plusDays(2), "A Caseworker"))
             .isZero();
 
         entityManager.clear();
         assertThat(notifications.findByDeedPollIdOrderByCreatedOnDesc(deedPoll.getId())).hasSize(1);
         // A different case is untouched, because the key is scoped to the case and to nothing wider.
-        assertThat(notifications.enqueue(UUID.randomUUID(), persistedCase().getId(), UUID.randomUUID(), null,
-                                        FORMS_MINOR_TEMPLATE, FORMS_GROUP, RECIPIENT, PERSONALISATION, NOW,
-                                        "A Caseworker"))
+        assertThat(notifications.enqueue(
+            UUID.randomUUID(), persistedCase().getId(), UUID.randomUUID(), null,
+            MINOR_FORMS_MESSAGE,
+            NOW, "A Caseworker"))
             .isOne();
     }
 
@@ -752,9 +801,10 @@ class NotificationRepositoryTest extends AbstractPostgresContainerTest {
         // V12's predicate, carried into V20 verbatim: Notify definitely sent nothing, so the applicant has no deed
         // and the slot is free. That is notify-1 task 7's rule, and it has to hold for the case-scoped key too --
         // otherwise every send made while the template was unprovisioned would lock a case out of its own deed.
-        assertThat(notifications.enqueue(UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), null,
-                                        FORMS_ADULT_TEMPLATE, FORMS_GROUP, RECIPIENT, PERSONALISATION,
-                                        NOW.plusMinutes(1), "A Caseworker"))
+        assertThat(notifications.enqueue(
+            UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), null,
+            ADULT_FORMS_MESSAGE,
+            NOW.plusMinutes(1), "A Caseworker"))
             .isOne();
 
         entityManager.clear();
@@ -809,9 +859,10 @@ class NotificationRepositoryTest extends AbstractPostgresContainerTest {
         // V20 is partial on "referralId" IS NULL and names only the groups that are exclusive per case, so the two
         // keys act on disjoint sets of rows. A case that has been told its application was refused is a different
         // thing from a case that has been sent its forms, and neither excludes the other.
-        assertThat(notifications.enqueue(UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), null,
-                                        FORMS_ADULT_TEMPLATE, FORMS_GROUP, RECIPIENT, PERSONALISATION, NOW,
-                                        "A Caseworker"))
+        assertThat(notifications.enqueue(
+            UUID.randomUUID(), deedPoll.getId(), UUID.randomUUID(), null,
+            ADULT_FORMS_MESSAGE,
+            NOW, "A Caseworker"))
             .isOne();
         // And the referral's own slot is still keyed on the referral, not on the case.
         assertThat(notifications.findBlockingForCase(deedPoll.getId(), GROUP))
