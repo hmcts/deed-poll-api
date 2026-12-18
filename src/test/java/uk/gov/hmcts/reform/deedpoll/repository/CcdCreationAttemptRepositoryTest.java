@@ -706,10 +706,11 @@ class CcdCreationAttemptRepositoryTest extends AbstractPostgresContainerTest {
     void theDatabaseBoundsTheFailureDetail() {
         CcdCreationAttempt attempt = opened(newCase());
         String tooLong = "x".repeat(CcdCreationAttempt.MAX_FAILURE_DETAIL + 1);
+        UUID attemptId = attempt.getId();
 
         assertThatThrownBy(() -> jdbc.update(
             "UPDATE \"deedpoll_ccdcreationattempt\" SET \"failureDetail\" = ? WHERE \"id\" = ?", tooLong,
-            attempt.getId()))
+            attemptId))
             .isInstanceOf(DataIntegrityViolationException.class);
 
         // Through the service the same text is written, cut to fit.
@@ -734,7 +735,7 @@ class CcdCreationAttemptRepositoryTest extends AbstractPostgresContainerTest {
 
         jdbc.update("DELETE FROM \"deedpoll_deedpoll\" WHERE \"id\" = ?", deedPollId);
 
-        assertThat(repository.findById(attempt.getId())).isEqualTo(Optional.empty());
+        assertThat(repository.findById(attempt.getId())).isEmpty();
     }
 
     private void insertRaw(String deedPollId, String status, String claimedBy, Timestamp lease) {

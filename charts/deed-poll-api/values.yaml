@@ -58,6 +58,13 @@ java:
         # prod (deed-poll-infra docmosis.tf), and by hand in ithc.
         - name: docmosis-access-key
           alias: DOCMOSIS_ACCESS_KEY
+        # The GOV.UK Pay API key a citizen's fee is taken with (plan 20261208): the sandbox account's key in every
+        # non-prod environment (aat, which a preview reads too, demo and ithc). Created in GOV.UK Pay and written to each vault by Steve; no Terraform owns it. A vault without it
+        # fails this deploy, so it must be in deed-poll-aat, -demo and -ithc before this chart version deploys there.
+        # Prod's Flux restates this list and does not name it, so prod mounts no key and its gate stays fail-closed
+        # until a live key exists and prod's list adds it.
+        - name: govuk-pay-api-key
+          alias: GOVUK_PAY_API_KEY
   environment:
     ENVIRONMENT_NAME: "{{ .Values.global.environment }}"
     # The shared Docmosis Tornado service DOCX previews convert through (the base: /rs/convert is appended), the
@@ -79,10 +86,27 @@ java:
     # App's current maximum serial for this year and last; it is a separate change for Steve. Every other
     # environment keeps creation, for testing and seeding. Admin's matching setting controls the button and form.
     CASE_CREATION_ENABLED: '{{ if eq .Values.global.environment `prod` }}false{{ else }}true{{ end }}'
+    # The test stand-in for the payment gate is off in every environment the chart deploys to (Steve, 2026-12-09). It
+    # beats a GOV.UK Pay key, and nothing in a deployed pod records a stand-in payment, so leaving it on would stop AAT
+    # and the previews from using the sandbox key. Every non-prod environment chooses GOV.UK Pay from the mounted key;
+    # prod, whose Flux list names no key, chooses the gate that refuses every citizen submit (PaymentGateChoice).
+    # DeploymentChartConformanceTest pins this value and fails any other values file that sets the name.
+    CITIZEN_PAYMENT_STAND_IN: "false"
+    # A citizen's uploads (plan 20261214-citizen-5a, decision 4, Steve 2026-12-14): 140 MB per draft, 210 MB per
+    # citizen, 2 GiB for every citizen together, outside DOCUMENT_STAGING_MAX_TOTAL_BYTES. They are read only while
+    # DOCUMENT_STAGING_ENABLED is true, which this chart never sets: switching it on is a later flux change.
+    DOCUMENT_STAGING_DRAFT_MAX_BYTES: "146800640"
+    DOCUMENT_STAGING_CITIZEN_MAX_BYTES: "220200960"
+    DOCUMENT_STAGING_DRAFT_MAX_TOTAL_BYTES: "2147483648"
     # This service's reference serials start at 50001 in each year, in every environment, above the Power App's
     # range (which starts at 00001), so a reference allocated here never duplicates a Power App case still to be
     # migrated. application.yaml defaults to the same value.
     REFERENCE_SERIAL_FLOOR: "50001"
+    # GOV.UK Pay (plan 20261208). One URL for sandbox and live: the mounted key above chooses the account. The return
+    # URL is deed-poll-web's payment return page, which GOV.UK Pay sends the citizen back to; prod renders it empty,
+    # so no prod payment can be started until prod's citizen host and live key are agreed.
+    GOVUK_PAY_URL: https://publicapi.payments.service.gov.uk
+    CITIZEN_PAYMENT_RETURN_URL: '{{ if eq .Values.global.environment `prod` }}{{ else }}https://deed-poll-web.{{ .Values.global.environment }}.platform.hmcts.net/payment-return{{ end }}'
     # Every non-prod environment follows these patterns, and the `.internal` hosts follow them in prod too. Prod
     # overrides the issuer and IDAM's API, which carry no environment segment there. The ForgeRock issuer that
     # password-grant tokens carry is named differently in each environment (`idam-aat2`, `idam-ithc`, `idam-prod2`),
@@ -90,6 +114,7 @@ java:
     IDAM_API_ISSUER_URL: https://hmcts-access.{{ .Values.global.environment }}.platform.hmcts.net/o
     IDAM_API_URL: https://idam-api.{{ .Values.global.environment }}.platform.hmcts.net
     IDAM_API_AUDIENCES: deed-poll-admin,deed-poll-api
+    IDAM_CITIZEN_AUDIENCES: deed-poll-web
     IDAM_CLIENT_ID: deed-poll-api
     IDAM_CLIENT_REDIRECT_URI: http://deed-poll-api-{{ .Values.global.environment }}.service.core-compute-{{ .Values.global.environment }}.internal/receiver
     IDAM_S2S_AUTH_URL: http://rpe-service-auth-provider-{{ .Values.global.environment }}.service.core-compute-{{ .Values.global.environment }}.internal
@@ -172,14 +197,20 @@ java:
     # and the retention below — without either they read unprovisioned rather than failing at the drain.
     NOTIFY_TEMPLATE_FORMS_FOR_COMPLETION_ADULT: '{{ if eq .Values.global.environment `prod` }}7080be45-b529-4af6-ae2a-8fc031cd6b13{{ else }}91a89945-bfa6-4423-86f5-be6f1c782aa5{{ end }}'
     NOTIFY_TEMPLATE_FORMS_FOR_COMPLETION_MINOR: '{{ if eq .Values.global.environment `prod` }}fc04e32e-792d-4077-951e-262a42bab68d{{ else }}a2500c11-b282-48c3-a196-9f5700d13c91{{ end }}'
-    # Non-prod Gazette templates supplied by Steve and read back from Notify on 2026-10-09 (all version 1).
-    # Names, subject, body and exact placeholders match the agreed wording; download delivery still needs
-    # controlled acceptance testing. Prod renders placeholders until its own service's ids exist (see above).
+    # The four-sheet Gazette template replaced the earlier adult, minor and mixed ones (four spreadsheet links). Its
+    # non-prod id is Steve's, created in the non-prod Notify service on 2026-12-05. Prod has its own Notify service
+    # and so its own id, created 2026-12-08 as a copy of the non-prod one. Never point either variable at one of the
+    # earlier templates: they lack the placeholders. Sending stays off in prod until flux sets GAZETTE_ENABLED.
     # Keep new previews/sends disabled until the rollout checks in docs/GAZETTE-RECOVERY.md are complete.
     GAZETTE_ENABLED: "false"
-    NOTIFY_TEMPLATE_GAZETTE_ADULT: '{{ if eq .Values.global.environment `prod` }}88e35725-fee6-4d5b-a7ca-6c52044b97c6{{ else }}1ab4503a-1c1b-4db1-b805-b188b1923e0b{{ end }}'
-    NOTIFY_TEMPLATE_GAZETTE_MINOR: '{{ if eq .Values.global.environment `prod` }}3987e7a7-21a4-43bc-9fc0-af3ea7406e04{{ else }}823518db-0064-4df8-8ddd-2f52bd52e997{{ end }}'
-    NOTIFY_TEMPLATE_GAZETTE_MIXED: '{{ if eq .Values.global.environment `prod` }}f2190a8a-88dc-4ce9-85be-02a992a15a90{{ else }}d956464f-8fe1-4eb2-9f02-4a309a14636e{{ end }}'
+    # NOTIFY_TEMPLATE_GAZETTE is the three-sheet template (Adult, Adult referred, Minor; placeholders case_count,
+    # adult_not_referred_spreadsheet, adult_referred_spreadsheet, minors_spreadsheet) that every new batch uses.
+    # Steve's gazette_notice_three_sheets, created on 2026-12-15 in the non-prod Notify service and in prod's own. Never
+    # point it at the four-sheet template: that lacks minors_spreadsheet, and Notify would refuse every new batch.
+    NOTIFY_TEMPLATE_GAZETTE: '{{ if eq .Values.global.environment `prod` }}dfaf7a34-4b5f-4ee4-b1f5-c2bbc354a690{{ else }}475e0aab-ac81-417a-9dde-2e05ee6a3034{{ end }}'
+    # The four-sheet template, read only to resend a batch sent with four sheets, as sent. Never delete it in Notify
+    # while such a batch's files are held (GAZETTE_FILE_RETENTION_DAYS after its send).
+    NOTIFY_TEMPLATE_GAZETTE_FOUR_SHEETS: '{{ if eq .Values.global.environment `prod` }}0d9e83bf-b128-43e7-a800-a7a18b42d3b4{{ else }}00596d55-0954-427d-ac95-d049166a1fab{{ end }}'
     # The Master emails (plans D3 and F1): one for each send from the referral queue, and the reminder, sent to a
     # Master rather than an applicant. Authored on the non-prod Notify service on 2026-11-02 and read back (wording:
     # docs/MASTER-EMAILS.md; drafts in admin's .business_context/notify-templates/). The sent template uses
@@ -188,6 +219,11 @@ java:
     # backlog builds.
     NOTIFY_TEMPLATE_MASTER_REFERRAL_SENT: '{{ if eq .Values.global.environment `prod` }}2aa10ade-b082-48a4-946b-96a6039c563d{{ else }}65aefcb8-a6e1-463b-a520-87e686cb423f{{ end }}'
     NOTIFY_TEMPLATE_MASTER_REFERRAL_REMINDER: '{{ if eq .Values.global.environment `prod` }}af3c43a4-70b6-448a-87e9-6a98edf1afe1{{ else }}784396ee-1184-49d5-9910-b135ef289bda{{ end }}'
+    # The citizen's submit confirmation (docs/CITIZEN-SUBMIT.md). The non-prod id is Steve's, created in the non-prod
+    # Notify service on 2026-12-13 from the placeholder wording; it uses ((reference)) only, because `applicant_name`
+    # is the new name and is left out when a case has none. Prod has no template yet, so it stays on the placeholder:
+    # rows are written `Skipped`, nothing is sent and no backlog builds.
+    NOTIFY_TEMPLATE_CITIZEN_CONFIRMATION: '{{ if eq .Values.global.environment `prod` }}DEED_POLL_PLACEHOLDER{{ else }}2569180c-cceb-440f-b280-e0c9577683f9{{ end }}'
     # The admin app's public host, which the Master emails link My referrals under (`/judicial/referrals/mine`). The
     # same shape as deed-poll-admin's `ingressHost` (`deed-poll-admin.{env}.platform.hmcts.net`, and
     # `deed-poll-admin.platform.hmcts.net` in prod through cnp-flux-config). Start-up refuses a provisioned Master

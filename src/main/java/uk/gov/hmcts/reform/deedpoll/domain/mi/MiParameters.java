@@ -18,9 +18,9 @@ public record MiParameters(LocalDate from, LocalDate to, MiGranularity granulari
     public static final int MAX_SPAN_YEARS = 2;
 
     /** The query parameters, as the HTTP operations name them and as every refusal attributes them. */
-    public static final String FROM = "from";
-    public static final String TO = "to";
-    public static final String GRANULARITY = "granularity";
+    public static final String FROM_PARAM = "from";
+    public static final String TO_PARAM = "to";
+    public static final String GRANULARITY_PARAM = "granularity";
     public static final String INCLUDE_MIGRATED = "includeMigrated";
 
     private static final int MIN_YEAR = 1;
@@ -40,16 +40,17 @@ public record MiParameters(LocalDate from, LocalDate to, MiGranularity granulari
      */
     public static MiParameters parse(String from, String to, String granularity, String includeMigrated) {
         List<FieldError> errors = new ArrayList<>();
-        final LocalDate first = date(from, FROM, NO_FROM, "Enter the first day of the range as yyyy-MM-dd.", errors);
-        final LocalDate last = date(to, TO, NO_TO, "Enter the last day of the range as yyyy-MM-dd.", errors);
+        final LocalDate first = date(
+            from, FROM_PARAM, NO_FROM, "Enter the first day of the range as yyyy-MM-dd.", errors);
+        final LocalDate last = date(to, TO_PARAM, NO_TO, "Enter the last day of the range as yyyy-MM-dd.", errors);
         MiGranularity bucket = null;
         if (granularity == null || granularity.isBlank()) {
-            errors.add(new FieldError(GRANULARITY, CHOOSE_GRANULARITY));
+            errors.add(new FieldError(GRANULARITY_PARAM, CHOOSE_GRANULARITY));
         } else {
             try {
                 bucket = MiGranularity.valueOf(granularity);
             } catch (IllegalArgumentException unknown) {
-                errors.add(new FieldError(GRANULARITY, CHOOSE_GRANULARITY));
+                errors.add(new FieldError(GRANULARITY_PARAM, CHOOSE_GRANULARITY));
             }
         }
         if (includeMigrated != null && !"true".equals(includeMigrated) && !"false".equals(includeMigrated)) {
@@ -98,7 +99,7 @@ public record MiParameters(LocalDate from, LocalDate to, MiGranularity granulari
     }
 
     private static InvalidInputError refusedTo(String message) {
-        return new InvalidInputError(message, List.of(new FieldError(TO, message)));
+        return new InvalidInputError(message, List.of(new FieldError(TO_PARAM, message)));
     }
 
     /**

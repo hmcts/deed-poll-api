@@ -286,6 +286,26 @@ class DeploymentChartConformanceTest {
     }
 
     @Test
+    void citizenConfirmationTemplateIsSetOutsideProdOnly() throws IOException {
+        // Non-prod's template (Steve, 2026-12-13). Prod has none yet, so it stays unprovisioned and skips.
+        assertThat(read(CHART_DIR.resolve("values.yaml"))).contains(
+            "NOTIFY_TEMPLATE_CITIZEN_CONFIRMATION: '{{ if eq .Values.global.environment `prod` }}"
+                + "DEED_POLL_PLACEHOLDER{{ else }}2569180c-cceb-440f-b280-e0c9577683f9{{ end }}'");
+    }
+
+    @Test
+    void fourSheetGazetteTemplateKeepsTheIdsFourSheetBatchesWereSentWith() throws IOException {
+        // A batch sent with four sheets is resent as sent, under the template it was sent with (plan 20261215).
+        assertThat(environment()).containsEntry("NOTIFY_TEMPLATE_GAZETTE_FOUR_SHEETS",
+            "{{ if eq .Values.global.environment `prod` }}0d9e83bf-b128-43e7-a800-a7a18b42d3b4{{ else }}"
+                + "00596d55-0954-427d-ac95-d049166a1fab{{ end }}");
+        // The three-sheet templates (Steve, 2026-12-15): never the four-sheet ones, which lack minors_spreadsheet.
+        assertThat(environment()).containsEntry("NOTIFY_TEMPLATE_GAZETTE",
+            "{{ if eq .Values.global.environment `prod` }}dfaf7a34-4b5f-4ee4-b1f5-c2bbc354a690{{ else }}"
+                + "475e0aab-ac81-417a-9dde-2e05ee6a3034{{ end }}");
+    }
+
+    @Test
     @SuppressWarnings("unchecked")
     void previewTurnsOffTheTimersThatWouldActOnAatData() throws IOException {
         // A preview runs against AAT's database before merge, so its sweep and Master email jobs must not run.
@@ -295,7 +315,8 @@ class DeploymentChartConformanceTest {
         Map<String, Object> environment = (Map<String, Object>) java.get("environment");
         assertThat(environment)
             .containsEntry("REFERRAL_UNASSIGN_ENABLED", "false")
-            .containsEntry("MASTER_EMAILS_ENABLED", "false");
+            .containsEntry("MASTER_EMAILS_ENABLED", "false")
+            .containsEntry("CITIZEN_CONFIRMATION_DRAIN_ENABLED", "false");
     }
 
     @SuppressWarnings("unchecked")
@@ -351,6 +372,44 @@ class DeploymentChartConformanceTest {
     private static String groovyString(String jenkinsfile, String name) {
         return firstGroup(Pattern.compile("def\\s+" + name + "\\s*=\\s*\"([^\"]+)\""), jenkinsfile,
             "Jenkinsfile_CNP declares no " + name);
+    }
+
+    @Test
+    @DisplayName("the payment stand-in is off in every environment the chart deploys to")
+    void paymentStandInIsOffEverywhere() throws IOException {
+        assertThat(environment()).containsEntry("CITIZEN_PAYMENT_STAND_IN", "false");
+        assertThat(read(APPLICATION_YAML)).contains("stand-in: ${CITIZEN_PAYMENT_STAND_IN:false}");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"values.aat.template.yaml", "values.preview.template.yaml"})
+    @DisplayName("no override template sets the payment stand-in: values.yaml's one expression is the only place")
+    void noOverrideTemplateSetsThePaymentStandIn(String file) throws IOException {
+        assertThat(read(CHART_DIR.resolve(file))).doesNotContain("CITIZEN_PAYMENT_STAND_IN");
+    }
+
+    @Test
+    @DisplayName("the GOV.UK Pay key arrives only from the vault, and application.yaml defaults it to nothing")
+    void govUkPayKeyComesFromTheVaultOnly() throws IOException {
+        assertThat(aliasOf("deed-poll", "govuk-pay-api-key")).isEqualTo("GOVUK_PAY_API_KEY");
+        assertThat(environment()).doesNotContainKey("GOVUK_PAY_API_KEY");
+        assertThat(read(APPLICATION_YAML)).contains("api-key: ${GOVUK_PAY_API_KEY:}");
+    }
+
+    @Test
+    @DisplayName("GOV.UK Pay's return URL is web's page outside prod, and empty in prod")
+    void govUkPayReturnUrlIsEmptyInProd() throws IOException {
+        assertThat(environment()).containsEntry("CITIZEN_PAYMENT_RETURN_URL",
+            "{{ if eq .Values.global.environment `prod` }}{{ else }}https://deed-poll-web.{{ .Values.global.environment "
+                + "}}.platform.hmcts.net/payment-return{{ end }}");
+        assertThat(environment()).containsEntry("GOVUK_PAY_URL", "https://publicapi.payments.service.gov.uk");
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"values.aat.template.yaml", "values.preview.template.yaml"})
+    @DisplayName("no override template sets a GOV.UK Pay value: values.yaml is the only place")
+    void noOverrideTemplateSetsGovUkPay(String file) throws IOException {
+        assertThat(read(CHART_DIR.resolve(file))).doesNotContain("GOVUK_PAY", "CITIZEN_PAYMENT_RETURN_URL");
     }
 
     private static String firstGroup(Pattern pattern, String haystack, String describeFailure) {

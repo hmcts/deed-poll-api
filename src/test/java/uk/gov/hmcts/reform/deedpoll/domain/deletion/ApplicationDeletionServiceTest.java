@@ -1,5 +1,7 @@
 package uk.gov.hmcts.reform.deedpoll.domain.deletion;
 
+import org.awaitility.Awaitility;
+import org.awaitility.core.ConditionTimeoutException;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -89,6 +91,9 @@ class ApplicationDeletionServiceTest extends AbstractPostgresContainerTest {
             jdbc.update("DELETE FROM deedpoll_stagedpayload WHERE id IN (SELECT id FROM deedpoll_ownedstage "
                             + "WHERE \"ownerKind\" = 'RECORD' AND \"ownerId\" = ?)", id);
             jdbc.update("DELETE FROM deedpoll_ownedstage WHERE \"ownerKind\" = 'RECORD' AND \"ownerId\" = ?", id);
+            jdbc.update("DELETE FROM deedpoll_stagedpayload WHERE id IN (SELECT id FROM deedpoll_ownedstage "
+                            + "WHERE \"ownerKind\" = 'DRAFT' AND \"caseId\" = ?)", id);
+            jdbc.update("DELETE FROM deedpoll_ownedstage WHERE \"ownerKind\" = 'DRAFT' AND \"caseId\" = ?", id);
             jdbc.update("DELETE FROM deedpoll_deedpreparation WHERE \"deedPollId\" = ?", id);
             jdbc.update("DELETE FROM deedpoll_deedpoll WHERE id = ?", id);
         }
@@ -327,6 +332,9 @@ class ApplicationDeletionServiceTest extends AbstractPostgresContainerTest {
         refuses(DeletionRefusal.GAZETTE_EVIDENCE, this::gazetteRequestMember);
         refuses(DeletionRefusal.RETAINED_DEED_PAYLOAD, this::retainedDeedPayload);
         refuses(DeletionRefusal.RETAINED_STAGED_UPLOADS, id -> payload(ownedStage(id, "Staged")));
+        refuses(DeletionRefusal.CITIZEN_EVIDENCE_UNRESOLVED, id -> payload(queuedEvidence(id, "Waiting")));
+        refuses(DeletionRefusal.CITIZEN_EVIDENCE_UNRESOLVED, id -> queuedEvidence(id, "NeedsAttention"));
+        refuses(DeletionRefusal.CITIZEN_EVIDENCE_UNRESOLVED, id -> promote(queuedEvidence(id, "Attached")));
         refuses(DeletionRefusal.CCD_CREATION_UNRESOLVED, id -> {
             attempt(id, "Pending", false, false);
             jdbc.update("UPDATE deedpoll_ccdcreationattempt SET status = 'Claimed', \"claimedBy\" = 'w', "
@@ -366,6 +374,11 @@ class ApplicationDeletionServiceTest extends AbstractPostgresContainerTest {
         String expiredClaim = fixture();
         notification(expiredClaim, LocalDateTime.now(ZoneOffset.UTC).minusMinutes(5), false);
         assertThat(admit(expiredClaim, UUID.randomUUID()).admitted()).isTrue();
+
+        String attachedEvidence = fixture();
+        String stage = promote(queuedEvidence(attachedEvidence, "Attached"));
+        jdbc.update("UPDATE deedpoll_ownedstage SET state = 'Consumed' WHERE id = ?", stage);
+        assertThat(admit(attachedEvidence, UUID.randomUUID()).admitted()).as("attached citizen evidence").isTrue();
     }
 
     @Test
@@ -614,25 +627,25 @@ class ApplicationDeletionServiceTest extends AbstractPostgresContainerTest {
      * transaction, so each poll clears it first.
      */
     private void awaitLockWaiters(int count) {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS);
-        while (System.nanoTime() < deadline) {
-            jdbc.queryForList("SELECT pg_stat_clear_snapshot()");
-            Integer waiting = jdbc.queryForObject("""
-                SELECT count(*) FROM pg_stat_activity
-                WHERE wait_event_type = 'Lock' AND datname = current_database()
-                """, Integer.class);
-            if (waiting != null && waiting >= count) {
-                return;
-            }
-            try {
-                Thread.sleep(20);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(interrupted);
-            }
+        try {
+            Awaitility.await("application deletion admissions waiting on the case lock")
+                .pollInSameThread()
+                .pollDelay(0, TimeUnit.MILLISECONDS)
+                .pollInterval(20, TimeUnit.MILLISECONDS)
+                .atMost(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+                .until(() -> {
+                    jdbc.queryForList("SELECT pg_stat_clear_snapshot()");
+                    Integer waiting = jdbc.queryForObject("""
+                        SELECT count(*) FROM pg_stat_activity
+                        WHERE wait_event_type = 'Lock' AND datname = current_database()
+                        """, Integer.class);
+                    return waiting != null && waiting >= count;
+                });
+        } catch (ConditionTimeoutException timeout) {
+            throw new IllegalStateException("the admissions never waited on the case lock: " + jdbc.queryForList(
+                "SELECT state, wait_event_type, wait_event FROM pg_stat_activity WHERE datname = current_database()"),
+                timeout);
         }
-        throw new IllegalStateException("the admissions never waited on the case lock: " + jdbc.queryForList(
-            "SELECT state, wait_event_type, wait_event FROM pg_stat_activity WHERE datname = current_database()"));
     }
 
     private void refuses(DeletionRefusal expected, Consumer<String> arrange) {
@@ -661,6 +674,35 @@ class ApplicationDeletionServiceTest extends AbstractPostgresContainerTest {
                     CURRENT_TIMESTAMP - interval '2 hours', CURRENT_TIMESTAMP + interval '1 hour', ?)
             """, id, caseId, UUID.randomUUID(), state);
         return id;
+    }
+
+    /**
+     * A submitted citizen draft's file queued for the case (plan 20261214-citizen-5a): a {@code Queued} draft stage
+     * bound to the case and one queue row in {@code state}. Answers the stage's id.
+     */
+    private String queuedEvidence(String caseId, String state) {
+        String id = UUID.randomUUID().toString();
+        jdbc.update("""
+            INSERT INTO deedpoll_ownedstage
+              (id, "ownerKind", "ownerId", subject, "operationId", "originalName", "mimeType", "sizeBytes",
+               checksum, "createdOn", "expiresOn", state, field, "caseId", "documentTypeId")
+            VALUES (?, 'DRAFT', ?, 'synthetic-uid', ?, 'synthetic.pdf', 'application/pdf', 3,
+                    encode(sha256(decode('010203', 'hex')), 'hex'),
+                    CURRENT_TIMESTAMP - interval '2 hours', CURRENT_TIMESTAMP + interval '90 days', 'Queued',
+                    'ajuploadsupporting_multiupload_1', ?, 'ef440e46-1d5f-5f3e-9c3e-604a2eeee6c8')
+            """, id, UUID.randomUUID().toString(), UUID.randomUUID(), caseId);
+        jdbc.update("INSERT INTO deedpoll_citizen_evidence (id, stage_id, case_id, state) VALUES (?, ?, ?, ?)",
+                    UUID.randomUUID(), id, caseId, state);
+        return id;
+    }
+
+    /**
+     * Moves a queued stage to {@code Promoting}, as the attachment job's reservation does.
+     */
+    private String promote(String stage) {
+        jdbc.update("UPDATE deedpoll_ownedstage SET state = 'Promoting', \"documentId\" = ? WHERE id = ?",
+                    UUID.randomUUID().toString(), stage);
+        return stage;
     }
 
     private void payload(String id) {

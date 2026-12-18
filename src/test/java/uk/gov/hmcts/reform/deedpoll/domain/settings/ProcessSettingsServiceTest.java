@@ -62,7 +62,8 @@ class ProcessSettingsServiceTest {
         CurrentUser caller = CurrentUser.currentUser(roles, "Staff", "subject");
 
         assertThatThrownBy(() -> service.get(caller)).isInstanceOf(ForbiddenError.class);
-        assertThatThrownBy(() -> service.update(caller, valid(2880, 0))).isInstanceOf(ForbiddenError.class);
+        Map<String, Object> input = valid(2880, 0);
+        assertThatThrownBy(() -> service.update(caller, input)).isInstanceOf(ForbiddenError.class);
         verifyNoInteractions(repository, audit);
     }
 
@@ -79,7 +80,8 @@ class ProcessSettingsServiceTest {
     void noSubject() {
         CurrentUser anonymous = CurrentUser.currentUser(List.of(Role.DELIVERY_MANAGER), "A Delivery Manager", null);
 
-        assertThatThrownBy(() -> service.update(anonymous, valid(2880, 0))).isInstanceOf(UnauthorizedError.class);
+        Map<String, Object> input = valid(2880, 0);
+        assertThatThrownBy(() -> service.update(anonymous, input)).isInstanceOf(UnauthorizedError.class);
         verifyNoInteractions(repository, audit);
     }
 
@@ -102,6 +104,13 @@ class ProcessSettingsServiceTest {
             Arguments.of(withMinutes("deletionGraceDays", 14L), "deletionGraceDays"),
             Arguments.of(withMinutes("deletionGraceDays", "14"), "deletionGraceDays"),
             Arguments.of(withMinutes("deletionGraceDays", 14.5), "deletionGraceDays"),
+            Arguments.of(withMinutes("feeAmountPence", 0), "feeAmountPence"),
+            Arguments.of(withMinutes("feeAmountPence", 100_001), "feeAmountPence"),
+            Arguments.of(withMinutes("feeAmountPence", -1), "feeAmountPence"),
+            Arguments.of(withMinutes("feeAmountPence", null), "feeAmountPence"),
+            Arguments.of(withMinutes("feeAmountPence", 4500L), "feeAmountPence"),
+            Arguments.of(withMinutes("feeAmountPence", "4500"), "feeAmountPence"),
+            Arguments.of(withMinutes("feeAmountPence", 45.5), "feeAmountPence"),
             Arguments.of(withMinutes("morningWindowStart", "07:05"), "morningWindowStart"),
             Arguments.of(withMinutes("morningWindowStart", "7:00"), "morningWindowStart"),
             Arguments.of(withMinutes("morningWindowEnd", "10:30:00"), "morningWindowEnd"),
@@ -135,7 +144,8 @@ class ProcessSettingsServiceTest {
     @Test
     @DisplayName("the bounds are in each whole-number refusal")
     void boundsInTheMessage() {
-        assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, valid(1439, 0)))
+        Map<String, Object> input = valid(1439, 0);
+        assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, input))
             .hasMessageContaining("1440").hasMessageContaining("43200");
         assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, withMinutes("reminderIntervalHours", 169)))
             .hasMessageContaining("1 to 168");
@@ -143,6 +153,54 @@ class ProcessSettingsServiceTest {
             .hasMessageContaining("1 to 100");
         assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, withMinutes("deletionGraceDays", 91)))
             .hasMessageContaining("1 to 90");
+        assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, withMinutes("feeAmountPence", 100_001)))
+            .hasMessageContaining("1 to 100000 pence");
+    }
+
+    @ParameterizedTest
+    @MethodSource("feeBoundaries")
+    @DisplayName("a first fee of 1 and of 100000 pence is accepted, and history names it alone with no previous value")
+    void feeBoundariesAccepted(int pence) {
+        given(repository.read(true)).willReturn(Optional.of(SEEDED));
+        assertThat(SEEDED.valueOf("feeAmountPence")).isNull();
+
+        ProcessSettings next = service.update(DELIVERY_MANAGER, withMinutes("feeAmountPence", pence));
+
+        assertThat(next.feeAmountPence()).isEqualTo(pence);
+        assertThat(next.fee()).contains(pence);
+        assertThat(next.valueOf("feeAmountPence")).isEqualTo(String.valueOf(pence));
+        verify(repository).change(SEEDED, next, "dm-subject", List.of("feeAmountPence"));
+        AuditEntry entry = AuditEntry.of(AuditAction.PROCESS_SETTINGS_CHANGED, AuditActor.of(DELIVERY_MANAGER),
+                                         AuditEntities.PROCESS_SETTINGS, "1", null)
+            .withFields(List.of("feeAmountPence"));
+        verify(audit).record(entry, List.of());
+    }
+
+    static Stream<Integer> feeBoundaries() {
+        return Stream.of(1, 100_000);
+    }
+
+    @Test
+    @DisplayName("a set fee, unchanged, is a no-op, and a body without it keeps it")
+    void unchangedFee() {
+        ProcessSettings withFee = withFee(4500);
+        given(repository.read(true)).willReturn(Optional.of(withFee));
+
+        assertThat(service.update(DELIVERY_MANAGER, withMinutes("feeAmountPence", 4500))).isSameAs(withFee);
+        assertThat(service.update(DELIVERY_MANAGER, valid(10080, 0))).isSameAs(withFee);
+        assertThat(service.update(DELIVERY_MANAGER, valid(2880, 0)).feeAmountPence()).isEqualTo(4500);
+        verify(repository).change(eq(withFee), any(), eq("dm-subject"), eq(List.of("referralClaimExpiryMinutes")));
+    }
+
+    @Test
+    @DisplayName("the fee reads empty until set, with no capability check and no lock")
+    void feeRead() {
+        given(repository.read(false)).willReturn(Optional.of(SEEDED));
+        assertThat(service.feeAmountPence()).isEmpty();
+
+        given(repository.read(false)).willReturn(Optional.of(withFee(4500)));
+        assertThat(service.feeAmountPence()).contains(4500);
+        verify(repository, never()).read(true);
     }
 
     @ParameterizedTest
@@ -193,7 +251,8 @@ class ProcessSettingsServiceTest {
     void staleRevision() {
         given(repository.read(true)).willReturn(Optional.of(SEEDED));
 
-        assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, valid(2880, 1))).isInstanceOf(ConflictError.class);
+        Map<String, Object> input = valid(2880, 1);
+        assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, input)).isInstanceOf(ConflictError.class);
         verify(repository, never()).change(any(), any(), any(), anyList());
         verifyNoInteractions(audit);
     }
@@ -204,7 +263,8 @@ class ProcessSettingsServiceTest {
         ProcessSettings current = seeded(Duration.ofMinutes(2880), 3, LocalDateTime.now(), "Someone");
         given(repository.read(true)).willReturn(Optional.of(current));
 
-        assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, valid(2880, 2))).isInstanceOf(ConflictError.class);
+        Map<String, Object> input = valid(2880, 2);
+        assertThatThrownBy(() -> service.update(DELIVERY_MANAGER, input)).isInstanceOf(ConflictError.class);
         verify(repository, never()).change(any(), any(), any(), anyList());
         verifyNoInteractions(audit);
     }
@@ -232,10 +292,10 @@ class ProcessSettingsServiceTest {
         assertThat(next.updatedBy()).isEqualTo("A Delivery Manager");
         assertThat(next.updatedAt()).isNotNull();
         verify(repository).change(SEEDED, next, "dm-subject", List.of("referralClaimExpiryMinutes"));
-        verify(audit).record(eq(AuditEntry.of(AuditAction.PROCESS_SETTINGS_CHANGED, AuditActor.of(DELIVERY_MANAGER),
-                                              AuditEntities.PROCESS_SETTINGS, "1", null)
-                                      .withFields(List.of("referralClaimExpiryMinutes"))),
-                             eq(List.of()));
+        AuditEntry entry = AuditEntry.of(AuditAction.PROCESS_SETTINGS_CHANGED, AuditActor.of(DELIVERY_MANAGER),
+                                         AuditEntities.PROCESS_SETTINGS, "1", null)
+            .withFields(List.of("referralClaimExpiryMinutes"));
+        verify(audit).record(entry, List.of());
     }
 
     @Test
@@ -262,6 +322,7 @@ class ProcessSettingsServiceTest {
         assertThatThrownBy(service::windowCap).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(service::referralWindows).isInstanceOf(IllegalStateException.class);
         assertThatThrownBy(service::deletionGracePeriod).isInstanceOf(IllegalStateException.class);
+        assertThatThrownBy(service::feeAmountPence).isInstanceOf(IllegalStateException.class);
     }
 
     @Test
@@ -293,10 +354,10 @@ class ProcessSettingsServiceTest {
         assertThat(next.afternoonWindowEnd()).isEqualTo(LocalTime.of(15, 0));
         verify(repository).change(SEEDED, next, "dm-subject",
                                   List.of("windowCap", "afternoonWindowEnd", "deletionGraceDays"));
-        verify(audit).record(eq(AuditEntry.of(AuditAction.PROCESS_SETTINGS_CHANGED, AuditActor.of(DELIVERY_MANAGER),
-                                              AuditEntities.PROCESS_SETTINGS, "1", null)
-                                      .withFields(List.of("windowCap", "afternoonWindowEnd", "deletionGraceDays"))),
-                             eq(List.of()));
+        AuditEntry entry = AuditEntry.of(AuditAction.PROCESS_SETTINGS_CHANGED, AuditActor.of(DELIVERY_MANAGER),
+                                         AuditEntities.PROCESS_SETTINGS, "1", null)
+            .withFields(List.of("windowCap", "afternoonWindowEnd", "deletionGraceDays"));
+        verify(audit).record(entry, List.of());
     }
 
     static Stream<Arguments> misordered() {
@@ -333,7 +394,15 @@ class ProcessSettingsServiceTest {
 
     private static ProcessSettings seeded(Duration window, int revision, LocalDateTime at, String by) {
         return new ProcessSettings(window, Duration.ofHours(48), 10, LocalTime.of(7, 0), LocalTime.of(10, 30),
-                                   LocalTime.of(14, 0), LocalTime.of(14, 30), Duration.ofDays(14), revision, at, by);
+                                   LocalTime.of(14, 0), LocalTime.of(14, 30), Duration.ofDays(14), Duration.ofDays(30),
+                                   null, revision, at, by);
+    }
+
+    /** The seeded values at revision 0 with a fee set. */
+    private static ProcessSettings withFee(int pence) {
+        return new ProcessSettings(Duration.ofDays(7), Duration.ofHours(48), 10, LocalTime.of(7, 0),
+                                   LocalTime.of(10, 30), LocalTime.of(14, 0), LocalTime.of(14, 30),
+                                   Duration.ofDays(14), Duration.ofDays(30), pence, 0, null, null);
     }
 
     /** The seeded window at revision 0, beside one other key. */

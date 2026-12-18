@@ -1,5 +1,6 @@
 package uk.gov.hmcts.reform.deedpoll.domain.gazette;
 
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -10,6 +11,7 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataAccessException;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.support.TransactionCallback;
 import org.springframework.transaction.support.TransactionTemplate;
 import uk.gov.hmcts.reform.deedpoll.config.AbstractPostgresContainerTest;
 import uk.gov.hmcts.reform.deedpoll.domain.ConflictError;
@@ -42,8 +44,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = {
     "deedpoll.gazette.enabled=true", "notify.api-key=synthetic-not-used",
     "notify.email-reply-to-id=10000000-0000-0000-0000-000000000001", "notify.document-retention-weeks=4",
-    "notify.templates.gazette-adult=20000000-0000-0000-0000-000000000001",
-    "notify.templates.gazette-minor=20000000-0000-0000-0000-000000000001",
+    "notify.templates.gazette=20000000-0000-0000-0000-000000000001",
     "notify.templates.gazette-mixed=20000000-0000-0000-0000-000000000001"
 })
 class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
@@ -59,6 +60,8 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
     private GazetteRequestLedger ledger;
     @Autowired
     private JdbcTemplate jdbc;
+    @Autowired
+    private uk.gov.hmcts.reform.deedpoll.repository.GazetteRequestRepository requestRepository;
     @Autowired
     private DeedPollService cases;
     @Autowired
@@ -89,6 +92,8 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
             jdbc.update("DELETE FROM deedpoll_gazette_notice_batch_case WHERE deed_poll_id = ?", id);
             jdbc.update("DELETE FROM deedpoll_gazette_request_case WHERE deed_poll_id = ?", id);
         }
+        jdbc.update("DELETE FROM deedpoll_gazette_request_file_content WHERE batch_id IN "
+            + "(SELECT id FROM deedpoll_gazette_request WHERE submitted_by_id = ?)", SUBJECT);
         jdbc.update("DELETE FROM deedpoll_gazette_request_file WHERE batch_id IN "
             + "(SELECT id FROM deedpoll_gazette_request WHERE submitted_by_id = ?)", SUBJECT);
         jdbc.update("DELETE FROM deedpoll_gazette_request WHERE submitted_by_id = ?", SUBJECT);
@@ -124,15 +129,17 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
         assertThat(repeat.request().recipientEmail()).isEqualTo("gazette@example.com");
         assertThat(noteCount(adult)).isOne();
         assertThat(noteCount(minor)).isOne();
-        assertThatThrownBy(() -> ledger.admit(DELIVERY_MANAGER, key, List.of(adult), FINGERPRINT, 1))
+        List<String> adultOnly = List.of(adult);
+        List<String> bothCases = List.of(adult, minor);
+        assertThatThrownBy(() -> ledger.admit(DELIVERY_MANAGER, key, adultOnly, FINGERPRINT, 1))
             .isInstanceOf(ConflictError.class);
-        assertThatThrownBy(() -> ledger.admit(DELIVERY_MANAGER, key, List.of(adult, minor), "changed", 1))
+        assertThatThrownBy(() -> ledger.admit(DELIVERY_MANAGER, key, bothCases, "changed", 1))
             .isInstanceOf(ConflictError.class);
-        assertThatThrownBy(() -> ledger.admit(DELIVERY_MANAGER, key, List.of(adult, minor), FINGERPRINT, 2))
+        assertThatThrownBy(() -> ledger.admit(DELIVERY_MANAGER, key, bothCases, FINGERPRINT, 2))
             .isInstanceOf(ConflictError.class);
         CurrentUser other =
             CurrentUser.currentUser(List.of(Role.DELIVERY_MANAGER), "Gazette Delivery Manager", "other");
-        assertThatThrownBy(() -> ledger.admit(other, key, List.of(adult, minor), FINGERPRINT, 1))
+        assertThatThrownBy(() -> ledger.admit(other, key, bothCases, FINGERPRINT, 1))
             .isInstanceOf(ConflictError.class);
     }
 
@@ -140,22 +147,28 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
     void refusesNonDeliveryManagersBeforeLookingUpOrWritingAnything() {
         assertThatThrownBy(() -> ledger.admit(CurrentUser.ANONYMOUS, null, null, null, 0))
             .isInstanceOf(ForbiddenError.class);
-        assertThatThrownBy(() -> ledger.read(CurrentUser.ANONYMOUS, UUID.randomUUID()))
+        UUID requestId = UUID.randomUUID();
+        assertThatThrownBy(() -> ledger.read(CurrentUser.ANONYMOUS, requestId))
             .isInstanceOf(ForbiddenError.class);
     }
 
     @Test
     void refusesMissingOrChangedRecipientAndInvalidSelectionWithoutEvidence() {
         String id = ready("Adult");
-        assertThatThrownBy(() -> ledger.admit(DELIVERY_MANAGER, UUID.randomUUID(), List.of(id), FINGERPRINT, 0))
+        UUID staleRecipientKey = UUID.randomUUID();
+        List<String> selectedCases = List.of(id);
+        assertThatThrownBy(() -> ledger.admit(DELIVERY_MANAGER, staleRecipientKey, selectedCases, FINGERPRINT, 0))
             .isInstanceOf(ConflictError.class);
-        assertThatThrownBy(() -> reserve(UUID.randomUUID(), id, id)).isInstanceOf(InvalidInputError.class);
-        assertThatThrownBy(() -> reserve(UUID.randomUUID())).isInstanceOf(InvalidInputError.class);
+        UUID duplicateSelectionKey = UUID.randomUUID();
+        assertThatThrownBy(() -> reserve(duplicateSelectionKey, id, id)).isInstanceOf(InvalidInputError.class);
+        UUID emptySelectionKey = UUID.randomUUID();
+        assertThatThrownBy(() -> reserve(emptySelectionKey)).isInstanceOf(InvalidInputError.class);
         jdbc.update("""
             UPDATE deedpoll_gazette_settings SET revision = 0, recipient_email = null, updated_at = null,
                 updated_by_id = null, updated_by_name = null
             """);
-        assertThatThrownBy(() -> reserve(UUID.randomUUID(), id)).isInstanceOf(ConflictError.class);
+        UUID missingRecipientKey = UUID.randomUUID();
+        assertThatThrownBy(() -> reserve(missingRecipientKey, id)).isInstanceOf(ConflictError.class);
         assertThat(noteCount(id)).isZero();
         assertThat(reservations(id)).isZero();
     }
@@ -165,7 +178,8 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
     void refusesWholeSelectionForAnExcludedOrUnclassifiedCase(String type) {
         String valid = ready("Adult");
         String excluded = ready(type);
-        assertThatThrownBy(() -> reserve(UUID.randomUUID(), valid, excluded)).isInstanceOf(ConflictError.class);
+        UUID key = UUID.randomUUID();
+        assertThatThrownBy(() -> reserve(key, valid, excluded)).isInstanceOf(ConflictError.class);
         assertThat(reservations(valid)).isZero();
         assertThat(noteCount(valid)).isZero();
     }
@@ -176,7 +190,8 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
         for (String assignment : List.of("type = null", "state = 'Received'", "\"publishToLondonGazette\" = false",
             "\"dateNoticeSentToLondonGazette\" = now()", "\"displayReference\" = null")) {
             jdbc.update("UPDATE deedpoll_deedpoll SET " + assignment + " WHERE id = ?", id);
-            assertThatThrownBy(() -> reserve(UUID.randomUUID(), id)).isInstanceOf(ConflictError.class);
+            UUID key = UUID.randomUUID();
+            assertThatThrownBy(() -> reserve(key, id)).isInstanceOf(ConflictError.class);
             jdbc.update("""
                 UPDATE deedpoll_deedpoll SET type = 'Adult', state = 'Enroled', "publishToLondonGazette" = true,
                     "dateNoticeSentToLondonGazette" = null, "displayReference" = 'restored' WHERE id = ?
@@ -188,14 +203,72 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
     @Test
     void allRequiredFilesAndLiveOwnerAreNeededAndSendAuthorityIsGrantedOnlyOnce() {
         Reservation result = reserve(UUID.randomUUID(), ready("Adult"), ready("Minor"));
-        assertThatThrownBy(() -> ledger.startSend(result.claim(), List.of(file("adult", 1))))
+        Claim claim = result.claim();
+        List<GeneratedGazetteSpreadsheet> incompleteFiles = List.of(file("adult-not-referred", 1));
+        assertThatThrownBy(() -> ledger.startSend(claim, incompleteFiles))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThat(ledger.startSend(new Claim(result.request().id(), UUID.randomUUID()), files(result))).isFalse();
+        assertThat(ledger.startSend(new Claim(result.request().id(), UUID.randomUUID()), files(result)))
+            .isFalse();
         assertThat(ledger.startSend(result.claim(), files(result))).isTrue();
         assertThat(ledger.startSend(result.claim(), files(result))).isFalse();
         assertThat(ledger.read(DELIVERY_MANAGER, result.request().id()).state()).isEqualTo(GazetteRequestState.Sending);
         assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_gazette_request_file WHERE batch_id = ?",
             Integer.class, result.request().id())).isEqualTo(2);
+    }
+
+    @Test
+    void sendAuthorityStoresTheBytesWithTheirHashAndAnExpiryFromTheSendDay() {
+        Reservation result = reserve(UUID.randomUUID(), ready("Adult"), ready("Minor"));
+        List<GeneratedGazetteSpreadsheet> sent = files(result);
+        assertThat(ledger.startSend(result.claim(), sent)).isTrue();
+        for (GeneratedGazetteSpreadsheet file : sent) {
+            String kind = GazetteFileEvidence.of(file).kind();
+            assertThat(requestRepository.storedContent(result.request().id(), kind, AuditClock.now()))
+                .hasValueSatisfying(bytes -> assertThat(bytes).isEqualTo(file.content()));
+            assertThat(jdbc.queryForObject("SELECT sha256 = (SELECT sha256 FROM deedpoll_gazette_request_file f "
+                + "WHERE f.batch_id = c.batch_id AND f.kind = c.kind) FROM deedpoll_gazette_request_file_content c "
+                + "WHERE batch_id = ? AND kind = ?", Boolean.class, result.request().id(), kind)).isTrue();
+        }
+        assertThat(jdbc.queryForObject("SELECT min(expires_at) > now() + interval '89 days' "
+            + "AND max(expires_at) < now() + interval '91 days' FROM deedpoll_gazette_request_file_content "
+            + "WHERE batch_id = ?", Boolean.class, result.request().id())).isTrue();
+    }
+
+    @Test
+    void notSentBatchStoresNoFiles() {
+        Reservation result = reserve(UUID.randomUUID(), ready("Adult"));
+        assertThat(ledger.preparationFailed(result.claim())).isTrue();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_gazette_request_file_content WHERE batch_id = ?",
+            Integer.class, result.request().id())).isZero();
+    }
+
+    @Test
+    void failureToStoreTheFilesGrantsNoSendAuthorityAndRollsBackEverything() {
+        Reservation result = reserve(UUID.randomUUID(), ready("Adult"));
+        jdbc.execute("ALTER TABLE deedpoll_gazette_request_file_content ADD CONSTRAINT gazette_test_refuse "
+            + "CHECK (false) NOT VALID");
+        Claim claim = result.claim();
+        List<GeneratedGazetteSpreadsheet> prepared = files(result);
+        try {
+            assertThatThrownBy(() -> ledger.startSend(claim, prepared))
+                .isInstanceOf(GazetteRequestLedger.FilesNotStored.class);
+        } finally {
+            jdbc.execute("ALTER TABLE deedpoll_gazette_request_file_content DROP CONSTRAINT gazette_test_refuse");
+        }
+        assertThat(state(result)).isEqualTo(GazetteRequestState.Preparing);
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_gazette_request_file WHERE batch_id = ?",
+            Integer.class, result.request().id())).isZero();
+        assertThat(ledger.preparationFailed(result.claim())).isTrue();
+        assertThat(state(result)).isEqualTo(GazetteRequestState.NotSent);
+    }
+
+    @Test
+    void expiredRowIsNotReadEvenBeforeTheSweepReachesIt() {
+        Reservation result = reserve(UUID.randomUUID(), ready("Adult"));
+        assertThat(ledger.startSend(result.claim(), files(result))).isTrue();
+        jdbc.update("UPDATE deedpoll_gazette_request_file_content SET expires_at = now() - interval '1 second' "
+            + "WHERE batch_id = ?", result.request().id());
+        assertThat(requestRepository.storedContent(result.request().id(), "adult", AuditClock.now())).isEmpty();
     }
 
     @Test
@@ -220,7 +293,8 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
         assertThat(jdbc.queryForObject("SELECT reference_number FROM deedpoll_gazette_notice_batch_case "
             + "WHERE batch_id = ?", String.class, result.request().id())).isEqualTo("reference-" + id);
         assertThatThrownBy(() -> cases.removeDeedPoll(id)).isInstanceOf(ConflictError.class);
-        assertThatThrownBy(() -> reserve(UUID.randomUUID(), id)).isInstanceOf(ConflictError.class);
+        UUID newKey = UUID.randomUUID();
+        assertThatThrownBy(() -> reserve(newKey, id)).isInstanceOf(ConflictError.class);
     }
 
     @Test
@@ -257,13 +331,15 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
         String id = ready("Adult");
         Reservation result = reserve(UUID.randomUUID(), id);
         ledger.startSend(result.claim(), files(result));
-        assertThatThrownBy(() -> ledger.providerRefused(result.claim(), status))
+        Claim claim = result.claim();
+        assertThatThrownBy(() -> ledger.providerRefused(claim, status))
             .isInstanceOf(IllegalArgumentException.class);
         assertThat(ledger.uncertain(result.claim())).isTrue();
         assertThat(ledger.uncertain(result.claim())).isFalse();
         assertThat(reservations(id)).isOne();
         assertThat(ledger.startSend(result.claim(), files(result))).isFalse();
-        assertThatThrownBy(() -> reserve(UUID.randomUUID(), id)).isInstanceOf(ConflictError.class);
+        UUID newKey = UUID.randomUUID();
+        assertThatThrownBy(() -> reserve(newKey, id)).isInstanceOf(ConflictError.class);
         assertThat(noteCount(id)).isEqualTo(2);
         cases.updateDeedPoll(id, DeedPollPatch.of(Map.of("newForename", "Corrected")));
     }
@@ -286,7 +362,9 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
         assertThat(state(sending)).isEqualTo(GazetteRequestState.Uncertain);
         assertThat(ledger.read(DELIVERY_MANAGER, sending.request().id()).providerNotificationId()).isEqualTo(provider);
         assertThat(ledger.sent(sending.claim(), provider, 2)).isFalse();
-        assertThatThrownBy(() -> ledger.sent(sending.claim(), UUID.randomUUID(), 2)).isInstanceOf(ConflictError.class);
+        Claim claim = sending.claim();
+        UUID otherProvider = UUID.randomUUID();
+        assertThatThrownBy(() -> ledger.sent(claim, otherProvider, 2)).isInstanceOf(ConflictError.class);
         assertThat(reservations(after)).isOne();
         assertThat(noticeDate(after)).isNull();
         assertThat(noteCount(after)).isEqualTo(2);
@@ -297,7 +375,8 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
         String id = ready("Adult");
         Reservation result = reserve(UUID.randomUUID(), id);
         for (int attempt = 0; attempt < 2; attempt++) {
-            assertThatThrownBy(() -> cases.updateDeedPoll(id, DeedPollPatch.of(Map.of("newForename", "Unsafe"))))
+            DeedPollPatch patch = DeedPollPatch.of(Map.of("newForename", "Unsafe"));
+            assertThatThrownBy(() -> cases.updateDeedPoll(id, patch))
                 .isInstanceOf(ConflictError.class).hasMessageContaining("in progress");
             assertThatThrownBy(() -> cases.removeDeedPoll(id)).isInstanceOf(ConflictError.class);
             ledger.startSend(result.claim(), files(result));
@@ -308,7 +387,8 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
     void anAuditNoteFailureRollsBackAdmission() {
         String id = ready("Adult");
         failNotes();
-        assertThatThrownBy(() -> reserve(UUID.randomUUID(), id)).isInstanceOf(RuntimeException.class);
+        UUID key = UUID.randomUUID();
+        assertThatThrownBy(() -> reserve(key, id)).isInstanceOf(RuntimeException.class);
         assertThat(reservations(id)).isZero();
         assertThat(noteCount(id)).isZero();
     }
@@ -320,7 +400,9 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
         Reservation result = reserve(UUID.randomUUID(), one, two);
         ledger.startSend(result.claim(), files(result));
         failNotes();
-        assertThatThrownBy(() -> ledger.sent(result.claim(), UUID.randomUUID(), 1))
+        Claim claim = result.claim();
+        UUID notificationId = UUID.randomUUID();
+        assertThatThrownBy(() -> ledger.sent(claim, notificationId, 1))
             .isInstanceOf(RuntimeException.class);
         assertThat(state(result)).isEqualTo(GazetteRequestState.Sending);
         assertThat(ledger.read(DELIVERY_MANAGER, result.request().id()).providerNotificationId()).isNull();
@@ -337,7 +419,8 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
         String id = ready("Adult");
         Reservation result = reserve(UUID.randomUUID(), id);
         failNotes();
-        assertThatThrownBy(() -> ledger.preparationFailed(result.claim())).isInstanceOf(RuntimeException.class);
+        Claim claim = result.claim();
+        assertThatThrownBy(() -> ledger.preparationFailed(claim)).isInstanceOf(RuntimeException.class);
         assertThat(state(result)).isEqualTo(GazetteRequestState.Preparing);
         assertThat(reservations(id)).isOne();
     }
@@ -461,47 +544,51 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
         assertThat(noteCount(id)).isOne();
     }
 
-    private void waitForBlockedAdmission() throws InterruptedException {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-        while (System.nanoTime() < deadline) {
-            if (Boolean.TRUE.equals(jdbc.queryForObject(
-                "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE objid = 88441599 AND NOT granted)", Boolean.class))) {
-                return;
-            }
-            TimeUnit.MILLISECONDS.sleep(20);
-        }
-        throw new AssertionError("Admission did not reach its transactional note insert");
+    private void waitForBlockedAdmission() {
+        Awaitility.await("Gazette admission waiting on the note insert")
+            .pollInSameThread()
+            .pollDelay(0, TimeUnit.MILLISECONDS)
+            .pollInterval(20, TimeUnit.MILLISECONDS)
+            .atMost(10, TimeUnit.SECONDS)
+            .until(() -> Boolean.TRUE.equals(jdbc.queryForObject(
+                "SELECT EXISTS (SELECT 1 FROM pg_locks WHERE objid = 88441599 AND NOT granted)", Boolean.class)));
     }
 
     @Test
     void ledgerWillNotJoinACallerTransactionOrOverwriteLegacyEvidence() {
         String id = ready("Adult");
-        assertThatThrownBy(() -> new TransactionTemplate(transactions)
-            .execute(status -> reserve(UUID.randomUUID(), id))).isInstanceOf(IllegalStateException.class);
+        TransactionTemplate transaction = new TransactionTemplate(transactions);
+        UUID nestedKey = UUID.randomUUID();
+        TransactionCallback<Reservation> nestedAdmission = status -> reserve(nestedKey, id);
+        assertThatThrownBy(() -> transaction.execute(nestedAdmission)).isInstanceOf(IllegalStateException.class);
         UUID batch = UUID.randomUUID();
         UUID key = UUID.randomUUID();
         jdbc.update("INSERT INTO deedpoll_gazette_notice_batch VALUES (?, now(), ?, 'Legacy', ?, 1)",
             batch, SUBJECT, key);
         jdbc.update("INSERT INTO deedpoll_gazette_notice_batch_case VALUES (?, ?, 'legacy-reference')", batch, id);
         assertThatThrownBy(() -> reserve(key, id)).isInstanceOf(ConflictError.class);
-        assertThatThrownBy(() -> reserve(UUID.randomUUID(), id)).isInstanceOf(ConflictError.class);
+        UUID newKey = UUID.randomUUID();
+        assertThatThrownBy(() -> reserve(newKey, id)).isInstanceOf(ConflictError.class);
     }
 
     @Test
     void databaseRefusesDuplicateKeysReservationsInvalidStatesAndDeletion() {
         String id = ready("Adult");
         Reservation result = reserve(UUID.randomUUID(), id);
+        UUID batchId = result.request().id();
         assertThatThrownBy(() -> jdbc.update("INSERT INTO deedpoll_gazette_reservation "
-            + "(deed_poll_id, request_batch_id) VALUES (?, ?)", id, result.request().id()))
+            + "(deed_poll_id, request_batch_id) VALUES (?, ?)", id, batchId))
             .isInstanceOf(DataAccessException.class);
         assertThatThrownBy(() -> jdbc.update("UPDATE deedpoll_gazette_request SET state = 'Sent' WHERE id = ?",
-            result.request().id())).isInstanceOf(DataAccessException.class);
+            batchId)).isInstanceOf(DataAccessException.class);
         Reservation other = reserve(UUID.randomUUID(), ready("Adult"));
+        UUID requestId = result.request().requestId();
+        UUID otherBatchId = other.request().id();
         assertThatThrownBy(() -> jdbc.update("UPDATE deedpoll_gazette_request SET request_id = ? WHERE id = ?",
-            result.request().requestId(), other.request().id())).isInstanceOf(DataAccessException.class);
+            requestId, otherBatchId)).isInstanceOf(DataAccessException.class);
         assertThatThrownBy(() -> jdbc.update(
             "UPDATE deedpoll_gazette_request SET state = 'NotSent', settled_at = now() WHERE id = ?",
-            result.request().id())).isInstanceOf(DataAccessException.class);
+            batchId)).isInstanceOf(DataAccessException.class);
         assertThatThrownBy(() -> jdbc.update("DELETE FROM deedpoll_deedpoll WHERE id = ?", id))
             .isInstanceOf(DataAccessException.class);
     }
@@ -515,12 +602,70 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
                         case Adult, AdultTransgender, Minor, MinorTransgender -> true;
                         default -> false;
                     }) {
-                    inputs.add(GazetteInput.from(row));
+                    inputs.add(GazetteInput.from(row, requestRepository.referred(List.of(row)).contains(id)));
                 }
             }
             return GazetteConfirmation.issue(inputs, AuditClock.now().plusMinutes(30).withNano(0));
         });
         return ledger.admit(DELIVERY_MANAGER, key, List.of(ids), token, 1);
+    }
+
+    private String readyReferred(String type) {
+        String id = ready(type);
+        jdbc.update("UPDATE deedpoll_deedpoll SET \"masterDecision\" = 'Approved' WHERE id = ?", id);
+        return id;
+    }
+
+    private static final String[] GROUP_KEYS = {"adult-referred", "adult-not-referred", "minors"};
+
+    /** Four cases, the last a referred minor, which shares the one Minor file with the minor before it. */
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {1, 2, 3, 4})
+    void oneFilePerNonEmptyGroupIsStoredPlainOnEveryRow(int cases) {
+        String[] ids = {readyReferred("Adult"), ready("Adult"), ready("Minor"), readyReferred("Minor")};
+        String[] chosen = java.util.Arrays.copyOf(ids, cases);
+        Reservation result = reserve(UUID.randomUUID(), chosen);
+        int groups = Math.min(cases, 3);
+        List<GeneratedGazetteSpreadsheet> sent = new ArrayList<>();
+        for (int index = 0; index < groups; index++) {
+            sent.add(file(GROUP_KEYS[index], index == 2 ? cases - 2 : 1));
+        }
+        assertThat(requestRepository.groupCounts(result.request().id())).hasSize(groups);
+        assertThat(ledger.startSend(result.claim(), sent)).isTrue();
+        assertThat(jdbc.queryForList("SELECT DISTINCT file_password FROM deedpoll_gazette_request_file_content "
+            + "WHERE batch_id = ? AND file_password IS NOT NULL", String.class, result.request().id())).isEmpty();
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_gazette_request_file_content WHERE batch_id = ?",
+            Integer.class, result.request().id())).isEqualTo(groups);
+        // Expiry removes the bytes.
+        jdbc.update("UPDATE deedpoll_gazette_request_file_content SET expires_at = now() - interval '1 day' "
+            + "WHERE batch_id = ?", result.request().id());
+        new org.springframework.transaction.support.TransactionTemplate(transactions)
+            .executeWithoutResult(status -> requestRepository.deleteExpiredContent(AuditClock.now(), 100));
+        assertThat(jdbc.queryForObject("SELECT count(*) FROM deedpoll_gazette_request_file_content WHERE batch_id = ?",
+            Integer.class, result.request().id())).isZero();
+    }
+
+    @Test
+    void missingOrExtraGroupOrWrongCountIsRefused() {
+        Reservation result = reserve(UUID.randomUUID(), readyReferred("Adult"), ready("Minor"));
+        Claim claim = result.claim();
+        List<GeneratedGazetteSpreadsheet> missingMinor = List.of(file("adult-referred", 1));
+        List<GeneratedGazetteSpreadsheet> wrongGroup = List.of(file("adult-referred", 1), file("minor-referred", 1));
+        List<GeneratedGazetteSpreadsheet> wrongCount = List.of(
+            file("adult-referred", 2), file("minor-not-referred", 1));
+        List<GeneratedGazetteSpreadsheet> extraGroup = List.of(
+            file("adult-referred", 1), file("minor-not-referred", 1), file("adult-not-referred", 1));
+        assertThatThrownBy(() -> ledger.startSend(claim, missingMinor))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ledger.startSend(claim, wrongGroup))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ledger.startSend(result.claim(),
+            List.of(file("adult-referred", 2), file("minors", 1))))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThatThrownBy(() -> ledger.startSend(result.claim(),
+            List.of(file("adult-referred", 1), file("minors", 1), file("adult-not-referred", 1))))
+            .isInstanceOf(IllegalArgumentException.class);
+        assertThat(state(result)).isEqualTo(GazetteRequestState.Preparing);
     }
 
     private String ready(String type) {
@@ -570,17 +715,18 @@ class GazetteRequestLedgerTest extends AbstractPostgresContainerTest {
             Object.class, id);
     }
 
-    private static GazetteFileEvidence file(String kind, int count) {
-        return new GazetteFileEvidence(kind, count, 200, "0".repeat(64));
+    private static GeneratedGazetteSpreadsheet file(String kind, int count) {
+        return new GeneratedGazetteSpreadsheet("gazette-" + kind + ".xlsx", count,
+            ("workbook-" + kind + "-" + count).getBytes(java.nio.charset.StandardCharsets.UTF_8));
     }
 
-    private static List<GazetteFileEvidence> files(Reservation row) {
-        List<GazetteFileEvidence> result = new ArrayList<>();
+    private static List<GeneratedGazetteSpreadsheet> files(Reservation row) {
+        List<GeneratedGazetteSpreadsheet> result = new ArrayList<>();
         if (row.request().adultCount() > 0) {
-            result.add(file("adult", row.request().adultCount()));
+            result.add(file("adult-not-referred", row.request().adultCount()));
         }
         if (row.request().minorCount() > 0) {
-            result.add(file("minor", row.request().minorCount()));
+            result.add(file("minors", row.request().minorCount()));
         }
         return result;
     }

@@ -83,7 +83,8 @@ class IdamUserInfoClientTest {
         // exists: caller-fixable, so a 401 rather than a 500.
         IDAM.server().stubFor(get(urlPathEqualTo("/o/userinfo")).willReturn(aResponse().withStatus(401)));
 
-        assertThatThrownBy(() -> client().currentUser("token", StubIdam.SUBJECT))
+        IdamUserInfoClient client = client();
+        assertThatThrownBy(() -> client.currentUser("token", StubIdam.SUBJECT))
             .isInstanceOf(UnauthorizedError.class);
     }
 
@@ -95,7 +96,8 @@ class IdamUserInfoClientTest {
         // for any tester whose session outlived their persona unless it is recognised.
         IDAM.stubUserInfoForDeletedUser();
 
-        assertThatThrownBy(() -> client().currentUser("token", StubIdam.SUBJECT))
+        IdamUserInfoClient client = client();
+        assertThatThrownBy(() -> client.currentUser("token", StubIdam.SUBJECT))
             .isInstanceOf(UnauthorizedError.class);
     }
 
@@ -109,7 +111,8 @@ class IdamUserInfoClientTest {
             .withBody("""
                 {"error":"invalid_request"}""")));
 
-        assertThatThrownBy(() -> client().currentUser("token", StubIdam.SUBJECT))
+        IdamUserInfoClient client = client();
+        assertThatThrownBy(() -> client.currentUser("token", StubIdam.SUBJECT))
             .isInstanceOf(IllegalStateException.class)
             .isNotInstanceOf(UnauthorizedError.class);
     }
@@ -119,7 +122,8 @@ class IdamUserInfoClientTest {
     void refusesAMismatchedSubject() {
         IDAM.stubUserInfo("somebody-else", "Another Caseworker", List.of());
 
-        assertThatThrownBy(() -> client().currentUser("token", StubIdam.SUBJECT))
+        IdamUserInfoClient client = client();
+        assertThatThrownBy(() -> client.currentUser("token", StubIdam.SUBJECT))
             .isInstanceOf(UnauthorizedError.class)
             .hasMessageContaining("different subject");
     }
@@ -131,7 +135,8 @@ class IdamUserInfoClientTest {
         // refuse them just as firmly the second time.
         IDAM.server().stubFor(get(urlPathEqualTo("/o/userinfo")).willReturn(aResponse().withStatus(503)));
 
-        assertThatThrownBy(() -> client().currentUser("token", StubIdam.SUBJECT))
+        IdamUserInfoClient client = client();
+        assertThatThrownBy(() -> client.currentUser("token", StubIdam.SUBJECT))
             .isInstanceOf(IllegalStateException.class)
             .isNotInstanceOf(UnauthorizedError.class);
     }

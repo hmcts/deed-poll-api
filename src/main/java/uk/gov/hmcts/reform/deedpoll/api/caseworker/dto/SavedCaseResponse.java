@@ -1,5 +1,7 @@
 package uk.gov.hmcts.reform.deedpoll.api.caseworker.dto;
 
+import io.swagger.v3.oas.annotations.media.ArraySchema;
+import io.swagger.v3.oas.annotations.media.Schema;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.ComputedFields;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollFields;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollWithComputed;
@@ -7,6 +9,7 @@ import uk.gov.hmcts.reform.deedpoll.entity.DeedPoll;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollState;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.MaritalStatus;
+import uk.gov.hmcts.reform.deedpoll.entity.enums.GazettePublication;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.MasterDecision;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.Nationality;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.NationalitySection;
@@ -135,6 +138,15 @@ public record SavedCaseResponse(
     String referralNotes,
     boolean publishToLondonGazette,
 
+    // --- Gazette publication choice (V59) ---
+    // What goes to the Gazette, derived from publishToLondonGazette and the stored customise flag, and the sheet
+    // columns a Customise case publishes. The choice is writable, and the boolean beside it stays for today's admin.
+    @Schema(description = "What goes to the Gazette for this case: Publish, DoNotPublish, or Customise (only the "
+        + "ticked details). Derived from publishToLondonGazette, which stays for existing clients.")
+    GazettePublication gazettePublication,
+    @Schema(description = "The sheet columns a Customise case publishes, as option-set numbers; empty otherwise.")
+    List<Integer> gazetteDetails,
+
     // --- Current referral state, denormalised ---
     // Published on the write response as well as the read one, exactly as state is, and for a reason
     // beyond symmetry: deed-poll-admin's in-memory mock derives its queryable field set from THIS
@@ -149,6 +161,30 @@ public record SavedCaseResponse(
     // cannot set it -- DeedPollFields has no writer for it -- so a save answers whatever the referral table
     // last made it, which is the point: it is a read-model, not an input.
     LocalDateTime awaitingConfirmationSince,
+
+    // --- Publication direction, denormalised ---
+    // True exactly when the case's latest directed live referral (Decided or Closed, greatest decisionDate) has
+    // changesToStandardPublication = true: the Master directed changes to the standard Gazette publication.
+    // A read-model of the referral table, recomputed on every referral write and never settable. It informs
+    // the reviewer and gates nothing; it is not the case's publishToLondonGazette, which is a different fact.
+    @Schema(description = "True when the case's latest directed live referral (Decided or Closed) asked for "
+        + "changes to the standard Gazette publication. It reflects the referral, not the case's "
+        + "publishToLondonGazette, and informs the reviewer without excluding or reordering any case.")
+    boolean publicationChangesDirected,
+
+    // --- What the citizen asked the court to consider (V69) ---
+    // Written by citizen submit alone and never by staff (OnlineCaseFields). Null and empty are different answers.
+    @ArraySchema(arraySchema = @Schema(nullable = true,
+        description = "What the applicant asked the court to consider in their online application, as the names of "
+            + "the referral reasons they ticked: null if they were never asked (a paper or staff-created case, or an "
+            + "online application submitted before the question), empty if they answered that there is nothing to "
+            + "consider. It decides nothing: no referral is raised from it. Staff cannot change it."),
+        schema = @Schema(allowableValues = {"NonPublication", "DomesticAbuse", "SeparatedOrEstranged",
+            "DeclarantRequirementsNotMet", "Other"}))
+    List<String> citizenConsiderations,
+    @Schema(nullable = true, description = "What the applicant told the court about the reasons in "
+        + "citizenConsiderations, at most 1,000 characters; null unless a reason was ticked. Staff cannot change it.")
+    String citizenConsiderationDetails,
 
     // --- Return / refund ---
     String returnReason,
@@ -253,10 +289,17 @@ public record SavedCaseResponse(
             record.getDateDecisionDirectionsReceived(),
             record.getReferralNotes(),
             record.isPublishToLondonGazette(),
+            GazettePublication.of(record.isPublishToLondonGazette(), record.isGazetteCustomised()),
+            integers(record.getGazetteDetails()),
 
             record.getCurrentReferralState(),
 
             record.getAwaitingConfirmationSince(),
+
+            record.isPublicationChangesDirected(),
+
+            strings(record.getCitizenConsiderations()),
+            record.getCitizenConsiderationDetails(),
 
             record.getReturnReason(),
             record.getRefundAmount(),
@@ -281,5 +324,10 @@ public record SavedCaseResponse(
      */
     private static List<Integer> integers(Integer[] values) {
         return values == null ? List.of() : Arrays.asList(values);
+    }
+
+    /** A name-list column as a JSON array, keeping null as null: never asked is not the same as nothing ticked. */
+    private static List<String> strings(String[] values) {
+        return values == null ? null : List.of(values);
     }
 }

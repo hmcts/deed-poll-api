@@ -83,6 +83,7 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
     private uk.gov.hmcts.reform.deedpoll.domain.documents.DocumentUploadAudit uploadAudit;
     private final List<String> createdCases = new ArrayList<>();
     private final List<String> stages = new ArrayList<>();
+    private final List<UUID> drafts = new ArrayList<>();
     private final MovingClock clock = new MovingClock();
     // Three-byte JPEG signature keeps the existing quota-boundary assertions exact.
     private final UploadedFile file = UploadedFile.of(new byte[]{(byte) 255, (byte) 216, (byte) 255},
@@ -130,6 +131,7 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
             jdbc.update("DELETE FROM deedpoll_ownedstage WHERE id = ?", id);
         }
         createdCases.forEach(cases::deleteById);
+        drafts.forEach(id -> jdbc.update("DELETE FROM deedpoll_citizen_application WHERE id = ?", id));
         types.deleteById(typeId);
     }
 
@@ -189,7 +191,7 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
 
     @Test
     void draftPromotionRetainsItsTargetWhileStorageIsUncertain() {
-        var draft = new StageOwner(StageOwner.Kind.DRAFT, UUID.randomUUID().toString(), "subject");
+        var draft = draftOwner("subject");
         String target = newCase();
         link(target);
         var stage = admit(staging, draft, UUID.randomUUID());
@@ -308,7 +310,7 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
 
     @Test
     void draftFixtureBindsOnceAndDoesNotEstablishCitizenAuthority() {
-        var draft = new StageOwner(StageOwner.Kind.DRAFT, UUID.randomUUID().toString(), "fixture-subject");
+        var draft = draftOwner("fixture-subject");
         var stage = admit(staging, draft, UUID.randomUUID());
         String caseId = newCase();
         link(caseId);
@@ -538,7 +540,9 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
         String preparation = UUID.randomUUID().toString();
         stages.add(preparation);
         new TransactionTemplate(transactions).executeWithoutResult(status -> payloads.retain(preparation, new byte[3]));
-        long used = jdbc.queryForObject("SELECT sum(\"sizeBytes\") FROM deedpoll_stagedpayload", Long.class);
+        // Measured as the cap measures it: draft payloads other tests left behind are outside the shared pool.
+        long used = new TransactionTemplate(transactions)
+            .execute(status -> payloads.used(StagedPayloads.Pool.SHARED));
         var bounded = new OwnedStaging(jdbc, transactions, StagingPolicyTest.policy(2, 6, 2),
             new StagedPayloads(jdbc, used + 3), cases, documents, types, Optional.of(remote), reader,
             uploadAudit, clock);
@@ -553,8 +557,8 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
 
     @Test
     void cleanupStopsAtByteBudgetAndLeavesPreparationsAlone() {
-        var policy = new StagingPolicy(true, 50000000, 5, 50000000, 50000000, Duration.ofHours(1),
-            Duration.ofHours(2), 60000, 10, 26214400, Duration.ofSeconds(10));
+        var policy = new StagingPolicy(true, 50000000, 5, 50000000, 50000000, 50000000, 50000000,
+            Duration.ofHours(1), 60000, 10, 26214400, Duration.ofSeconds(10));
         var bounded = new OwnedStaging(jdbc, transactions, policy, new StagedPayloads(jdbc, 50000000),
             cases, documents, types, Optional.of(remote), reader, uploadAudit, clock);
         var owner = owner();
@@ -589,7 +593,7 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
 
     @Test
     void draftCountAndOwnerByteLimitsAreIndependent() {
-        var draft = new StageOwner(StageOwner.Kind.DRAFT, UUID.randomUUID().toString(), "fixture-subject");
+        var draft = draftOwner("fixture-subject");
         var bounded = replica(StagingPolicyTest.policy(100, 100, 2));
         for (int i = 0; i < 10; i++) {
             admit(bounded, draft, UUID.randomUUID());
@@ -610,7 +614,7 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
         UUID operation = UUID.randomUUID();
         TransactionCallback<OwnedStaging.Receipt> admission = status -> staging.admit(owner, operation, file);
         assertThatThrownBy(() -> transaction.execute(admission)).isInstanceOf(IllegalStateException.class);
-        var disabled = replica(new StagingPolicy(false, 0, 0, 0, 0, null, null, 0, 0, 0, null));
+        var disabled = replica(new StagingPolicy(false, 0, 0, 0, 0, 0, 0, null, 0, 0, 0, null));
         UUID disabledOperation = UUID.randomUUID();
         assertThatThrownBy(() -> disabled.admit(owner, disabledOperation, file)).isInstanceOf(ConflictError.class);
     }
@@ -636,8 +640,20 @@ class OwnedStagingTest extends AbstractPostgresContainerTest {
             String.valueOf(1000000000000000L + Math.abs((long) id.hashCode())), id);
     }
 
+    /** A live draft of the subject's own, which a draft stage needs; its stages are supporting documents. */
+    private StageOwner draftOwner(String subject) {
+        UUID id = UUID.randomUUID();
+        jdbc.update("""
+            INSERT INTO deedpoll_citizen_application (id, owner_uid, expires_at)
+            VALUES (?, ?, now() + interval '30 days')""", id, subject);
+        drafts.add(id);
+        return new StageOwner(StageOwner.Kind.DRAFT, id.toString(), subject);
+    }
+
     private OwnedStaging.Receipt admit(OwnedStaging target, StageOwner owner, UUID operation) {
-        var receipt = target.admit(owner, operation, file);
+        var receipt = owner.kind() == StageOwner.Kind.DRAFT
+            ? target.admit(owner, EvidenceField.SUPPORTING_DOCUMENTS, operation, file)
+            : target.admit(owner, operation, file);
         synchronized (stages) {
             if (!stages.contains(receipt.id())) {
                 stages.add(receipt.id());

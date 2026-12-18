@@ -166,6 +166,13 @@ test {
   // (plan 20261118) took it past 1g on Jenkins: "Java heap space" in CorrespondenceReaderAuthorityTest's ArchUnit
   // import on PR-175 (2026-11-19), with about 5,600 tests, while the same suite still passed locally at 1g.
   maxHeapSize = '2g'
+
+  // Two test JVMs rather than one: the unit run was about 6.5 of the 11.7 minutes "Static checks / Container
+  // build" took on master #209 (2026-12-15). Each fork starts its own Postgres container (the static in
+  // AbstractPostgresContainerTest) and builds its own Spring contexts, so forks share no database rows, and the
+  // lock-wait tests count waiters with datname = current_database(), which only sees their own container. Two,
+  // not one per core, because each fork holds the 2g heap above.
+  maxParallelForks = 2
 }
 
 tasks.register('functional', Test) {

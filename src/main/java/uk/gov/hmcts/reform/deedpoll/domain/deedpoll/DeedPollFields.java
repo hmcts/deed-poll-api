@@ -3,6 +3,7 @@ package uk.gov.hmcts.reform.deedpoll.domain.deedpoll;
 import uk.gov.hmcts.reform.deedpoll.entity.DeedPoll;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollState;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.DeedPollType;
+import uk.gov.hmcts.reform.deedpoll.entity.enums.GazettePublication;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.MaritalStatus;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.MasterDecision;
 import uk.gov.hmcts.reform.deedpoll.entity.enums.Nationality;
@@ -17,6 +18,7 @@ import java.time.LocalDateTime;
 import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -37,7 +39,9 @@ import java.util.function.Function;
  * reference's "strips unknown keys" test asserts about the schema. The audit columns are unwritable
  * for the same reason, and the
  * public-journey fields ({@code placeOfBirth} and the parent block) are absent because the reference's
- * schema does not accept them either: they belong to the citizen journey, not to this API.
+ * schema does not accept them either: they belong to the citizen journey, not to this API. Three of the parent
+ * block ({@code parentRelationship}, {@code secondParentName}, {@code secondParentRelationship}) have writers and
+ * no reader: citizen submit stores what a parent answered, and no write body can name them.
  *
  * <p>Every writer coerces. A patch may have come from the JSON schema (dates as ISO text, multiselects
  * as lists) or from a form body, and a column will not take one shape spelled as the other. Coercing at
@@ -50,6 +54,12 @@ public final class DeedPollFields {
 
     /** Every writable field name, mapped to the setter that writes it, coercing on the way. */
     private static final Map<String, BiConsumer<DeedPoll, Object>> WRITERS = writers();
+
+    /**
+     * Readable fields no query or sort may name; see {@link #queryableFields}.
+     */
+    private static final Set<String> NOT_QUERYABLE = Set.of("gazettePublication", "gazetteDetails",
+        OnlineCaseFields.CITIZEN_CONSIDERATIONS, OnlineCaseFields.CITIZEN_CONSIDERATION_DETAILS);
 
     private DeedPollFields() {
     }
@@ -73,6 +83,20 @@ public final class DeedPollFields {
      */
     public static Set<String> readableFields() {
         return READERS.keySet();
+    }
+
+    /**
+     * The fields a query or a sort may name: the stored ones, less the Gazette choice.
+     *
+     * <p>{@code gazettePublication} has no column to order or filter by, and {@code gazetteDetails} is a
+     * working list for the sheet; the plan makes neither queryable, and the ready list stays
+     * {@code publishToLondonGazette = true}, a column. The citizen's court-consideration answers are read on the
+     * detail only (plan 20261217-citizen-court-consideration, decision 3), so neither is queryable or sortable.
+     */
+    public static Set<String> queryableFields() {
+        Set<String> queryable = new LinkedHashSet<>(READERS.keySet());
+        queryable.removeAll(NOT_QUERYABLE);
+        return Collections.unmodifiableSet(queryable);
     }
 
     /** Whether a name is one a patch may set -- what "strips unknown keys" means here. */
@@ -104,6 +128,22 @@ public final class DeedPollFields {
     public static Map<String, Object> readAll(DeedPoll record) {
         Map<String, Object> values = new LinkedHashMap<>();
         READERS.forEach((field, reader) -> values.put(field, reader.apply(record)));
+        return values;
+    }
+
+    /**
+     * {@link #readAll}, plus the fields citizen submit writes that no staff read shows yet, for the case audit only.
+     *
+     * <p>The audit records a value for every field a write set, read back from the saved case. The three parent-block
+     * fields have writers and no reader (plan 20261214-citizen-minor-journey, decision 6), so without this their
+     * values would be stored and never audited. They stay out of {@link #READERS}, which also feeds the detail page
+     * and the queryable fields, until admin shows them.
+     */
+    public static Map<String, Object> auditValues(DeedPoll record) {
+        Map<String, Object> values = readAll(record);
+        values.put("parentRelationship", record.getParentRelationship());
+        values.put("secondParentName", record.getSecondParentName());
+        values.put("secondParentRelationship", record.getSecondParentRelationship());
         return values;
     }
 
@@ -253,6 +293,11 @@ public final class DeedPollFields {
         readers.put("dateDecisionDirectionsReceived", DeedPoll::getDateDecisionDirectionsReceived);
         readers.put("referralNotes", DeedPoll::getReferralNotes);
         readers.put("publishToLondonGazette", DeedPoll::isPublishToLondonGazette);
+        // Derived from two columns and written back to both. gazetteCustomised is deliberately not a field of its
+        // own: the choice is one fact, and a second name for half of it could be patched to disagree with it.
+        readers.put("gazettePublication", record -> GazettePublication.of(
+            record.isPublishToLondonGazette(), record.isGazetteCustomised()));
+        readers.put("gazetteDetails", DeedPoll::getGazetteDetails);
 
         // Readable but deliberately not writable, like state: it is a read-model of the referral table
         // maintained by the referral state machine, so a caller that could patch it could tell the case
@@ -266,6 +311,17 @@ public final class DeedPollFields {
         // and because CaseSort admits a name only if it is here -- it is the order the "awaiting confirmation"
         // tab is asked for. Not on a form tab and therefore not queryable: the tab is how it is asked about.
         readers.put("awaitingConfirmationSince", DeedPoll::getAwaitingConfirmationSince);
+
+        // The third read-model of the referral table, unwritable for the same reason: a caller who could patch it
+        // could tell the Gazette list a Master directed changes when none did. Readable because it is a stored
+        // column and the case responses publish it. Not on a form tab, so not queryable.
+        readers.put("publicationChangesDirected", DeedPoll::isPublicationChangesDirected);
+
+        // --- What the citizen asked the court to consider (V69) ---
+        // Readable, so staff see the answer and CASE_CREATED records it. Writable only so citizen submit's patch can
+        // set them: DeedPollSchemas refuses a staff body naming either (OnlineCaseFields.CITIZEN_ANSWERS).
+        readers.put(OnlineCaseFields.CITIZEN_CONSIDERATIONS, DeedPoll::getCitizenConsiderations);
+        readers.put(OnlineCaseFields.CITIZEN_CONSIDERATION_DETAILS, DeedPoll::getCitizenConsiderationDetails);
 
         // --- Return / refund ---
         readers.put("returnReason", DeedPoll::getReturnReason);
@@ -331,6 +387,12 @@ public final class DeedPollFields {
         writers.put("ageOfMinorMonths", (e, v) -> e.setAgeOfMinorMonths(integer(v)));
         writers.put("minorDateOfBirth", (e, v) -> e.setMinorDateOfBirth(dateTime(v)));
         writers.put("parents", (e, v) -> e.setParents(str(v)));
+        // Citizen submit's alone (plan 20261214-citizen-minor-journey, decision 6): no write body names them, because
+        // DeedPollSchemas has no rule for them and strips them, and they are not readable until admin shows them, so
+        // only CitizenApplicationMapper sets them on the patch it parses.
+        writers.put("parentRelationship", (e, v) -> e.setParentRelationship(str(v)));
+        writers.put("secondParentName", (e, v) -> e.setSecondParentName(str(v)));
+        writers.put("secondParentRelationship", (e, v) -> e.setSecondParentRelationship(str(v)));
 
         // --- Nationality ---
         writers.put("nationality", (e, v) -> e.setNationality(enumOf(Nationality.class, v)));
@@ -364,6 +426,21 @@ public final class DeedPollFields {
         writers.put("dateDecisionDirectionsReceived", (e, v) -> e.setDateDecisionDirectionsReceived(dateTime(v)));
         writers.put("referralNotes", (e, v) -> e.setReferralNotes(str(v)));
         writers.put("publishToLondonGazette", (e, v) -> e.setPublishToLondonGazette(Boolean.TRUE.equals(bool(v))));
+        writers.put("gazettePublication", (e, v) -> {
+            GazettePublication choice = enumOf(GazettePublication.class, v);
+            // Null is refused by the schema (the choice always has a value); a null reaching here changes nothing.
+            if (choice != null) {
+                e.setPublishToLondonGazette(choice.publishes());
+                e.setGazetteCustomised(choice.customises());
+            }
+        });
+        writers.put("gazetteDetails", (e, v) -> e.setGazetteDetails(intArray(v)));
+
+        // Citizen submit's alone (plan 20261217-citizen-court-consideration, decision 3): DeedPollSchemas refuses a
+        // staff body naming either, so only CitizenApplicationMapper sets them on the patch it parses.
+        writers.put(OnlineCaseFields.CITIZEN_CONSIDERATIONS, (e, v) -> e.setCitizenConsiderations(stringArray(v)));
+        writers.put(OnlineCaseFields.CITIZEN_CONSIDERATION_DETAILS,
+            (e, v) -> e.setCitizenConsiderationDetails(str(v)));
 
         // --- Return / refund ---
         writers.put("returnReason", (e, v) -> e.setReturnReason(str(v)));
@@ -461,6 +538,20 @@ public final class DeedPollFields {
             return numbers.toArray(new Integer[0]);
         }
         return new Integer[] {integer(value)};
+    }
+
+    /**
+     * A list of names as a {@code varchar[]} column takes it. Null stays null, unlike {@link #intArray}: for the
+     * citizen's considerations null (never asked) and empty (nothing to consider) are different answers.
+     */
+    private static String[] stringArray(Object value) {
+        if (value == null) {
+            return null;
+        }
+        if (value instanceof Collection<?> values) {
+            return values.stream().map(String::valueOf).toArray(String[]::new);
+        }
+        throw new IllegalArgumentException("A list of names was expected");
     }
 
     private static <E extends Enum<E>> E enumOf(Class<E> type, Object value) {

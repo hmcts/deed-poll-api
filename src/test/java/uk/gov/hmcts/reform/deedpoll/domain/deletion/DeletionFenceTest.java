@@ -1,5 +1,6 @@
 package uk.gov.hmcts.reform.deedpoll.domain.deletion;
 
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -401,8 +402,9 @@ class DeletionFenceTest extends AbstractPostgresContainerTest {
               FROM pg_trigger t JOIN pg_class c ON c.oid = t.tgrelid
              WHERE t.tgname = 'deedpoll_deletion_fence'
             """);
-        assertThat(triggers).as("V49's twelve, V50's removed-document tombstone and V51's document deletion request")
-            .hasSize(14);
+        assertThat(triggers).as("V49's twelve, V50's removed-document tombstone, V51's document deletion "
+                + "request and V66's citizen evidence queue")
+            .hasSize(15);
         for (Map<String, Object> trigger : triggers) {
             String table = (String) trigger.get("table");
             String column = ((String) trigger.get("args")).split("\\\\000", -1)[0];
@@ -668,22 +670,17 @@ class DeletionFenceTest extends AbstractPostgresContainerTest {
     }
 
     private void awaitLockWaiters(int count) {
-        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(TIMEOUT_SECONDS);
-        while (System.nanoTime() < deadline) {
-            Integer waiting = jdbc.queryForObject("""
-                SELECT count(*) FROM pg_stat_activity
-                WHERE wait_event_type = 'Lock' AND datname = current_database()
-                """, Integer.class);
-            if (waiting != null && waiting >= count) {
-                return;
-            }
-            try {
-                Thread.sleep(20);
-            } catch (InterruptedException interrupted) {
-                Thread.currentThread().interrupt();
-                throw new IllegalStateException(interrupted);
-            }
-        }
-        throw new IllegalStateException("the writers never waited on the case lock");
+        Awaitility.await("writers waiting on the case lock")
+            .pollInSameThread()
+            .pollDelay(0, TimeUnit.MILLISECONDS)
+            .pollInterval(20, TimeUnit.MILLISECONDS)
+            .atMost(TIMEOUT_SECONDS, TimeUnit.SECONDS)
+            .until(() -> {
+                Integer waiting = jdbc.queryForObject("""
+                    SELECT count(*) FROM pg_stat_activity
+                    WHERE wait_event_type = 'Lock' AND datname = current_database()
+                    """, Integer.class);
+                return waiting != null && waiting >= count;
+            });
     }
 }

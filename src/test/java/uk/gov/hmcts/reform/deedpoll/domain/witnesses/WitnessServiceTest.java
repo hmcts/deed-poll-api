@@ -6,6 +6,7 @@ import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.EnumSource;
+import org.mockito.MockedStatic;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import uk.gov.hmcts.reform.deedpoll.config.AbstractPostgresContainerTest;
@@ -15,6 +16,7 @@ import uk.gov.hmcts.reform.deedpoll.domain.auth.CurrentUser;
 import uk.gov.hmcts.reform.deedpoll.domain.auth.Role;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollPatch;
 import uk.gov.hmcts.reform.deedpoll.domain.deedpoll.DeedPollService;
+import uk.gov.hmcts.reform.deedpoll.entity.AuditClock;
 import uk.gov.hmcts.reform.deedpoll.entity.DeedPollWitness;
 import uk.gov.hmcts.reform.deedpoll.repository.DeedPollRepository;
 import uk.gov.hmcts.reform.deedpoll.repository.DeedPollWitnessRepository;
@@ -27,6 +29,7 @@ import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.mockito.Mockito.mockStatic;
 
 /**
  * Ports every test block in {@code reference/ts/witnesses/service.test.ts}.
@@ -259,20 +262,22 @@ class WitnessServiceTest extends AbstractPostgresContainerTest {
 
     @Test
     @DisplayName("an empty patch leaves the four fields alone but still moves modifiedOn")
-    void anEmptyPatchChangesNothingButTheTimestamp() throws InterruptedException {
+    void anEmptyPatchChangesNothingButTheTimestamp() {
         // Not a reference block: there the schema test proves an empty patch parses and the service test
         // stops there. A witness has no author column to move, so an empty patch touches no field of its
         // own -- but the reference's `prisma.update` writes @updatedAt on every call, so modifiedOn moves
         // regardless. Leaving that to @PreUpdate would not: Hibernate only fires it when its dirty check
         // finds a changed property, so the whole UPDATE would silently be skipped.
         String caseId = storedCase();
-        String witnessId = witnessService.createWitness(caseId, create()).getId();
-        final LocalDateTime createdOn = stored(witnessId).getCreatedOn();
-        // The column is timestamp(3), so two writes inside the same millisecond would store the same value
-        // and the assertion below would be a coin toss rather than a test.
-        Thread.sleep(2);
-
-        witnessService.updateWitness(caseId, witnessId, UpdateWitnessInput.EMPTY);
+        LocalDateTime createdOn = LocalDateTime.of(2026, 7, 1, 12, 0);
+        LocalDateTime modifiedOn = createdOn.plusSeconds(1);
+        String witnessId;
+        try (MockedStatic<AuditClock> clock = mockStatic(AuditClock.class)) {
+            clock.when(AuditClock::now).thenReturn(createdOn);
+            witnessId = witnessService.createWitness(caseId, create()).getId();
+            clock.when(AuditClock::now).thenReturn(modifiedOn);
+            witnessService.updateWitness(caseId, witnessId, UpdateWitnessInput.EMPTY);
+        }
 
         DeedPollWitness saved = stored(witnessId);
         assertThat(saved.getWitnessName()).isEqualTo("Sam Doe");
@@ -280,7 +285,7 @@ class WitnessServiceTest extends AbstractPostgresContainerTest {
         assertThat(saved.getWitnessOccupation()).isEqualTo("Teacher");
         assertThat(saved.isDeclarant()).isFalse();
         assertThat(saved.getCreatedOn()).isEqualTo(createdOn);
-        assertThat(saved.getModifiedOn()).isAfter(createdOn);
+        assertThat(saved.getModifiedOn()).isEqualTo(modifiedOn);
     }
 
     @ParameterizedTest

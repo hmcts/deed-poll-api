@@ -184,12 +184,15 @@ class DocumentDeletionMigrationTest extends AbstractPostgresContainerTest {
         assertThat(requests.insert(request(other, document(other), key))).isTrue();
 
         // Raised, not swallowed, by a statement that names no conflict.
+        UUID requestId = UUID.randomUUID();
+        UUID duplicateKey = UUID.randomUUID();
+        String fingerprint = "0".repeat(64);
         assertThatThrownBy(() -> jdbc.update("""
             INSERT INTO deedpoll_document_deletion_request (id, case_id, document_id, idempotency_key, reason,
                 document_name, fingerprint, expected_document_version, requested_by_subject, requested_by_name,
                 requested_at, status)
             VALUES (?, ?, ?, ?, 'Duplicate', 'Evidence', ?, 1, 's', 'n', now(), 'InProgress')
-            """, UUID.randomUUID(), caseId, documentId, UUID.randomUUID(), "0".repeat(64)))
+            """, requestId, caseId, documentId, duplicateKey, fingerprint))
             .isInstanceOf(DataIntegrityViolationException.class);
     }
 
@@ -229,14 +232,15 @@ class DocumentDeletionMigrationTest extends AbstractPostgresContainerTest {
         assertThat(insertRaw(caseId, "Duplicate", "Evidence", "NeedsAttention")).isOne();
 
         NewDocumentDeletionRequest admitted = admitted(caseId, document(caseId));
+        UUID requestId = admitted.id();
         assertThatThrownBy(() -> jdbc.update(
             "UPDATE deedpoll_document_deletion_request SET failure = 'not a code', status = 'NeedsAttention' "
-                + "WHERE id = ?", admitted.id())).isInstanceOf(DataIntegrityViolationException.class);
+                + "WHERE id = ?", requestId)).isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update(
-            "UPDATE deedpoll_document_deletion_request SET failure = 'CDAM_PERMISSION' WHERE id = ?", admitted.id()))
+            "UPDATE deedpoll_document_deletion_request SET failure = 'CDAM_PERMISSION' WHERE id = ?", requestId))
             .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("failure_status");
         assertThatThrownBy(() -> jdbc.update(
-            "UPDATE deedpoll_document_deletion_request SET owner = gen_random_uuid() WHERE id = ?", admitted.id()))
+            "UPDATE deedpoll_document_deletion_request SET owner = gen_random_uuid() WHERE id = ?", requestId))
             .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("claim");
         assertThat(jdbc.update("""
             UPDATE deedpoll_document_deletion_request SET status = 'NeedsAttention', failure = 'CDAM_PERMISSION',
@@ -306,18 +310,21 @@ class DocumentDeletionMigrationTest extends AbstractPostgresContainerTest {
         NewDocumentDeletionRequest admitted = admitted(caseId, document(caseId));
         requests.insertStep(UUID.randomUUID(), admitted.id(), DocumentDeletionStepKind.LOCAL_FILE, "files/a");
 
-        assertThatThrownBy(() -> requests.insertStep(UUID.randomUUID(), admitted.id(),
+        UUID requestId = admitted.id();
+        UUID duplicateStepId = UUID.randomUUID();
+        assertThatThrownBy(() -> requests.insertStep(duplicateStepId, requestId,
                                                      DocumentDeletionStepKind.LOCAL_FILE, "files/b"))
             .isInstanceOf(DataIntegrityViolationException.class);
-        assertThatThrownBy(() -> requests.insertStep(UUID.randomUUID(), admitted.id(),
+        UUID missingLocatorStepId = UUID.randomUUID();
+        assertThatThrownBy(() -> requests.insertStep(missingLocatorStepId, requestId,
                                                      DocumentDeletionStepKind.CDAM_BINARY, null))
             .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("locator_held");
         assertThatThrownBy(() -> jdbc.update("""
             INSERT INTO deedpoll_document_deletion_step (id, request_id, kind, locator, state)
             VALUES (gen_random_uuid(), ?, 'SOFT_DELETE', 'x', 'Pending')
-            """, admitted.id())).isInstanceOf(DataIntegrityViolationException.class);
+            """, requestId)).isInstanceOf(DataIntegrityViolationException.class);
         assertThatThrownBy(() -> jdbc.update(
-            "UPDATE deedpoll_document_deletion_step SET state = 'Done' WHERE request_id = ?", admitted.id()))
+            "UPDATE deedpoll_document_deletion_step SET state = 'Done' WHERE request_id = ?", requestId))
             .isInstanceOf(DataIntegrityViolationException.class).hasMessageContaining("completion");
         assertThat(requests.stepsOf(admitted.id())).singleElement().satisfies(step -> {
             assertThat(step.toString()).doesNotContain("files/a");

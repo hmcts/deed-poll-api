@@ -148,7 +148,9 @@ class AuditTrailTest extends AbstractPostgresContainerTest {
     @Transactional(propagation = Propagation.NOT_SUPPORTED)
     @DisplayName("refuses a write outside a transaction, so a change and its audit row cannot commit apart")
     void refusesAWriteOutsideATransaction() {
-        assertThatThrownBy(() -> audit.record(caseEntry(AuditAction.CASE_UPDATED), List.of()))
+        AuditEntry entry = caseEntry(AuditAction.CASE_UPDATED);
+        List<AuditValue> values = List.of();
+        assertThatThrownBy(() -> audit.record(entry, values))
             .isInstanceOf(IllegalTransactionStateException.class);
         assertThat(eventsForTheCase()).isZero();
     }
@@ -158,8 +160,9 @@ class AuditTrailTest extends AbstractPostgresContainerTest {
     void logsAndRethrowsAFailedInsert() {
         String overlong = "f".repeat(129);
 
-        assertThatThrownBy(() -> audit.record(caseEntry(AuditAction.CASE_UPDATED),
-                                              List.of(AuditValue.created(overlong, "Private Applicant Name"))))
+        AuditEntry entry = caseEntry(AuditAction.CASE_UPDATED);
+        List<AuditValue> values = List.of(AuditValue.created(overlong, "Private Applicant Name"));
+        assertThatThrownBy(() -> audit.record(entry, values))
             .isInstanceOf(RuntimeException.class);
 
         assertThat(logs.list).singleElement().satisfies(event -> {
@@ -177,23 +180,28 @@ class AuditTrailTest extends AbstractPostgresContainerTest {
         AuditEntry entry = AuditEntry.of(AuditAction.SAVED_QUERY_UPDATED, AuditActor.of(CASEWORKER), "SavedQuery",
                                          UUID.randomUUID().toString(), null);
 
-        assertThatThrownBy(() -> audit.record(entry, List.of(AuditValue.of("name", "Old", "New"))))
+        List<AuditValue> values = List.of(AuditValue.of("name", "Old", "New"));
+        assertThatThrownBy(() -> audit.record(entry, values))
             .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     @DisplayName("refuses a detail key outside the allowlist")
     void refusesAnUnlistedDetailKey() {
-        assertThatThrownBy(() -> caseEntry(AuditAction.CASE_UPDATED).withDetail("newForename", "Ada"))
+        AuditEntry entry = caseEntry(AuditAction.CASE_UPDATED);
+        assertThatThrownBy(() -> entry.withDetail("newForename", "Ada"))
             .isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test
     @DisplayName("keeps reads and writes apart: a read action is not a write, and a write action is not a read")
     void keepsReadsAndWritesApart() {
-        assertThatThrownBy(() -> audit.record(caseEntry(AuditAction.CASE_VIEWED), List.of()))
+        AuditEntry read = caseEntry(AuditAction.CASE_VIEWED);
+        List<AuditValue> values = List.of();
+        assertThatThrownBy(() -> audit.record(read, values))
             .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> audit.recordRead(caseEntry(AuditAction.CASE_UPDATED)))
+        AuditEntry write = caseEntry(AuditAction.CASE_UPDATED);
+        assertThatThrownBy(() -> audit.recordRead(write))
             .isInstanceOf(IllegalArgumentException.class);
     }
 
