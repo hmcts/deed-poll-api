@@ -102,7 +102,7 @@ public class WitnessService {
         witness.setWitnessOccupation(dto.witnessOccupation());
         witness.setDeclarant(dto.declarant());
         DeedPollWitness saved = witnesses.save(witness);
-        record(AuditAction.WITNESS_CREATED, actor, saved, FIELDS, Map.of(), fieldsOf(saved));
+        recordAudit(AuditAction.WITNESS_CREATED, actor, saved, FIELDS, Map.of(), fieldsOf(saved));
         return saved;
     }
 
@@ -131,13 +131,13 @@ public class WitnessService {
     @Transactional(readOnly = true)
     public DeedPollWitness findWitness(String deedPollId, String id) {
         return witnesses.findByIdAndDeedPollId(id, deedPollId)
-            .orElseThrow(() -> new NotFoundError("Witness " + id + " not found"));
+            .orElseThrow(() -> notFound(id));
     }
 
     /** The witness under a row lock, so the values an audit records as replaced are the ones actually replaced. */
     private DeedPollWitness findWitnessForUpdate(String deedPollId, String id) {
         return witnesses.findByIdAndDeedPollIdForUpdate(id, deedPollId)
-            .orElseThrow(() -> new NotFoundError("Witness " + id + " not found"));
+            .orElseThrow(() -> notFound(id));
     }
 
     /**
@@ -172,7 +172,7 @@ public class WitnessService {
         // leave modifiedOn where it was. The reference's `prisma.update` writes @updatedAt on every call.
         witness.setModifiedOn(AuditClock.now());
         DeedPollWitness saved = witnesses.save(witness);
-        record(AuditAction.WITNESS_UPDATED, actor, saved, named(dto), before, fieldsOf(saved));
+        recordAudit(AuditAction.WITNESS_UPDATED, actor, saved, named(dto), before, fieldsOf(saved));
         return saved;
     }
 
@@ -204,7 +204,7 @@ public class WitnessService {
         caller.require(Capability.DELETE_WITNESS);
         DeedPollWitness witness = findWitnessForUpdate(deedPollId, id);
         witnesses.delete(witness);
-        record(AuditAction.WITNESS_DELETED, AuditActor.of(caller), witness, FIELDS, fieldsOf(witness),
+        recordAudit(AuditAction.WITNESS_DELETED, AuditActor.of(caller), witness, FIELDS, fieldsOf(witness),
                Map.of());
     }
 
@@ -228,8 +228,8 @@ public class WitnessService {
         return named;
     }
 
-    private void record(AuditAction action, AuditActor actor, DeedPollWitness witness, List<String> fields,
-                        Map<String, Object> before, Map<String, Object> after) {
+    private void recordAudit(AuditAction action, AuditActor actor, DeedPollWitness witness, List<String> fields,
+                             Map<String, Object> before, Map<String, Object> after) {
         audit.record(
             AuditEntry.of(action, actor, AuditEntities.WITNESS, witness.getId(), witness.getDeedPoll().getId())
                 .withFields(fields),
@@ -239,5 +239,9 @@ public class WitnessService {
     private DeedPoll requireCase(String deedPollId) {
         return deedPolls.findById(deedPollId)
             .orElseThrow(() -> new NotFoundError("DeedPoll " + deedPollId + " not found"));
+    }
+
+    private static NotFoundError notFound(String id) {
+        return new NotFoundError("Witness " + id + " not found");
     }
 }

@@ -35,7 +35,7 @@ public class DocumentUploadAudit {
     /** Records that this new row was uploaded by this actor. */
     public void uploaded(DeedPollSupportingDocument row, AuditActor actor) {
         Map<String, Object> metadata = metadata(row);
-        record(AuditAction.DOCUMENT_UPLOADED, actor, row, metadata.keySet(), metadata.entrySet().stream()
+        recordAudit(AuditAction.DOCUMENT_UPLOADED, actor, row, metadata.keySet(), metadata.entrySet().stream()
             .map(field -> AuditValue.created(field.getKey(), field.getValue()))
             .toList());
     }
@@ -43,7 +43,8 @@ public class DocumentUploadAudit {
     /** Records that this row was created with no file, by the service account. */
     void created(DeedPollSupportingDocument row) {
         Map<String, Object> metadata = metadata(row);
-        record(AuditAction.DOCUMENT_CREATED, AuditActor.system(), row, metadata.keySet(), metadata.entrySet().stream()
+        recordAudit(AuditAction.DOCUMENT_CREATED, AuditActor.system(), row, metadata.keySet(),
+                    metadata.entrySet().stream()
             .map(field -> AuditValue.created(field.getKey(), field.getValue()))
             .toList());
     }
@@ -54,7 +55,7 @@ public class DocumentUploadAudit {
      */
     void updated(Map<String, Object> before, DeedPollSupportingDocument row, Collection<String> fields) {
         Map<String, Object> after = metadata(row);
-        record(AuditAction.DOCUMENT_UPDATED, AuditActor.system(), row, fields, after.entrySet().stream()
+        recordAudit(AuditAction.DOCUMENT_UPDATED, AuditActor.system(), row, fields, after.entrySet().stream()
             .map(field -> AuditValue.of(field.getKey(), before.get(field.getKey()), field.getValue()))
             .toList());
     }
@@ -62,7 +63,8 @@ public class DocumentUploadAudit {
     /** Records that the service account deleted this row, with each metadata field's last value. */
     void deleted(DeedPollSupportingDocument row) {
         Map<String, Object> metadata = metadata(row);
-        record(AuditAction.DOCUMENT_DELETED, AuditActor.system(), row, metadata.keySet(), metadata.entrySet().stream()
+        recordAudit(AuditAction.DOCUMENT_DELETED, AuditActor.system(), row, metadata.keySet(),
+                    metadata.entrySet().stream()
             .map(field -> AuditValue.of(field.getKey(), field.getValue(), null))
             .toList());
     }
@@ -79,8 +81,8 @@ public class DocumentUploadAudit {
         return metadata;
     }
 
-    private void record(AuditAction action, AuditActor actor, DeedPollSupportingDocument row,
-                        Collection<String> fields, List<AuditValue> values) {
+    private void recordAudit(AuditAction action, AuditActor actor, DeedPollSupportingDocument row,
+                             Collection<String> fields, List<AuditValue> values) {
         String typeId = row.getDocumentType().getId();
         audit.record(AuditEntry.of(action, actor, AuditEntities.DOCUMENT, row.getId(), row.getDeedPoll().getId())
                          .withFields(fields)

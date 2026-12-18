@@ -88,7 +88,7 @@ public class NoteService {
         note.setCreatedBy(author.author());
         note.setModifiedBy(author.author());
         DeedPollNote saved = notes.save(note);
-        record(AuditAction.NOTE_CREATED, AuditActor.of(author), saved, List.of(NOTE), null, saved.getNote());
+        recordAudit(AuditAction.NOTE_CREATED, AuditActor.of(author), saved, List.of(NOTE), null, saved.getNote());
         return saved;
     }
 
@@ -117,13 +117,13 @@ public class NoteService {
     @Transactional(readOnly = true)
     public DeedPollNote findNote(String deedPollId, String id) {
         return notes.findByIdAndDeedPollId(id, deedPollId)
-            .orElseThrow(() -> new NotFoundError("Note " + id + " not found"));
+            .orElseThrow(() -> notFound(id));
     }
 
     /** The note under a row lock, so the values an audit event records as replaced are the ones actually replaced. */
     private DeedPollNote findNoteForUpdate(String deedPollId, String id) {
         return notes.findByIdAndDeedPollIdForUpdate(id, deedPollId)
-            .orElseThrow(() -> new NotFoundError("Note " + id + " not found"));
+            .orElseThrow(() -> notFound(id));
     }
 
     /** Amends a note as the service account. */
@@ -159,7 +159,7 @@ public class NoteService {
         // UpdateNoteRequest promises the same ("an empty patch re-stamps modifiedBy").
         note.setModifiedOn(AuditClock.now());
         DeedPollNote saved = notes.save(note);
-        record(AuditAction.NOTE_UPDATED, AuditActor.of(author), saved,
+        recordAudit(AuditAction.NOTE_UPDATED, AuditActor.of(author), saved,
                dto.note().isPresent() ? List.of(NOTE) : List.of(), before, saved.getNote());
         return saved;
     }
@@ -194,12 +194,12 @@ public class NoteService {
         caller.require(Capability.DELETE_NOTE);
         DeedPollNote note = findNoteForUpdate(deedPollId, id);
         notes.delete(note);
-        record(AuditAction.NOTE_DELETED, AuditActor.of(caller), note, List.of(NOTE), note.getNote(), null);
+        recordAudit(AuditAction.NOTE_DELETED, AuditActor.of(caller), note, List.of(NOTE), note.getNote(), null);
     }
 
     /** A note has one field: an event names it when the write did, and carries its before and after. */
-    private void record(AuditAction action, AuditActor actor, DeedPollNote note, List<String> fields,
-                        String before, String after) {
+    private void recordAudit(AuditAction action, AuditActor actor, DeedPollNote note, List<String> fields,
+                             String before, String after) {
         audit.record(AuditEntry.of(action, actor, AuditEntities.NOTE, note.getId(), note.getDeedPoll().getId())
                          .withFields(fields),
                      List.of(AuditValue.of(NOTE, before, after)));
@@ -208,5 +208,9 @@ public class NoteService {
     private DeedPoll requireCase(String deedPollId) {
         return deedPolls.findById(deedPollId)
             .orElseThrow(() -> new NotFoundError("DeedPoll " + deedPollId + " not found"));
+    }
+
+    private static NotFoundError notFound(String id) {
+        return new NotFoundError("Note " + id + " not found");
     }
 }
