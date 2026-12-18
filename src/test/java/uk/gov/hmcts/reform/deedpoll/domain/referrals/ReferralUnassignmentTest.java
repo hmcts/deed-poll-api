@@ -69,11 +69,10 @@ class ReferralUnassignmentTest {
         assertThat(logs.list).singleElement().satisfies(event -> {
             assertThat(event.getFormattedMessage()).contains(
                 "Processing-window sweep failed; the next run will try again",
-                DataAccessResourceFailureException.class.getName());
+                DataAccessResourceFailureException.class.getName())
+                .doesNotContain("db-host", "UPDATE deedpoll_referral");
             assertThat(event.getThrowableProxy()).isNull();
         });
-        assertThat(logs.list).allSatisfy(event -> assertThat(event.getFormattedMessage())
-            .doesNotContain("db-host", "UPDATE deedpoll_referral"));
     }
 
     @Test

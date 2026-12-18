@@ -86,13 +86,12 @@ class StaffAccessRulesTest {
             .flatMap(mapping -> mapping.getPatternValues().stream())
             .toList();
 
-        assertThat(patterns).as("the application's routes").isNotEmpty()
-            .anyMatch(pattern -> pattern.startsWith(StaffArea.CASEWORKER.prefix() + "/"))
-            .anyMatch(pattern -> pattern.startsWith(StaffArea.JUDICIAL.prefix() + "/"));
-        // /citizen/** has its own S2S-only chain, so a route there is gated by where it lives, not by a StaffArea.
+        // The separate S2S-only chain protects routes under /citizen/.
         assertThat(patterns)
-            .as("a route outside every StaffArea and /citizen/ is open to any IDAM token: add it to StaffArea, "
-                + "move it under /citizen/, or add it to the allowlist")
+            .as("mapped routes must include both staff areas. Put other routes under a staff area or /citizen/, "
+                + "or add them to the allowlist")
+            .anyMatch(pattern -> pattern.startsWith(StaffArea.CASEWORKER.prefix() + "/"))
+            .anyMatch(pattern -> pattern.startsWith(StaffArea.JUDICIAL.prefix() + "/"))
             .allMatch(pattern -> "/".equals(pattern) || StaffArea.of(pattern).isPresent()
                 || pattern.startsWith(CITIZEN_PREFIX)
                 || List.of(SecurityConfiguration.ANY_AUTHENTICATED_PATHS).contains(pattern));

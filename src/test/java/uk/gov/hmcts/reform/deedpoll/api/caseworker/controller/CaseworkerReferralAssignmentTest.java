@@ -352,7 +352,7 @@ class CaseworkerReferralAssignmentTest extends AbstractPostgresContainerTest {
 
         assertThat(schemas.path("CreateReferralRequest").path("properties").has("masterId")).isFalse();
         assertThat(schemas.path("CreateReferralRequest").path("description").asText()).contains("referral queue");
-        assertThat(schemas.path("AssignReferralRequest").path("required").toString()).isEqualTo("[\"masterId\"]");
+        assertThat(schemas.path("AssignReferralRequest").path("required")).hasToString("[\"masterId\"]");
         assertThat(schemas.path("AssignReferralRequest").path("description").asText())
             .contains("ALLOCATE_REFERRALS", "no place in any window", "checks no cap");
         JsonNode assign = document.path("paths").path("/caseworker/cases/{id}/referrals/{referralId}/assignment")
