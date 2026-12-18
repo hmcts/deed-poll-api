@@ -97,11 +97,12 @@ class DocumentSchemasTest {
         @DisplayName("requires direction, name and the document-type FK")
         void requiresEveryMandatoryField() {
             for (String field : VALID_DOCUMENT.keySet()) {
-                assertThatThrownBy(() -> DocumentSchemas.parseCreateDocument(documentWithout(field)))
+                Map<String, Object> input = documentWithout(field);
+                assertThatThrownBy(() -> DocumentSchemas.parseCreateDocument(input))
                     .as("%s should be required", field)
                     .isInstanceOf(InvalidInputError.class);
 
-                assertThat(errorsFrom(() -> DocumentSchemas.parseCreateDocument(documentWithout(field))))
+                assertThat(errorsFrom(() -> DocumentSchemas.parseCreateDocument(input)))
                     .containsExactly(new FieldError(field, field + " is required"));
             }
         }
@@ -205,12 +206,12 @@ class DocumentSchemasTest {
         @Test
         @DisplayName("rejects non-integer option-set values")
         void rejectsNonIntegerOptionSetValues() {
-            assertThatThrownBy(() -> DocumentSchemas.parseCreateDocumentType(
-                payload("name", "X", "applicableTypes", List.of("1"))))
+            Map<String, Object> textOption = payload("name", "X", "applicableTypes", List.of("1"));
+            assertThatThrownBy(() -> DocumentSchemas.parseCreateDocumentType(textOption))
                 .isInstanceOf(InvalidInputError.class);
 
-            assertThatThrownBy(() -> DocumentSchemas.parseCreateDocumentType(
-                payload("name", "X", "applicableTypes", List.of(1.5))))
+            Map<String, Object> decimalOption = payload("name", "X", "applicableTypes", List.of(1.5));
+            assertThatThrownBy(() -> DocumentSchemas.parseCreateDocumentType(decimalOption))
                 .isInstanceOf(InvalidInputError.class);
         }
 
@@ -248,11 +249,12 @@ class DocumentSchemasTest {
         @Test
         @DisplayName("still validate present fields")
         void stillValidatePresentFields() {
-            assertThatThrownBy(() -> DocumentSchemas.parseUpdateDocument(payload("documentTypeId", "nope")))
+            Map<String, Object> invalidId = payload("documentTypeId", "nope");
+            assertThatThrownBy(() -> DocumentSchemas.parseUpdateDocument(invalidId))
                 .isInstanceOf(InvalidInputError.class);
 
-            assertThatThrownBy(() ->
-                DocumentSchemas.parseUpdateDocumentType(payload("name", "a".repeat(101))))
+            Map<String, Object> overlongName = payload("name", "a".repeat(101));
+            assertThatThrownBy(() -> DocumentSchemas.parseUpdateDocumentType(overlongName))
                 .isInstanceOf(InvalidInputError.class);
         }
 

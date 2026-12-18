@@ -23,6 +23,7 @@ import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoSpyBean;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionStatus;
 import org.springframework.transaction.support.TransactionTemplate;
 import uk.gov.hmcts.reform.deedpoll.config.AbstractPostgresContainerTest;
 import uk.gov.hmcts.reform.deedpoll.domain.ForbiddenError;
@@ -76,6 +77,7 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Consumer;
 import java.util.stream.Stream;
 
 import static com.github.tomakehurst.wiremock.client.WireMock.aResponse;
@@ -86,6 +88,7 @@ import static com.github.tomakehurst.wiremock.client.WireMock.urlPathEqualTo;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.assertj.core.api.Assertions.catchThrowable;
+import static org.awaitility.Awaitility.await;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.clearInvocations;
 import static org.mockito.Mockito.doAnswer;
@@ -372,7 +375,8 @@ class DocumentPreviewServiceTest extends AbstractPostgresContainerTest {
             String documentId = uploadedFixture("three-pages.docx", DOCX);
             CurrentUser unrecordable = CurrentUser.currentUser(List.of(Role.CASEWORKER), "Ada", UNRECORDABLE);
 
-            assertThatThrownBy(() -> previews.caseworkerPreview(caseId, documentId, unrecordable, previews.budget()))
+            PreviewBudget budget = previews.budget();
+            assertThatThrownBy(() -> previews.caseworkerPreview(caseId, documentId, unrecordable, budget))
                 .isInstanceOf(DataAccessException.class);
 
             assertNothingRead();
@@ -383,8 +387,9 @@ class DocumentPreviewServiceTest extends AbstractPostgresContainerTest {
         void refusesATransaction() {
             String documentId = uploadedFixture("photo.jpeg", "image/jpeg");
 
-            assertThatThrownBy(() -> new TransactionTemplate(transactions).executeWithoutResult(status ->
-                previewAsCaseworker(caseId, documentId)))
+            TransactionTemplate transaction = new TransactionTemplate(transactions);
+            Consumer<TransactionStatus> preview = status -> previewAsCaseworker(caseId, documentId).close();
+            assertThatThrownBy(() -> transaction.executeWithoutResult(preview))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("outside a transaction");
 
@@ -479,14 +484,11 @@ class DocumentPreviewServiceTest extends AbstractPostgresContainerTest {
                 .hasSize(PreviewProperties.MAX_CONCURRENT_CONVERSIONS);
         }
 
-        private void awaitNoPermits() throws InterruptedException {
-            long until = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
-            while (capacity.available() > 0) {
-                if (System.nanoTime() > until) {
-                    throw new AssertionError("the conversions never took every permit");
-                }
-                Thread.sleep(10);
-            }
+        private void awaitNoPermits() {
+            await("all conversion permits are in use")
+                .pollInterval(Duration.ofMillis(10))
+                .atMost(Duration.ofSeconds(10))
+                .until(() -> capacity.available() == 0);
         }
     }
 
@@ -511,8 +513,10 @@ class DocumentPreviewServiceTest extends AbstractPostgresContainerTest {
         @Test
         @DisplayName("refuses to run inside a caller's transaction, before anything is recorded or read")
         void refusesATransaction() {
-            assertThatThrownBy(() -> new TransactionTemplate(transactions).executeWithoutResult(status ->
-                previews.judicialPreview(referralId, documentId, JUDGE, previews.budget()).close()))
+            TransactionTemplate transaction = new TransactionTemplate(transactions);
+            Consumer<TransactionStatus> preview =
+                status -> previews.judicialPreview(referralId, documentId, JUDGE, previews.budget()).close();
+            assertThatThrownBy(() -> transaction.executeWithoutResult(preview))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("outside a transaction");
 
@@ -590,7 +594,8 @@ class DocumentPreviewServiceTest extends AbstractPostgresContainerTest {
             referralService.claim(caseId, referralId, JUDGE);
             String elsewhere = uploadedFixture(newCase(), "three-pages.docx", DOCX);
 
-            assertThatThrownBy(() -> previews.judicialPreview(referralId, elsewhere, JUDGE, previews.budget()))
+            PreviewBudget budget = previews.budget();
+            assertThatThrownBy(() -> previews.judicialPreview(referralId, elsewhere, JUDGE, budget))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessage("Document " + elsewhere + " not found");
             assertNothingRead();
