@@ -55,13 +55,17 @@ public class StagedPayloads {
     /** Fixed advisory-lock identity, independent of configured capacities. Acquire after any case lock. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void lockQuota() {
+        acquireQuotaLock();
+    }
+
+    private void acquireQuotaLock() {
         jdbc.execute("SELECT pg_advisory_xact_lock(7340032, 26214400)");
     }
 
     /** A generated deed's or record stage's payload, against the shared capacity. */
     @Transactional(propagation = Propagation.MANDATORY)
     public String retain(String id, byte[] content) {
-        return retain(id, content, Pool.SHARED);
+        return retainIn(id, content, Pool.SHARED);
     }
 
     /**
@@ -70,12 +74,16 @@ public class StagedPayloads {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public String retain(String id, byte[] content, Pool pool) {
+        return retainIn(id, content, pool);
+    }
+
+    private String retainIn(String id, byte[] content, Pool pool) {
         long cap = pool == Pool.CITIZEN ? draftMaxTotalBytes : maxBytes;
         if (cap <= 0 || content.length == 0 || content.length > UploadPolicy.MAX_UPLOAD_BYTES) {
             throw new ConflictError("Durable document preparation requires configured capacity and a bounded file");
         }
-        lockQuota();
-        long used = used(pool);
+        acquireQuotaLock();
+        long used = usedBytes(pool);
         if (content.length > cap || used > cap - content.length) {
             throw new ConflictError("Document staging capacity has been reached; retained documents were kept");
         }
@@ -91,6 +99,10 @@ public class StagedPayloads {
      */
     @Transactional(propagation = Propagation.MANDATORY)
     public long used(Pool pool) {
+        return usedBytes(pool);
+    }
+
+    private long usedBytes(Pool pool) {
         return jdbc.queryForObject(pool == Pool.CITIZEN ? CITIZEN_USED : SHARED_USED, Long.class);
     }
 
