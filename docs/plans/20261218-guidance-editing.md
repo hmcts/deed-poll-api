@@ -223,9 +223,9 @@ git diff --check
   - `GET /me` lists it for a Team leader and a Delivery Manager, and not for anyone else.
 
 ### Task 2: The schema and the seed
-- [ ] Copy the seed source to `src/test/resources/guidance/shipped-guides.json`. Write the migration (the schema
+- [x] Copy the seed source to `src/test/resources/guidance/shipped-guides.json`. Write the migration (the schema
   section, decisions 9 and 10) with the seed generated from that file.
-- [ ] Tests:
+- [x] Tests:
   - The seed equals the JSON, ignoring ids: 20 guides, `published_version` 1, null attribution.
   - The block ids are the UUIDv5 values and unique.
   - Each CHECK refuses its bad value.

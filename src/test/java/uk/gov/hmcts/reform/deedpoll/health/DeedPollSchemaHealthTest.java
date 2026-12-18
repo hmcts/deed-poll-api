@@ -151,7 +151,10 @@ class DeedPollSchemaHealthTest extends AbstractPostgresContainerTest {
             "deedpoll_deletion_step",
             "deedpoll_removed_document",
             "deedpoll_document_deletion_request",
-            "deedpoll_document_deletion_step"
+            "deedpoll_document_deletion_step",
+            "deedpoll_guide",
+            "deedpoll_guide_version",
+            "deedpoll_guide_draft"
         );
 
         @Test
