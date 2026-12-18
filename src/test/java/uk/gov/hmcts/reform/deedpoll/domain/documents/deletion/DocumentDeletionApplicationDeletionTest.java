@@ -244,7 +244,8 @@ class DocumentDeletionApplicationDeletionTest extends AbstractPostgresContainerT
         assertThat(receipt.status()).isEqualTo(DocumentDeletionStatus.Completed);
 
         DeletionRequest application = admitApplication(caseId).request();
-        assertThatThrownBy(() -> documentAdmission.request(CASEWORKER, caseId, other, documentCommand()))
+        var input = documentCommand();
+        assertThatThrownBy(() -> documentAdmission.request(CASEWORKER, caseId, other, input))
             .isInstanceOf(NotFoundError.class);
         assertThat(count("SELECT count(*) FROM deedpoll_document_deletion_request WHERE case_id = ?", caseId))
             .isOne();

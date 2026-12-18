@@ -199,8 +199,10 @@ class DocumentDeletionWorkTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("the staff entry point refuses to run inside a transaction")
     void refusesACallerTransaction() {
-        assertThatThrownBy(() -> new TransactionTemplate(transactions).executeWithoutResult(
-            status -> deletions.delete(CASEWORKER, "any", "any", command())))
+        var transaction = new TransactionTemplate(transactions);
+        var input = command();
+        assertThatThrownBy(() -> transaction.executeWithoutResult(
+            status -> deletions.delete(CASEWORKER, "any", "any", input)))
             .isInstanceOf(IllegalStateException.class);
     }
 
