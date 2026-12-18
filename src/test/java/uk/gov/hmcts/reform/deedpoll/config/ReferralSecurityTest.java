@@ -117,6 +117,7 @@ class ReferralSecurityTest {
     private static final String OTHER_CASE_ID = "case-2";
 
     private static final UUID REFERRAL_ID = UUID.fromString("55555555-5555-5555-5555-555555555555");
+    private static final String REFERRAL_ID_TEXT = REFERRAL_ID.toString();
 
     /**
      * The two statements of the inactivity sweep, which name no parent case -- because a sweep is about every
@@ -667,7 +668,7 @@ class ReferralSecurityTest {
             // least of all -- an escape hatch that only admins had would be the version of this rule that gets
             // used. The two terminal states are refused for the older reason below.
             for (CurrentUser caller : List.of(NO_ROLES, ADMIN)) {
-                assertThatThrownBy(() -> service.withdrawReferral(CASE_ID, REFERRAL_ID.toString(), caller))
+                assertThatThrownBy(() -> service.withdrawReferral(CASE_ID, REFERRAL_ID_TEXT, caller))
                     .isInstanceOf(ConflictError.class);
             }
 
@@ -701,7 +702,7 @@ class ReferralSecurityTest {
             // would make closing a privilege, and closing an Open referral takes it out of the pool with no
             // direction on it -- which is the outcome the guard exists to prevent, for everybody.
             for (CurrentUser caller : List.of(NO_ROLES, ADMIN)) {
-                assertThatThrownBy(() -> service.close(CASE_ID, REFERRAL_ID.toString(), caller))
+                assertThatThrownBy(() -> service.close(CASE_ID, REFERRAL_ID_TEXT, caller))
                     .isInstanceOf(ConflictError.class);
             }
 
@@ -882,11 +883,11 @@ class ReferralSecurityTest {
             // Identical to the message an unknown id gets, so the two cannot be told apart and no referral is
             // discoverable by pointing a case you can see at ids you cannot.
             String expected = "Referral " + REFERRAL_ID + " not found";
-            assertThatThrownBy(() -> service.findReferral(OTHER_CASE_ID, REFERRAL_ID.toString()))
+            assertThatThrownBy(() -> service.findReferral(OTHER_CASE_ID, REFERRAL_ID_TEXT))
                 .isInstanceOf(NotFoundError.class).hasMessage(expected);
 
             when(referrals.findByIdAndDeedPollId(REFERRAL_ID, OTHER_CASE_ID)).thenReturn(Optional.empty());
-            assertThatThrownBy(() -> service.findReferral(OTHER_CASE_ID, REFERRAL_ID.toString()))
+            assertThatThrownBy(() -> service.findReferral(OTHER_CASE_ID, REFERRAL_ID_TEXT))
                 .isInstanceOf(NotFoundError.class).hasMessage(expected);
         }
 
@@ -896,7 +897,7 @@ class ReferralSecurityTest {
             bothCasesExist();
             Referral referral = stored(ReferralState.Open);
 
-            assertThatThrownBy(() -> service.withdrawReferral(OTHER_CASE_ID, REFERRAL_ID.toString(), ADMIN))
+            assertThatThrownBy(() -> service.withdrawReferral(OTHER_CASE_ID, REFERRAL_ID_TEXT, ADMIN))
                 .isInstanceOf(NotFoundError.class);
 
             // The assertion that carries the test: the wrong parent must not be able to pull back somebody
@@ -912,7 +913,7 @@ class ReferralSecurityTest {
             bothCasesExist();
             Referral referral = storedDecision();
 
-            assertThatThrownBy(() -> service.close(OTHER_CASE_ID, REFERRAL_ID.toString(), NO_ROLES))
+            assertThatThrownBy(() -> service.close(OTHER_CASE_ID, REFERRAL_ID_TEXT, NO_ROLES))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessage("Referral " + REFERRAL_ID + " not found");
 

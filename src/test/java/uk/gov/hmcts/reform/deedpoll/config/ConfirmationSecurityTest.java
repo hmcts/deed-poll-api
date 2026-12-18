@@ -108,6 +108,7 @@ class ConfirmationSecurityTest {
     private static final String OTHER_CASE_ID = "case-2";
 
     private static final UUID REFERRAL_ID = UUID.fromString("77777777-7777-7777-7777-777777777777");
+    private static final String REFERRAL_ID_TEXT = REFERRAL_ID.toString();
 
     /** When the confirmation email was owed, which is what a recording requires to have happened. */
     private static final LocalDateTime ASKED = LocalDateTime.parse("2026-05-03T09:15:00");
@@ -207,8 +208,8 @@ class ConfirmationSecurityTest {
             // Identical to the message an id nothing was stored under gets, so the two cannot be told apart and
             // no referral is discoverable by pointing a case you can see at ids you cannot.
             String expected = "Referral " + REFERRAL_ID + " not found";
-            assertThatThrownBy(() -> service.recordConfirmation(
-                OTHER_CASE_ID, REFERRAL_ID.toString(), confirmation("Confirmed"), CASEWORKER))
+            ConfirmationInput input = confirmation("Confirmed");
+            assertThatThrownBy(() -> service.recordConfirmation(OTHER_CASE_ID, REFERRAL_ID_TEXT, input, CASEWORKER))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessage(expected);
 
@@ -245,8 +246,8 @@ class ConfirmationSecurityTest {
             // 404 and not the 409 the same call would get through the right parent, which is the whole point of
             // the scope being in the lookup: a caller pointing another case at this id learns that the referral
             // is not there, not that somebody has already answered it and when.
-            assertThatThrownBy(() -> service.recordConfirmation(
-                OTHER_CASE_ID, REFERRAL_ID.toString(), confirmation("Withdrawn"), CASEWORKER))
+            ConfirmationInput input = confirmation("Withdrawn");
+            assertThatThrownBy(() -> service.recordConfirmation(OTHER_CASE_ID, REFERRAL_ID_TEXT, input, CASEWORKER))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessage("Referral " + REFERRAL_ID + " not found")
                 .hasMessageNotContaining(ConfirmationOutcome.Confirmed.name())
@@ -549,7 +550,8 @@ class ConfirmationSecurityTest {
             // one into it that was never asked -- which is the single failure the list exists to prevent.
             assertThat(DeedPollFields.readableFields()).contains(WAIT_COLUMN);
             assertThat(DeedPollFields.isWritable(WAIT_COLUMN)).isFalse();
-            assertThatThrownBy(() -> DeedPollFields.write(new DeedPoll(), WAIT_COLUMN, ASKED))
+            DeedPoll deedPoll = new DeedPoll();
+            assertThatThrownBy(() -> DeedPollFields.write(deedPoll, WAIT_COLUMN, ASKED))
                 .isInstanceOf(IllegalArgumentException.class)
                 .hasMessageContaining(WAIT_COLUMN);
         }
@@ -560,7 +562,8 @@ class ConfirmationSecurityTest {
             // Not a form field, so not queryable -- the decision the reader of DeedPollFields' registry is told
             // about, pinned here. The tab is how the question is asked, and a `where` on the column would be a
             // second way to ask it with its own arithmetic about what "waiting" means.
-            assertThatThrownBy(() -> CaseQuery.parse(List.of(WAIT_COLUMN + ":isEmpty")))
+            List<String> conditions = List.of(WAIT_COLUMN + ":isEmpty");
+            assertThatThrownBy(() -> CaseQuery.parse(conditions))
                 .isInstanceOf(InvalidInputError.class);
 
             assertThat(ListFilters.filterFor("awaitingConfirmation").where())
