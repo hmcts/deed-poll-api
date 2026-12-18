@@ -47,6 +47,8 @@ public class MultipartConfiguration {
     /** The request ceiling: the file ceiling plus room for everything wrapping it. */
     private static final long MAX_REQUEST_BYTES = UploadPolicy.MAX_UPLOAD_BYTES + REQUEST_OVERHEAD_BYTES;
 
+    // SonarJava does not recognise the factory's DataSize setters. The servlet enforces both byte limits.
+    @SuppressWarnings("java:S5693")
     @Bean
     public MultipartConfigElement multipartConfigElement() {
         MultipartConfigFactory factory = new MultipartConfigFactory();

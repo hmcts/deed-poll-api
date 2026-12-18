@@ -46,10 +46,7 @@ class RefusedUploadSwallowTest extends AbstractPostgresContainerTest {
             .getProtocolHandler();
 
         assertThat(handler).isInstanceOf(AbstractHttp11Protocol.class);
-        // At least the request ceiling, compared against the multipart config rather than a figure transcribed
-        // here: the two are derived from the same constant, and a limit raised without this following it is the
-        // regression. Boot's default is 2 MB, which is an order of magnitude below the file ceiling.
         assertThat(((AbstractHttp11Protocol<?>) handler).getMaxSwallowSize())
-            .isGreaterThanOrEqualTo(Math.toIntExact(multipartConfig.getMaxRequestSize()));
+            .isEqualTo(Math.toIntExact(multipartConfig.getMaxRequestSize()));
     }
 }

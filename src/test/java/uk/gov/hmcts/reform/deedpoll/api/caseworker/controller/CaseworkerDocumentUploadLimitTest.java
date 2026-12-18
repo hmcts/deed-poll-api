@@ -107,12 +107,10 @@ class CaseworkerDocumentUploadLimitTest extends AbstractPostgresContainerTest {
     }
 
     @Test
-    @DisplayName("the request ceiling is above the file ceiling, so a file at the limit is not refused for its wrapper")
-    void theRequestCeilingIsAboveTheFileCeiling() {
-        // Otherwise the file limit could never be reached: the boundaries, part headers and form fields all
-        // count towards the request size, so a file of exactly the permitted size would be refused -- a limit
-        // that reports the wrong number.
-        assertThat(multipartConfig.getMaxRequestSize()).isGreaterThan(UploadPolicy.MAX_UPLOAD_BYTES);
+    @DisplayName("the request ceiling allows one MiB of multipart overhead above the file ceiling")
+    void theRequestCeilingAllowsOneMiBOfOverhead() {
+        assertThat(multipartConfig.getMaxRequestSize())
+            .isEqualTo(UploadPolicy.MAX_UPLOAD_BYTES + 1024L * 1024);
     }
 
     @Test
