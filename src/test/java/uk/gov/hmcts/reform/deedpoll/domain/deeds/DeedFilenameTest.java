@@ -55,9 +55,8 @@ class DeedFilenameTest {
         // what an applicant would otherwise be sent.
         String withoutReference = DeedFilename.of(caseWith(null), deed(template));
 
-        assertThat(withoutReference).doesNotContain("null").doesNotContain("-.");
-        assertThat(withoutReference).isEqualTo(
-            DeedFilename.of(caseWith(""), deed(template)));
+        assertThat(withoutReference).doesNotContain("null", "-.")
+            .isEqualTo(DeedFilename.of(caseWith(""), deed(template)));
     }
 
     @Test
@@ -67,8 +66,8 @@ class DeedFilenameTest {
         // Content-Disposition header and a Notify attachment.
         String filename = DeedFilename.of(caseWith("../../etc/passwd"), deed(DeedTemplate.ADULT));
 
-        assertThat(filename).isEqualTo("LOC020-change-of-name-deed-etc-passwd.docx");
-        assertThat(filename).doesNotContain("/").doesNotContain("..");
+        assertThat(filename).isEqualTo("LOC020-change-of-name-deed-etc-passwd.docx")
+            .doesNotContain("/", "..");
     }
 
     @ParameterizedTest
@@ -78,8 +77,7 @@ class DeedFilenameTest {
         String filename = DeedFilename.of(caseWith(REFERENCE), deed(template));
 
         // The whole point of naming it: the store keys blobs by UUID, and the download offers this back.
-        assertThat(filename).contains(template.formCode()).contains(REFERENCE);
-        assertThat(filename).matches("[A-Za-z0-9.-]+");
+        assertThat(filename).contains(template.formCode(), REFERENCE).matches("[A-Za-z0-9.-]+");
     }
 
     private static DeedPoll caseWith(String displayReference) {

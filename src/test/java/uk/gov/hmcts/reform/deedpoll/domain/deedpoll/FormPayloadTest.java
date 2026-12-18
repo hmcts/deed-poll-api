@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.Map;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.entry;
 
 /**
  * Ports every test block in {@code reference/ts/deed-poll/form-payload.test.ts}.
@@ -44,16 +45,14 @@ class FormPayloadTest {
     @DisplayName("treats a present checkbox as true and an absent one as false")
     void treatsAPresentCheckboxAsTrue() {
         Map<String, Object> patch = FormPayload.buildUpdatePatch(body("inPerson", "true"));
-        assertThat(patch).containsEntry("inPerson", true);
-        assertThat(patch).containsEntry("retainPermanently", false);
+        assertThat(patch).contains(entry("inPerson", true), entry("retainPermanently", false));
     }
 
     @Test
     @DisplayName("parses number fields and nulls blanks")
     void parsesNumberFieldsAndNullsBlanks() {
         Map<String, Object> patch = FormPayload.buildUpdatePatch(body("ageOfMinor", "7", "ageOfMinorMonths", ""));
-        assertThat(patch).containsEntry("ageOfMinor", 7);
-        assertThat(patch).containsEntry("ageOfMinorMonths", null);
+        assertThat(patch).contains(entry("ageOfMinor", 7), entry("ageOfMinorMonths", null));
     }
 
     @Test
@@ -67,8 +66,7 @@ class FormPayloadTest {
     @DisplayName("trims text and nulls empty strings")
     void trimsTextAndNullsEmptyStrings() {
         Map<String, Object> patch = FormPayload.buildUpdatePatch(body("newForename", "  Alex  ", "newSurname", ""));
-        assertThat(patch).containsEntry("newForename", "Alex");
-        assertThat(patch).containsEntry("newSurname", null);
+        assertThat(patch).contains(entry("newForename", "Alex"), entry("newSurname", null));
     }
 
     @Test
@@ -79,8 +77,7 @@ class FormPayloadTest {
         // a 500. Absent must mean "leave alone", NOT "clear" -- the blank-means-clear rule only holds for
         // nullable columns.
         Map<String, Object> patch = FormPayload.buildUpdatePatch(body("newForename", "Ada"));
-        assertThat(patch).doesNotContainKey("privacy");
-        assertThat(patch).doesNotContainKey("urgency");
+        assertThat(patch).doesNotContainKeys("privacy", "urgency");
     }
 
     @Test
@@ -103,7 +100,6 @@ class FormPayloadTest {
     @DisplayName("ignores read-only/derived fields (state, referencenumber)")
     void ignoresReadOnlyAndDerivedFields() {
         Map<String, Object> patch = FormPayload.buildUpdatePatch(body("state", "Enroled", "referencenumber", "9"));
-        assertThat(patch).doesNotContainKey("state");
-        assertThat(patch).doesNotContainKey("referencenumber");
+        assertThat(patch).doesNotContainKeys("state", "referencenumber");
     }
 }

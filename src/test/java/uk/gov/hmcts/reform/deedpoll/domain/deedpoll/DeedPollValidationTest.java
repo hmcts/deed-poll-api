@@ -143,8 +143,8 @@ class DeedPollValidationTest {
         void relinquishmentDefaultsReferToMasterAndGazette() {
             Map<String, Object> patch =
                 DeedPollValidation.applyCreateDefaults(input("type", DeedPollType.DeedOfRelinquishment));
-            assertThat(patch).containsEntry("referToMasterChoice", ReferToMaster.Yes);
-            assertThat(patch).containsEntry("publishToLondonGazette", false);
+            assertThat(patch).containsAllEntriesOf(Map.of(
+                "referToMasterChoice", ReferToMaster.Yes, "publishToLondonGazette", false));
         }
 
         @Test
@@ -165,9 +165,9 @@ class DeedPollValidationTest {
         @DisplayName("flags every missing required field for an Adult")
         void flagsEveryMissingRequiredFieldForAnAdult() {
             List<String> fields = fieldsOf(DeedPollValidation.validate(input("type", DeedPollType.Adult)));
-            assertThat(fields).contains("inPerson", "maritalStatus", "urgency", "nationality", "nationalitySection");
             // Hidden minor fields are never demanded.
-            assertThat(fields).doesNotContain("ageOfMinor", "parents");
+            assertThat(fields).contains("inPerson", "maritalStatus", "urgency", "nationality", "nationalitySection")
+                .doesNotContain("ageOfMinor", "parents");
         }
 
         @Test
