@@ -225,9 +225,11 @@ class DeedPollSchemasTest {
         @Test
         @DisplayName("applies the same format rules to the fields that are present")
         void appliesTheSameFormatRules() {
-            assertThatThrownBy(() -> DeedPollSchemas.parseUpdate(payload("newForename", "a".repeat(1001))))
+            Map<String, Object> longForename = payload("newForename", "a".repeat(1001));
+            assertThatThrownBy(() -> DeedPollSchemas.parseUpdate(longForename))
                 .isInstanceOf(InvalidInputError.class);
-            assertThatThrownBy(() -> DeedPollSchemas.parseUpdate(payload("type", "NotAType")))
+            Map<String, Object> unknownType = payload("type", "NotAType");
+            assertThatThrownBy(() -> DeedPollSchemas.parseUpdate(unknownType))
                 .isInstanceOf(InvalidInputError.class);
         }
     }
@@ -257,14 +259,15 @@ class DeedPollSchemasTest {
         void refuseTwoThousandAndOne() {
             for (String field : NARRATIVE) {
                 String overTheCap = "a".repeat(2001);
-                assertThatThrownBy(() -> DeedPollSchemas.parseCreate(payload(field, overTheCap)))
+                Map<String, Object> input = payload(field, overTheCap);
+                assertThatThrownBy(() -> DeedPollSchemas.parseCreate(input))
                     .isInstanceOfSatisfying(InvalidInputError.class, error -> assertThat(error.errors())
                         .singleElement()
                         .satisfies(rejected -> {
                             assertThat(rejected.field()).isEqualTo(field);
                             assertThat(rejected.message()).isEqualTo(field + " must be 2000 characters or fewer");
                         }));
-                assertThatThrownBy(() -> DeedPollSchemas.parseUpdate(payload(field, overTheCap)))
+                assertThatThrownBy(() -> DeedPollSchemas.parseUpdate(input))
                     .isInstanceOf(InvalidInputError.class);
             }
         }
