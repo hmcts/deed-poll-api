@@ -59,8 +59,10 @@ class CcdCaseReferenceTest {
     void thePatternIsTheDatabaseRule() throws IOException {
         // Two statements of one rule. Held together by reading the migration, because a reference the service
         // accepts and Postgres refuses fails the bind after CCD has already created the case.
+        // Java uses ASCII digits for \d with these flags. V21 spells out the ASCII range.
+        String databasePattern = CcdCaseReference.PATTERN.pattern().replace("\\d", "[0-9]");
         assertThat(Files.readString(V21))
-            .contains("CHECK (\"ccdCaseReference\" ~ '" + CcdCaseReference.PATTERN.pattern() + "')")
+            .contains("CHECK (\"ccdCaseReference\" ~ '" + databasePattern + "')")
             .contains("\"ccdCaseReference\" varchar(16)");
     }
 }

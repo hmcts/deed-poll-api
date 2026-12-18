@@ -2,6 +2,7 @@ package uk.gov.hmcts.reform.deedpoll.domain.deedpoll;
 
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import java.time.Month;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
@@ -62,7 +63,7 @@ public record DateParts(String day, String month, String year) {
             // Date.UTC(year, month - 1, day) semantics: start at 1 January of the year, then add the
             // months and days as offsets, so an out-of-range part rolls forward exactly as it does in
             // the reference instead of throwing.
-            LocalDate composed = LocalDate.of(Integer.parseInt(year), 1, 1)
+            LocalDate composed = LocalDate.of(Integer.parseInt(year), Month.JANUARY, 1)
                 .plusMonths(Integer.parseInt(month) - 1L)
                 .plusDays(Integer.parseInt(day) - 1L);
             // Locale.ROOT, not the default: `%d` substitutes the zero digit of the default FORMAT locale,
