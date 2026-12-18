@@ -43,6 +43,8 @@ api/caseworker/{controller,dto}   the caseworker HTTP surface — 35 operations 
                                   VIEW_MANAGEMENT_INFORMATION; counted apart as MI_PATHS)
                                   plus 9 Gazette preview/request/status/member/resend operations (resend: POST and GET list/one under /caseworker/gazette-notices/{batchId}/resends, and GET …/resend-recipient) (ACCESS_GAZETTE: Team leader or Delivery Manager)
                                   plus GET …/documents/{documentId}/preview (counted apart as PREVIEW_PATHS)
+                                  plus /caseworker/guidance (2 reader GETs for any staff role, 8 EDIT_GUIDANCE routes;
+                                  counted apart as GUIDANCE_PATHS with /judicial/guidance)
                                   plus POST /caseworker/cases/{id}/deletion-requests, GET
                                   /caseworker/application-deletions/{requestId} and POST …/{requestId}/restore
                                   (DELETE_APPLICATION, Delivery Manager only; counted apart as DELETION_PATHS)

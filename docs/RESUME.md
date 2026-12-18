@@ -1,5 +1,10 @@
 # Resume state — where the next session picks up
 
+**Plan 20261218-guidance-editing, 2026-12-18:** on `plan/guidance-editing`. V70 adds the guide, version and draft tables,
+with the 20 shipped guides as version 1. Twelve operations: four published-guide reads and eight `EDIT_GUIDANCE` routes.
+Next: review and merge; deploy this api before admin; admin refreshes its copied spec and ships the library, editor and
+reader switch. See [GUIDANCE.md](GUIDANCE.md) and the [plan](plans/completed/20261218-guidance-editing.md).
+
 **Plan 20261217-citizen-court-consideration, 2026-12-17:** on `plan/citizen-court-consideration`. V69 adds the
 read-only `citizenConsiderations` and `citizenConsiderationDetails` columns, written by submit alone, and a fourth
 evidence field for a request to the court (never required). Staff writes naming either column are a 400. Next: review

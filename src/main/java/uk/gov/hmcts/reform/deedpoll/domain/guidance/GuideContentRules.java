@@ -63,6 +63,7 @@ public final class GuideContentRules {
     static final String BLANK = "Enter some text. This must not be blank.";
     static final String NOT_TEXT = "Must be text.";
     static final String AT_SIGN = "Must not contain an @.";
+    static final String NULL_CHARACTER = "Must not contain a null character.";
     static final String LINK = "Must not contain a link.";
     static final String CONFIRM = "Must not contain [CONFIRM].";
     static final String UNKNOWN_KEY = "Not a key this may carry.";
@@ -344,6 +345,9 @@ public final class GuideContentRules {
             }
             if (text.codePointCount(0, text.length()) > max) {
                 return "Must be at most " + max + " characters.";
+            }
+            if (text.indexOf('\u0000') >= 0) {
+                return NULL_CHARACTER;
             }
             String lower = text.toLowerCase(Locale.ROOT);
             if (text.indexOf('@') >= 0) {

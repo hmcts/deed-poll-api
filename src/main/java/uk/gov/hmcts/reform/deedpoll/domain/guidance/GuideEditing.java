@@ -280,10 +280,7 @@ public class GuideEditing {
 
     /** A query parameter's digits, at most nine of them; anything else, absence included, is 400 on it. */
     static int revisionParameter(String text) {
-        if (text != null && text.matches("\\d{1,9}")) {
-            return Integer.parseInt(text);
-        }
-        throw invalid(REVISION, RELOAD);
+        return versionNumber(text).orElseThrow(() -> invalid(REVISION, RELOAD));
     }
 
     private static InvalidInputError invalid(String field, String message) {

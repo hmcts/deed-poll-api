@@ -298,6 +298,7 @@ class GuideContentRulesTest {
         static Stream<Arguments> rules() {
             List<Arguments> rules = List.of(
                 Arguments.of("Write to someone@example.com", GuideContentRules.AT_SIGN),
+                Arguments.of("Has a \u0000 inside", GuideContentRules.NULL_CHARACTER),
                 Arguments.of("See http in the middle", GuideContentRules.LINK),
                 Arguments.of("Open HTTPS://example", GuideContentRules.LINK),
                 Arguments.of("Ask the team [CONFIRM]", GuideContentRules.CONFIRM),
