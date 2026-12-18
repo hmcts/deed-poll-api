@@ -64,9 +64,11 @@ class SavedQuerySecurityTest {
     private static final String CITIZEN = "uk.gov.hmcts.reform.deedpoll.api.citizen";
 
     private static final UUID QUERY_ID = UUID.fromString("22222222-2222-2222-2222-222222222222");
+    private static final String QUERY_ID_TEXT = QUERY_ID.toString();
 
     /** An id of the right shape that nothing was ever stored under. */
     private static final UUID UNKNOWN_ID = UUID.fromString("11111111-1111-1111-1111-111111111111");
+    private static final String UNKNOWN_ID_TEXT = UNKNOWN_ID.toString();
 
     private static final CurrentUser OWNER = CurrentUser.currentUser(List.of(), "Olive Owner", "owner-1");
 
@@ -194,7 +196,7 @@ class SavedQuerySecurityTest {
         void mayNotAmendSomebodyElsesSharedQuery() {
             stored(query(true));
 
-            assertThatThrownBy(() -> service.updateSavedQuery(QUERY_ID.toString(),
+            assertThatThrownBy(() -> service.updateSavedQuery(QUERY_ID_TEXT,
                                                               UpdateSavedQueryInput.EMPTY, NO_ROLES))
                 .isInstanceOf(ForbiddenError.class);
 
@@ -208,7 +210,7 @@ class SavedQuerySecurityTest {
         void mayNotDeleteSomebodyElsesSharedQuery() {
             stored(query(true));
 
-            assertThatThrownBy(() -> service.removeSavedQuery(QUERY_ID.toString(), NO_ROLES))
+            assertThatThrownBy(() -> service.removeSavedQuery(QUERY_ID_TEXT, NO_ROLES))
                 .isInstanceOf(ForbiddenError.class);
 
             verify(savedQueries, never()).delete(any());
@@ -221,7 +223,7 @@ class SavedQuerySecurityTest {
 
             // Both statuses on this resource are deliberate and the pair is the property: 404 conceals an id,
             // and there is nothing left to conceal about a query the caller is looking at.
-            assertThatThrownBy(() -> service.removeSavedQuery(QUERY_ID.toString(), NO_ROLES))
+            assertThatThrownBy(() -> service.removeSavedQuery(QUERY_ID_TEXT, NO_ROLES))
                 .isInstanceOf(ForbiddenError.class)
                 .isNotInstanceOf(NotFoundError.class);
         }
@@ -293,13 +295,13 @@ class SavedQuerySecurityTest {
             // is discoverable by watching status codes. The Administrator case is decision 2's refinement and
             // needs no second check: the visibility rule answers before the edit override is reached.
             String expected = "Saved query " + QUERY_ID + " not found";
-            assertThatThrownBy(() -> service.findSavedQuery(QUERY_ID.toString(), NO_ROLES))
+            assertThatThrownBy(() -> service.findSavedQuery(QUERY_ID_TEXT, NO_ROLES))
                 .isInstanceOf(NotFoundError.class).hasMessage(expected);
-            assertThatThrownBy(() -> service.findSavedQuery(QUERY_ID.toString(), ADMIN))
+            assertThatThrownBy(() -> service.findSavedQuery(QUERY_ID_TEXT, ADMIN))
                 .isInstanceOf(NotFoundError.class).hasMessage(expected);
 
             when(savedQueries.findById(UNKNOWN_ID)).thenReturn(Optional.empty());
-            assertThatThrownBy(() -> service.findSavedQuery(UNKNOWN_ID.toString(), NO_ROLES))
+            assertThatThrownBy(() -> service.findSavedQuery(UNKNOWN_ID_TEXT, NO_ROLES))
                 .isInstanceOf(NotFoundError.class)
                 .hasMessage("Saved query " + UNKNOWN_ID + " not found");
         }
@@ -311,9 +313,9 @@ class SavedQuerySecurityTest {
 
             for (CurrentUser caller : List.of(NO_ROLES, ADMIN)) {
                 assertThatThrownBy(() -> service.updateSavedQuery(
-                    QUERY_ID.toString(), UpdateSavedQueryInput.EMPTY, caller))
+                    QUERY_ID_TEXT, UpdateSavedQueryInput.EMPTY, caller))
                     .isInstanceOf(NotFoundError.class);
-                assertThatThrownBy(() -> service.removeSavedQuery(QUERY_ID.toString(), caller))
+                assertThatThrownBy(() -> service.removeSavedQuery(QUERY_ID_TEXT, caller))
                     .isInstanceOf(NotFoundError.class);
             }
 
