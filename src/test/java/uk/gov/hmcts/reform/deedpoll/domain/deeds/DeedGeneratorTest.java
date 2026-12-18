@@ -110,12 +110,12 @@ class DeedGeneratorTest {
 
             // What a human opening the document in Word would have been checking, which this devcontainer
             // cannot do: each value adjacent to the label the court printed beside it.
-            assertThat(runs).containsSubsequence("Date you completed the form", "9 March 2026");
-            assertThat(runs).containsSubsequence("Forenames(s)", "Robin", "Middle name(s)", "Ash",
-                "Surname(s)", "Okonkwo-Hart");
-            assertThat(runs).containsSubsequence("Your email address", "robin@example.com");
-            assertThat(runs).containsSubsequence("Status", "Married / Civil Partnership");
-            assertThat(runs).containsSubsequence("Nationality", "British Citizen");
+            assertThat(runs)
+                .containsSubsequence("Date you completed the form", "9 March 2026")
+                .containsSubsequence("Forenames(s)", "Robin", "Middle name(s)", "Ash", "Surname(s)", "Okonkwo-Hart")
+                .containsSubsequence("Your email address", "robin@example.com")
+                .containsSubsequence("Status", "Married / Civil Partnership")
+                .containsSubsequence("Nationality", "British Citizen");
         }
 
         @Test
@@ -123,13 +123,12 @@ class DeedGeneratorTest {
         void theMinorDeedShowsTheAgeAndTheParents() {
             List<String> runs = renderedText(DeedTemplate.MINOR);
 
-            assertThat(runs).containsSubsequence("Date the deed is made", "9 March 2026");
-            assertThat(runs).containsSubsequence("The minor is single and aged", "9");
-            assertThat(runs).contains("Robert Smith and Ada Smith");
-            // Marital status is the applicant's and the minor's deed does not ask for it, so the label the
-            // adult deed prints it under is absent here rather than empty.
-            assertThat(runs).doesNotContain("Status");
-            assertThat(runs).doesNotContain("Married / Civil Partnership");
+            // The minor's deed does not ask for marital status.
+            assertThat(runs)
+                .containsSubsequence("Date the deed is made", "9 March 2026")
+                .containsSubsequence("The minor is single and aged", "9")
+                .contains("Robert Smith and Ada Smith")
+                .doesNotContain("Status", "Married / Civil Partnership");
         }
     }
 
@@ -176,9 +175,10 @@ class DeedGeneratorTest {
             Map<String, String> cached = DeedPackages.cachedText(DeedPackages.parse(DeedPackages.entry(
                 DeedPackages.entries(generator.generate(deedPoll, DeedTemplate.ADULT).content()), DOCUMENT_PART)));
 
-            assertThat(cached).containsEntry("deedpoll_nationality", "British Dependant Territories Citizen");
-            assertThat(cached).containsEntry("deedpoll_section", "None of the Above");
-            assertThat(cached).containsEntry("deedpoll_status", "");
+            assertThat(cached)
+                .containsEntry("deedpoll_nationality", "British Dependant Territories Citizen")
+                .containsEntry("deedpoll_section", "None of the Above")
+                .containsEntry("deedpoll_status", "");
         }
     }
 
@@ -232,7 +232,7 @@ class DeedGeneratorTest {
             assertThat(generated.keySet()).containsExactlyElementsOf(original.keySet());
             for (String name : original.keySet()) {
                 if (!name.equals(DATA_PART) && !name.equals(DOCUMENT_PART)) {
-                    assertThat(generated.get(name)).as(name).isEqualTo(original.get(name));
+                    assertThat(generated).as(name).containsEntry(name, original.get(name));
                 }
             }
         }
@@ -330,9 +330,9 @@ class DeedGeneratorTest {
 
             // Every changed run was a field name, and there are as many of them as the template has bindings --
             // so nothing else was touched and nothing was missed.
-            assertThat(changed).hasSize(template == DeedTemplate.ADULT ? 30 : 13);
-            assertThat(changed).allSatisfy(index ->
-                assertThat(original.get(index).trim()).startsWith("deedpoll_"));
+            assertThat(changed)
+                .hasSize(template == DeedTemplate.ADULT ? 30 : 13)
+                .allSatisfy(index -> assertThat(original.get(index).trim()).startsWith("deedpoll_"));
         }
 
         @ParameterizedTest
@@ -348,8 +348,9 @@ class DeedGeneratorTest {
             // The supplied part holds all 111 elements of the Dataverse entity, 17 of them stuffed with an
             // escaped Word document. Patching it rather than rebuilding it would carry that into a legal
             // document, so the check is that only the bound fields are here at all.
-            assertThat(elements).containsExactlyInAnyOrderElementsOf(expectedFor(template).keySet());
-            assertThat(elements).doesNotContain("createdby", "statuscode", "deedpoll_deedpollid");
+            assertThat(elements)
+                .containsExactlyInAnyOrderElementsOf(expectedFor(template).keySet())
+                .doesNotContain("createdby", "statuscode", "deedpoll_deedpollid");
         }
 
         @ParameterizedTest
@@ -408,7 +409,8 @@ class DeedGeneratorTest {
 
             // The failure Task 1 warned is silent: Word finds no data store, every control resolves to empty,
             // and the applicant gets a deed with their own details missing.
-            assertThatThrownBy(() -> generator.generateFrom(completeCase(), DeedTemplate.MINOR, entries))
+            DeedPoll deedPoll = completeCase();
+            assertThatThrownBy(() -> generator.generateFrom(deedPoll, DeedTemplate.MINOR, entries))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("binds the data store");
         }
@@ -420,7 +422,8 @@ class DeedGeneratorTest {
                 DeedDocuments.documentBinding(DeedDocuments.STORE, List.of("deedpoll_newforename")),
                 DeedDocuments.STORE);
 
-            assertThatThrownBy(() -> generator.generateFrom(completeCase(), DeedTemplate.ADULT, entries))
+            DeedPoll deedPoll = completeCase();
+            assertThatThrownBy(() -> generator.generateFrom(deedPoll, DeedTemplate.ADULT, entries))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("does not bind");
         }
@@ -433,7 +436,8 @@ class DeedGeneratorTest {
             Map<String, byte[]> entries = DeedDocuments.packageOf(
                 DeedDocuments.documentBinding(DeedDocuments.STORE, elements), DeedDocuments.STORE);
 
-            assertThatThrownBy(() -> generator.generateFrom(completeCase(), DeedTemplate.MINOR, entries))
+            DeedPoll deedPoll = completeCase();
+            assertThatThrownBy(() -> generator.generateFrom(deedPoll, DeedTemplate.MINOR, entries))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("belongs to the other deed");
         }
@@ -446,7 +450,8 @@ class DeedGeneratorTest {
                 DeedDocuments.STORE));
             entries.remove(ITEM_PROPS);
 
-            assertThatThrownBy(() -> generator.generateFrom(completeCase(), DeedTemplate.MINOR, entries))
+            DeedPoll deedPoll = completeCase();
+            assertThatThrownBy(() -> generator.generateFrom(deedPoll, DeedTemplate.MINOR, entries))
                 .isInstanceOf(IllegalStateException.class)
                 .hasMessageContaining("LOC022 has no customXml/itemProps1.xml");
         }
