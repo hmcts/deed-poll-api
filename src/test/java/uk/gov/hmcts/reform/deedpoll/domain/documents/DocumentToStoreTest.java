@@ -5,6 +5,7 @@ import org.junit.jupiter.api.Test;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Optional;
+import java.util.function.Predicate;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
@@ -49,4 +50,33 @@ class DocumentToStoreTest {
         assertThatThrownBy(() -> new DocumentToStore(new byte[0], "birth.pdf", "application/pdf", null))
             .isInstanceOf(NullPointerException.class);
     }
+
+    @Test
+    void documentsCompareTheirStorageMetadataAndRejectOtherTypes() {
+        var stored = document(SECRET);
+        byte[] bytes = stored.content();
+        var otherOwner = new DocumentOwner("another-case", Optional.empty());
+
+        assertThat(stored)
+            .isNotEqualTo(new DocumentToStore(bytes, "different.pdf", stored.mimeType(), OWNER))
+            .isNotEqualTo(new DocumentToStore(bytes, stored.filename(), "image/jpeg", OWNER))
+            .isNotEqualTo(new DocumentToStore(bytes, stored.filename(), stored.mimeType(), otherOwner));
+        Predicate<Object> matches = stored::equals;
+        assertThat(matches).rejects(null, "a document");
+    }
+
+    @Test
+    void uploadedFilesCompareTheirBytesAndAllMetadata() {
+        var uploaded = UploadedFile.of(new byte[]{1, 2}, "birth.pdf", "application/pdf");
+        var identical = UploadedFile.of(new byte[]{1, 2}, "birth.pdf", "application/pdf");
+
+        assertThat(uploaded).isEqualTo(identical).hasSameHashCodeAs(identical)
+            .isNotEqualTo(UploadedFile.of(new byte[]{2, 1}, "birth.pdf", "application/pdf"))
+            .isNotEqualTo(UploadedFile.of(new byte[]{1}, "birth.pdf", "application/pdf"))
+            .isNotEqualTo(UploadedFile.of(new byte[]{1, 2}, "different.pdf", "application/pdf"))
+            .isNotEqualTo(UploadedFile.of(new byte[]{1, 2}, "birth.pdf", "image/jpeg"));
+        Predicate<Object> matches = uploaded::equals;
+        assertThat(matches).rejects(null, "an upload");
+    }
+
 }

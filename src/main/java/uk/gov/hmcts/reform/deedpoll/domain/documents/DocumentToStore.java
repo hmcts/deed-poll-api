@@ -25,8 +25,12 @@ public record DocumentToStore(byte[] content, String filename, String mimeType, 
     /** Equal when the bytes are, rather than when the array is the same object, which is a record's default. */
     @Override
     public boolean equals(Object other) {
-        return other instanceof DocumentToStore that
-            && Objects.equals(filename, that.filename)
+        if (other == null || other.getClass() != getClass()) {
+            return false;
+        }
+        // Use the owned arrays directly so equality does not allocate defensive copies.
+        DocumentToStore that = (DocumentToStore) other;
+        return Objects.equals(filename, that.filename)
             && Objects.equals(mimeType, that.mimeType)
             && Objects.equals(owner, that.owner)
             && Arrays.equals(content, that.content);
