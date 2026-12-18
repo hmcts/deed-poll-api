@@ -106,10 +106,13 @@ class RateLimitSecurityTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("a list read carrying its search in a multipart body still spends from the search budget")
     void multipartSearchSpends() throws Exception {
-        String body = "--x\r\n"
-            + "Content-Disposition: form-data; name=\"q\"\r\n\r\n"
-            + "Smith\r\n"
-            + "--x--\r\n";
+        String body = """
+            --x\r
+            Content-Disposition: form-data; name="q"\r
+            \r
+            Smith\r
+            --x--\r
+            """;
         HttpRequest request = authorised(HttpRequest.newBuilder(uri("/caseworker/cases"))
             .header("Content-Type", "multipart/form-data; boundary=x")
             .method("GET", HttpRequest.BodyPublishers.ofString(body, StandardCharsets.UTF_8)));
@@ -191,11 +194,14 @@ class RateLimitSecurityTest extends AbstractPostgresContainerTest {
     }
 
     private static String multipart() {
-        return "--x\r\n"
-            + "Content-Disposition: form-data; name=\"file\"; filename=\"a.pdf\"\r\n"
-            + "Content-Type: application/pdf\r\n\r\n"
-            + "%PDF-1.4\r\n"
-            + "--x--\r\n";
+        return """
+            --x\r
+            Content-Disposition: form-data; name="file"; filename="a.pdf"\r
+            Content-Type: application/pdf\r
+            \r
+            %PDF-1.4\r
+            --x--\r
+            """;
     }
 
     private HttpRequest authorised(HttpRequest.Builder request) {

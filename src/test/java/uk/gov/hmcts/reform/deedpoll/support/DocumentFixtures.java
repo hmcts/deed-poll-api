@@ -54,7 +54,7 @@ public final class DocumentFixtures {
         int xref = pdf.length();
         pdf.append("xref\n0 5\n0000000000 65535 f \n");
         for (int offset : offsets) {
-            pdf.append(String.format(Locale.ROOT, "%010d 00000 n \n", offset));
+            pdf.append(String.format(Locale.ROOT, "%010d 00000 n ", offset)).append('\n');
         }
         pdf.append("trailer\n<< /Size 5 /Root 1 0 R >>\nstartxref\n").append(xref).append("\n%%EOF\n");
         return pdf.toString().getBytes(StandardCharsets.US_ASCII);

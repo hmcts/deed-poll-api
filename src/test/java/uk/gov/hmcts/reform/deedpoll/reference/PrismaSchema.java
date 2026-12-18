@@ -15,7 +15,6 @@ import java.util.Map;
 import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
-import java.util.stream.Collectors;
 
 /**
  * Reads the vendored reference schema at {@code reference/deed-poll.prisma} so tests can
@@ -323,7 +322,7 @@ public final class PrismaSchema {
                     "The vendored reference schema is missing from the test classpath: " + RESOURCE);
             }
             try (BufferedReader reader = new BufferedReader(new InputStreamReader(in, StandardCharsets.UTF_8))) {
-                return reader.lines().collect(Collectors.toList());
+                return reader.lines().toList();
             }
         } catch (IOException e) {
             throw new UncheckedIOException("Could not read " + RESOURCE, e);

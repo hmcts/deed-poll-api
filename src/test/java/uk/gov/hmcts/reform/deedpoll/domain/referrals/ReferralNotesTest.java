@@ -115,9 +115,10 @@ class ReferralNotesTest {
 
         // Each piece of the caseworker's own text is on its own line, and no full stop is added after it: it
         // is prose they wrote, and one that already ended in a stop would read as "Friday..".
-        assertThat(text).isEqualTo("Referral raised, waiting to be sent to a Master. Reasons: Other."
-            + "\nMarked urgent: Hearing on Friday"
-            + "\nNotes: The declarant is abroad until October");
+        assertThat(text).isEqualTo("""
+            Referral raised, waiting to be sent to a Master. Reasons: Other.
+            Marked urgent: Hearing on Friday
+            Notes: The declarant is abroad until October""");
     }
 
     @Test
