@@ -65,7 +65,7 @@ class DeedPollDefinitionTest {
         assertThat(actual.keySet())
             .as("the files generated -- one directory per case type, so a second case type fails here too")
             .containsExactlyElementsOf(expected.keySet());
-        expected.forEach((file, rows) -> assertThat(actual.get(file)).as(file).isEqualTo(rows));
+        expected.forEach((file, rows) -> assertThat(actual).as(file).containsEntry(file, rows));
     }
 
     @Test
