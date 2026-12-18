@@ -16,6 +16,7 @@ import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
 
 /**
  * The production sender over a real HTTP round trip to {@link StubNotify}, with no database or container.
@@ -74,7 +75,7 @@ class NotifyEmailSenderTest {
     @Test
     void clientSendRefusalDoesNotLogItsResponseBody() throws Exception {
         var client = mock(uk.gov.service.notify.NotificationClient.class);
-        org.mockito.Mockito.when(client.sendEmail(org.mockito.ArgumentMatchers.anyString(),
+        when(client.sendEmail(org.mockito.ArgumentMatchers.anyString(),
             org.mockito.ArgumentMatchers.anyString(), org.mockito.ArgumentMatchers.anyMap(),
             org.mockito.ArgumentMatchers.anyString()))
             .thenThrow(new uk.gov.service.notify.NotificationClientException("private response body"));
