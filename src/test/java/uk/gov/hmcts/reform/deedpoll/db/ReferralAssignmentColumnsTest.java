@@ -149,8 +149,9 @@ class ReferralAssignmentColumnsTest extends AbstractPostgresContainerTest {
         Referral referral = assigned(master());
         persistAndFlush(referral);
 
+        UUID referralId = referral.getId();
         assertThatThrownBy(() -> jdbcTemplate.update(
-            "update \"deedpoll_referral\" set \"windowSlot\" = 'XX' where \"id\" = ?", referral.getId()))
+            "update \"deedpoll_referral\" set \"windowSlot\" = 'XX' where \"id\" = ?", referralId))
             .isInstanceOf(DataIntegrityViolationException.class)
             .hasMessageContaining("deedpoll_referral_windowSlot_check");
     }

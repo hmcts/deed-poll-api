@@ -207,7 +207,8 @@ class ReferralWindowsTest {
         @Test
         @DisplayName("refuses, rather than searching for ever, when no day in a year is a working day")
         void boundedSearch() {
-            assertThatThrownBy(() -> ReferralWindows.nextToOpen(london("2026-10-31T09:00"), SEEDED, date -> false))
+            Instant weekend = london("2026-10-31T09:00");
+            assertThatThrownBy(() -> ReferralWindows.nextToOpen(weekend, SEEDED, date -> false))
                 .isInstanceOf(IllegalStateException.class);
             assertThat(ReferralWindows.openAt(london("2026-10-28T09:00"), SEEDED, date -> false)).isEmpty();
         }
