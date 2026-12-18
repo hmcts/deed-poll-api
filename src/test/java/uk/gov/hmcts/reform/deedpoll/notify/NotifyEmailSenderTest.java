@@ -97,7 +97,7 @@ class NotifyEmailSenderTest {
 
     @Test
     @DisplayName("returns Notify's id and template version, sending only the values frozen on the row")
-    void sendsTheFrozenRow() throws Exception {
+    void sendsTheFrozenRow() {
         Notification row = notification();
 
         SendOutcome outcome = deliver(sender, row);
@@ -127,7 +127,7 @@ class NotifyEmailSenderTest {
 
     @Test
     @DisplayName("sends a template with attached files the frozen row alone, with no stand-in for either file")
-    void sendsNoStandInForAnAttachment() throws Exception {
+    void sendsNoStandInForAnAttachment() {
         // A template whose preview demands a value for its file, which a send does not: the row goes out as frozen.
         notify.stubTemplateRequiring("judges_reason", "LOC021 statutory declaration.pdf");
 

@@ -512,7 +512,7 @@ class PreviewRendererTest {
             "tile over the limit, 64, 80, false",
         })
         @DisplayName("a tile is held to the pixel limit itself, not only the frame it belongs to")
-        void tileAtTheLimit(String name, int tileWidth, int tileLength, boolean served) throws IOException {
+        void tileAtTheLimit(String name, int tileWidth, int tileLength, boolean served) {
             PreviewRenderer limited = renderer(limits(PreviewProperties.MAX_PAGES, 64 * 64,
                                                       PreviewProperties.MAX_OUTPUT_BYTES));
             byte[] tiff = DocumentPreviewFixtures.tiledGrey(16, 16, tileWidth, tileLength, 0x80);
@@ -543,7 +543,7 @@ class PreviewRendererTest {
         @ParameterizedTest(name = "RowsPerStrip {0}")
         @ValueSource(longs = {256, 4096, 65_535, 2_000_000})
         @DisplayName("a strip declared past the frame's height is clipped to the frame, so only the frame is held")
-        void stripPastTheHeight(long rowsPerStrip) throws IOException {
+        void stripPastTheHeight(long rowsPerStrip) {
             // The JDK clips a strip, unlike a tile, to the frame before decoding it: 64 by 2,000,000 would be 128
             // million pixels, for a frame (and a limit) of 4,096. A writer putting 65,535 for "all rows" is legal.
             PreviewRenderer limited = renderer(limits(PreviewProperties.MAX_PAGES, 64 * 64,
@@ -729,7 +729,7 @@ class PreviewRendererTest {
 
         @Test
         @DisplayName("a busy pod refuses once the source is read, keeping nothing, and a PDF still passes")
-        void busy() throws IOException {
+        void busy() {
             capacity = new ConversionCapacity(1, Duration.ofSeconds(5));
             try (ConversionCapacity.Permit held = capacity.acquire(PreviewFormat.TIFF)) {
                 TrackedSource source = new TrackedSource(DocumentPreviewFixtures.read("two-frames.tiff"));

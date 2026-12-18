@@ -117,7 +117,7 @@ class CdamPermanentDeleteTest {
 
     @Test
     @DisplayName("a token grant that hangs is waited for only as long as the budget allows, and sends nothing")
-    void hungGrantIsBounded() throws InterruptedException {
+    void hungGrantIsBounded() {
         CDAM.stubFor(delete(urlPathEqualTo(PATH)).willReturn(aResponse().withStatus(204)));
         CountDownLatch release = new CountDownLatch(1);
         when(systemUser.accessToken()).thenAnswer(invocation -> {
