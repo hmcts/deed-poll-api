@@ -295,12 +295,12 @@ public final class DocumentSchemas {
             errors.add(new FieldError(field, field + " cannot be null"));
             return Optional.empty();
         }
-        Collection<?> elements;
-        if (value instanceof Collection<?> collection) {
-            elements = collection;
-        } else if (value instanceof Object[] array) {
-            elements = List.of(array);
-        } else {
+        Collection<?> elements = switch (value) {
+            case Collection<?> collection -> collection;
+            case Object[] array -> List.of(array);
+            case null, default -> null;
+        };
+        if (elements == null) {
             errors.add(new FieldError(field, field + " must be a list of whole numbers"));
             return Optional.empty();
         }

@@ -45,10 +45,9 @@ public final class FormPayload {
                 continue;
             }
             Object value = readField(field, body);
-            if (value == null && field.notNullable()) {
-                continue;
+            if (value != null || !field.notNullable()) {
+                patch.put(field.name(), value);
             }
-            patch.put(field.name(), value);
         }
         return Collections.unmodifiableMap(patch);
     }

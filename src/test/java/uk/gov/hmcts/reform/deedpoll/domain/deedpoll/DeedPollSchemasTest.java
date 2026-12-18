@@ -121,6 +121,15 @@ class DeedPollSchemasTest {
         }
 
         @Test
+        @DisplayName("accepts an array of option values and refuses a scalar")
+        void requiresACollectionOrArrayOfOptions() {
+            Integer[] values = {1, 2};
+            assertThat(DeedPollSchemas.parseCreate(payload("iShall", values)).values())
+                .containsEntry("iShall", List.of(1, 2));
+            rejects(payload("iShall", 1));
+        }
+
+        @Test
         @DisplayName("rejects a whole number too large for the column rather than silently wrapping it")
         void rejectsAnOutOfRangeWholeNumber() {
             // Jackson binds an untyped integer beyond int range to a Long, and 1e20 to a Double. Both are
