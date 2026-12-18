@@ -186,8 +186,7 @@ class ReferenceCounterRepositoryTest extends AbstractPostgresContainerTest {
         // The property that matters, stated as a set: no serial appears twice, and the run covers the floor onwards
         // with no gaps. A read-then-write would fail this by duplicating; a lock taken too late would fail it by
         // skipping; and the first allocation of the year races to insert, so the floor is under contention too.
-        assertThat(allocated).hasSize(total).doesNotHaveDuplicates();
-        assertThat(allocated).containsExactlyInAnyOrderElementsOf(
-            IntStream.range(FLOOR, FLOOR + total).boxed().toList());
+        assertThat(allocated).hasSize(total).doesNotHaveDuplicates()
+            .containsExactlyInAnyOrderElementsOf(IntStream.range(FLOOR, FLOOR + total).boxed().toList());
     }
 }
