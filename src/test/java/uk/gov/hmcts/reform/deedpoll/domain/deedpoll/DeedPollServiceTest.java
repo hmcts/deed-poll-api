@@ -287,7 +287,8 @@ class DeedPollServiceTest extends AbstractPostgresContainerTest {
     @Test
     @DisplayName("update checks existence first (404 propagates)")
     void updateChecksExistenceFirst() {
-        assertThatThrownBy(() -> deedPollService.updateDeedPoll("nope", DeedPollPatch.empty()))
+        DeedPollPatch input = DeedPollPatch.empty();
+        assertThatThrownBy(() -> deedPollService.updateDeedPoll("nope", input))
             .isInstanceOf(NotFoundError.class);
     }
 
@@ -505,9 +506,8 @@ class DeedPollServiceTest extends AbstractPostgresContainerTest {
         void rejectsAPatchThatLeavesTheRecordBothEnroledAndReturned() {
             String caseId = created("dateReceived", RECEIVED, "dateEnroled", "2026-08-01T00:00:00.000Z").getId();
 
-            assertThatThrownBy(() -> deedPollService.updateDeedPoll(
-                caseId,
-                patch("dateReturned", "2026-08-05T00:00:00.000Z")))
+            DeedPollPatch input = patch("dateReturned", "2026-08-05T00:00:00.000Z");
+            assertThatThrownBy(() -> deedPollService.updateDeedPoll(caseId, input))
                 .isInstanceOf(InvalidInputError.class);
 
             assertThat(stored(caseId).getDateReturned())
@@ -522,9 +522,8 @@ class DeedPollServiceTest extends AbstractPostgresContainerTest {
                 "dateReceived", RECEIVED,
                 "signatureRequestedDate", "2026-08-15T00:00:00.000Z").getId();
 
-            assertThatThrownBy(() -> deedPollService.updateDeedPoll(
-                caseId,
-                patch("signatureReceivedDate", "2026-08-03T00:00:00.000Z")))
+            DeedPollPatch input = patch("signatureReceivedDate", "2026-08-03T00:00:00.000Z");
+            assertThatThrownBy(() -> deedPollService.updateDeedPoll(caseId, input))
                 .isInstanceOf(InvalidInputError.class);
 
             assertThat(stored(caseId).getSignatureReceivedDate()).isNull();
@@ -538,9 +537,9 @@ class DeedPollServiceTest extends AbstractPostgresContainerTest {
             // one write -- create refuses it -- so it is assembled in two, the way a real case reaches that
             // state.
             String caseId = created("dateReceived", RECEIVED, "dateEnroled", "2026-08-01T00:00:00.000Z").getId();
-            DeedPoll record = stored(caseId);
-            record.setDateReturned(LocalDateTime.parse("2026-08-05T00:00:00"));
-            deedPolls.save(record);
+            DeedPoll deedPoll = stored(caseId);
+            deedPoll.setDateReturned(LocalDateTime.parse("2026-08-05T00:00:00"));
+            deedPolls.save(deedPoll);
 
             deedPollService.updateDeedPoll(caseId, patch("dateEnroled", null));
 
@@ -694,9 +693,9 @@ class DeedPollServiceTest extends AbstractPostgresContainerTest {
          * what every ordering assertion below would otherwise be resting on.
          */
         private DeedPoll backdated(String forename, String createdOn) {
-            DeedPoll record = created("dateReceived", RECEIVED, "newForename", forename);
-            record.setCreatedOn(LocalDateTime.parse(createdOn));
-            return deedPolls.save(record);
+            DeedPoll deedPoll = created("dateReceived", RECEIVED, "newForename", forename);
+            deedPoll.setCreatedOn(LocalDateTime.parse(createdOn));
+            return deedPolls.save(deedPoll);
         }
 
         private List<String> forenamesOf(CaseResults results) {
@@ -895,12 +894,12 @@ class DeedPollServiceTest extends AbstractPostgresContainerTest {
         @Test
         @DisplayName("referenceMatch names the case whose reference the term matched")
         void referenceMatchNamesTheCase() {
-            DeedPoll record = created("dateReceived", RECEIVED, "newForename", "Ada");
+            DeedPoll deedPoll = created("dateReceived", RECEIVED, "newForename", "Ada");
 
-            assertThat(searched(all, record.getDisplayReference()).referenceMatch())
-                .isEqualTo(record.getId());
-            assertThat(searched(all, String.valueOf(record.getReferencenumber())).referenceMatch())
-                .isEqualTo(record.getId());
+            assertThat(searched(all, deedPoll.getDisplayReference()).referenceMatch())
+                .isEqualTo(deedPoll.getId());
+            assertThat(searched(all, String.valueOf(deedPoll.getReferencenumber())).referenceMatch())
+                .isEqualTo(deedPoll.getId());
         }
 
         @Test

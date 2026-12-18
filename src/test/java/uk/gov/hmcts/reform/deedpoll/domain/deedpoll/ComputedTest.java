@@ -25,25 +25,25 @@ class ComputedTest {
     }
 
     private static DeedPoll caseWith(LocalDateTime received, LocalDateTime enroled, LocalDateTime returned) {
-        DeedPoll record = new DeedPoll();
-        record.setDateReceived(received);
-        record.setDateEnroled(enroled);
-        record.setDateReturned(returned);
-        return record;
-    }
-
-    private static Stream<Arguments> unreadableEnds() {
-        return Stream.of(
-            Arguments.of("both null", null, null),
-            Arguments.of("start missing", null, at("2026-07-31T00:00:00")),
-            Arguments.of("end missing", at("2026-07-01T00:00:00"), null),
-            Arguments.of("unparseable start", "not-a-date", at("2026-07-31T00:00:00")),
-            Arguments.of("unparseable end", at("2026-07-01T00:00:00"), "not-a-date"));
+        DeedPoll deedPoll = new DeedPoll();
+        deedPoll.setDateReceived(received);
+        deedPoll.setDateEnroled(enroled);
+        deedPoll.setDateReturned(returned);
+        return deedPoll;
     }
 
     @Nested
     @DisplayName("daysBetween")
     class DaysBetween {
+
+        private static Stream<Arguments> unreadableEnds() {
+            return Stream.of(
+                Arguments.of("both null", null, null),
+                Arguments.of("start missing", null, at("2026-07-31T00:00:00")),
+                Arguments.of("end missing", at("2026-07-01T00:00:00"), null),
+                Arguments.of("unparseable start", "not-a-date", at("2026-07-31T00:00:00")),
+                Arguments.of("unparseable end", at("2026-07-01T00:00:00"), "not-a-date"));
+        }
 
         @Test
         @DisplayName("counts whole days between two dates")
@@ -91,7 +91,7 @@ class ComputedTest {
         }
 
         @ParameterizedTest(name = "returns null when {0}")
-        @MethodSource("uk.gov.hmcts.reform.deedpoll.domain.deedpoll.ComputedTest#unreadableEnds")
+        @MethodSource("unreadableEnds")
         @DisplayName("returns null when either end is missing or unreadable")
         void returnsNullWhenEitherEndIsUnreadable(String label, Object from, Object to) {
             // The reference also covers an `undefined` start, which Java does not distinguish from null.
@@ -135,10 +135,10 @@ class ComputedTest {
         @Test
         @DisplayName("adds the derived fields without mutating or dropping the record")
         void addsTheDerivedFieldsWithoutMutatingTheRecord() {
-            DeedPoll record = caseWith(at("2026-07-01T00:00:00"), at("2026-07-08T00:00:00"), null);
-            record.setId("abc");
+            DeedPoll deedPoll = caseWith(at("2026-07-01T00:00:00"), at("2026-07-08T00:00:00"), null);
+            deedPoll.setId("abc");
 
-            DeedPollWithComputed out = Computed.withComputed(record);
+            DeedPollWithComputed out = Computed.withComputed(deedPoll);
 
             assertThat(out.deedPoll().getId()).isEqualTo("abc");
             assertThat(out.computed().daysReceivedToEnroled()).isEqualTo(7);
@@ -146,8 +146,8 @@ class ComputedTest {
             // The reference asserts the derived keys were not spread onto the input. Here the entity is
             // paired with them rather than copied, so the assertion is that it is the SAME instance and
             // has grown nothing -- an entity has no key to sprout.
-            assertThat(out.deedPoll()).isSameAs(record);
-            assertThat(DeedPollFields.readAll(record)).doesNotContainKey("daysReceivedToEnroled");
+            assertThat(out.deedPoll()).isSameAs(deedPoll);
+            assertThat(DeedPollFields.readAll(deedPoll)).doesNotContainKey("daysReceivedToEnroled");
         }
     }
 }
